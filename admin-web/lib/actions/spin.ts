@@ -80,6 +80,22 @@ export async function saveRewards(rewards: RewardInput[]): Promise<ActionResult>
 
   // Xoá các quà không còn trong danh sách (FK spin_results.reward_id ON DELETE SET NULL)
   const keepIds = clean.filter((r) => r.id).map((r) => r.id!)
+
+  // Chốt store_id: mọi id do client gửi phải là ô quay của CHÍNH quán này.
+  // Nếu bỏ bước này, upsert khớp theo khoá chính id có thể ghi đè ô của quán
+  // khác (gửi id lạ → đổi nội dung + kéo store_id sang quán mình). admin bỏ RLS
+  // nên phải tự đối chiếu; lệch thì từ chối cả lệnh, không ghi gì.
+  if (keepIds.length > 0) {
+    const { data: owned, error: ownErr } = await admin
+      .from('spin_rewards')
+      .select('id')
+      .eq('store_id', storeId)
+      .in('id', keepIds)
+    if (ownErr) return { error: `Lỗi kiểm ô cũ: ${ownErr.message}` }
+    const ownedIds = new Set((owned ?? []).map((r) => r.id))
+    if (keepIds.some((id) => !ownedIds.has(id))) return { error: 'Dữ liệu ô quay không hợp lệ.' }
+  }
+
   let del = admin.from('spin_rewards').delete().eq('store_id', storeId)
   if (keepIds.length > 0) del = del.not('id', 'in', `(${keepIds.join(',')})`)
   const { error: delErr } = await del
