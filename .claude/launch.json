@@ -22,6 +22,17 @@
       "cwd": "mini-app",
       "port": 5173,
       "autoPort": true
+    },
+    {
+      "name": "mini-app-yen-garden",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "cwd": "mini-app-instances/yen-garden/mini-app",
+      "port": 5173,
+      "autoPort": true
     }
   ]
 }
