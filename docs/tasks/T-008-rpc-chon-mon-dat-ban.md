@@ -2,7 +2,7 @@
 id: T-008
 title: RPC cho POS chọn / sửa / bỏ món của đặt bàn chưa đến (mig 153)
 agent: backend-dev
-status: todo
+status: in_progress
 depends_on: []
 paths:
   - supabase/migrations/153_*.sql
