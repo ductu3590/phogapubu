@@ -106,6 +106,8 @@ before(async () => {
   await db.exec(fn(baseline, 'release_reservation_preorder', '$function$\n;'))
   await db.exec(fn(await sql('055_reservation_arrival.sql'), 'arrive_reservation', '\n$$;'))
   await db.exec(await sql('153_pos_reservation_preorder.sql'))
+  await db.exec(await sql('154_preorder_adjustment_once_per_revision.sql'))
+  await db.exec(await sql('155_customer_preorders_hide_dropped.sql'))
 })
 
 beforeEach(async () => {
@@ -321,4 +323,46 @@ test('POS chọn món -> duyệt -> sửa -> khách đến: đơn vào đúng ph
   const sum = await asAdmin('SELECT sum(item_price*quantity)::int AS n FROM order_items WHERE order_id=$1', [o.id])
   assert.equal(sum[0].n, 140000)
   await reject(() => save({ revision: 2, request: id(102) }), /thêm món trong bill/)
+})
+
+// ----- mig 154: mỗi phiên bản một phiếu -----
+// Fixture nạp bản 069 (chỉ chủ quán in được); prod đã mở cho thu ngân từ mig 093.
+const askPrint = async (order, revision, kind, request, reason = null) => {
+  await login(owner)
+  return value('SELECT request_reservation_preorder_print($1,$2,$3,$4,$5) AS value', [order, revision, kind, request, reason])
+}
+const release = async (order, revision, request) => {
+  await login(cashier)
+  return value('SELECT release_reservation_preorder($1,$2,$3) AS value', [order, revision, request])
+}
+
+test('mig 154: hai máy cùng xin phiếu thì mỗi phiên bản chỉ ra một phiếu; in lại vẫn được khi có lý do', async () => {
+  const { order_id: order } = await save()
+  await release(order, 1, id(400))
+  await askPrint(order, 1, 'original', id(500))
+  await reject(() => askPrint(order, 1, 'original', id(501)), /Phiếu gốc đã có/)
+  await reject(() => askPrint(order, 1, 'adjustment', id(502)), /đã có phiếu/)
+  await save({ items: lines(5), revision: 1, request: id(101) })
+  await release(order, 2, id(401))
+  // v1 đã in, v2 duyệt xong mà chưa có phiếu: điều chỉnh ra đúng một lần.
+  assert.equal((await askPrint(order, 2, 'adjustment', id(503))).already, false)
+  assert.equal((await askPrint(order, 2, 'adjustment', id(503))).already, true)
+  await reject(() => askPrint(order, 2, 'adjustment', id(504)), /đã có phiếu/)
+  assert.equal((await askPrint(order, 2, 'reprint', id(505), 'Kẹt giấy')).snapshot.kind, 'reprint')
+})
+
+// ----- mig 155: khách không thấy món quán đã bỏ -----
+test('mig 155: quán bỏ món rồi chọn lại, khách chỉ thấy món mới; huỷ cả đặt bàn thì vẫn như cũ', async () => {
+  const seen = async () => {
+    await db.exec('RESET ROLE'); await db.exec('SET LOCAL ROLE anon')
+    return value('SELECT get_customer_reservation_preorders($1,$2) AS value', [reservation, token])
+  }
+  const sent = await customerSubmit()
+  assert.deepEqual((await seen()).map((o) => o.order_id), [sent.order_id])
+  await cancel(sent.order_id)
+  assert.deepEqual(await seen(), [])
+  const again = await save({ request: id(101) })
+  assert.deepEqual((await seen()).map((o) => o.order_id), [again.order_id])
+  await asAdmin("UPDATE reservations SET status='no_show' WHERE id=$1", [reservation])
+  assert.deepEqual((await seen()).map((o) => [o.order_id, o.status]), [[again.order_id, 'cancelled']])
 })
