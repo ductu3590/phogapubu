@@ -18,6 +18,8 @@ Yên Garden). Tạo một đặt bàn, xác nhận và chọn bàn.
    - [ ] Nút in ghi **Duyệt & in phiếu điều chỉnh**.
 3. Bấm nút đó.
    - [ ] In ra **PHIẾU ĐIỀU CHỈNH**, không báo "Phiếu gốc đã có".
+4. Không sửa gì, bấm **In lại phiếu**, nhập lý do.
+   - [ ] Phiếu ghi **PHIẾU BẾP · IN LẠI** (không ghi điều chỉnh, để bếp không làm hai lần).
 
 ## Test 3 — In → bỏ hết món → chọn lại
 1. Với đặt bàn đã in ở Test 2, bấm **Thêm / sửa món**, bớt mọi món về 0.
