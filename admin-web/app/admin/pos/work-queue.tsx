@@ -50,6 +50,8 @@ export type WorkQueueHandlers = {
   onConfirmReservation: (reservation: ReservationRow) => void
   onArriveReservation: (reservation: ReservationRow) => void
   onSnoozeReservation: (reservationId: string, minutes: 10 | 15 | 30) => void
+  /** Mở hộp chọn món đặt trước. Không truyền (quán trả trước) = không có nút. */
+  onPickReservationFood?: (reservationId: string) => void
   onResolveCustomerCall: (taskId: string, outcome: 'called' | 'unreachable') => void
 }
 
@@ -65,6 +67,7 @@ export default function WorkQueue({
   customerCallsById,
   trayColors,
   reminderIds,
+  preorderReservationIds,
   busy,
   requestBusyId,
   requestError,
@@ -83,6 +86,8 @@ export default function WorkQueue({
   trayColors: Map<string, TrayAssignment>
   /** Đặt bàn đang đến lượt chuông nhắc — hiện nút hoãn +10/+15/+30. */
   reminderIds: Set<string>
+  /** Đặt bàn đã có món đặt trước còn sống — nút ghi "Sửa món" thay "Chọn món". */
+  preorderReservationIds?: Set<string>
   busy: boolean
   requestBusyId: string | null
   requestError: string | null
@@ -199,6 +204,7 @@ export default function WorkQueue({
       if (!r) return null
       const call = item.callTaskId ? customerCallsById.get(item.callTaskId) : undefined
       const callHref = call ? phoneHref(call.customerPhone) : null
+      const canPickFood = r.status === 'confirmed' && !!handlers.onPickReservationFood
       const reasonLabel = item.reason === 'late' ? `Trễ ${item.minutes} phút` : item.reason === 'upcoming' ? `Còn ${-item.minutes} phút` : REASON_LABEL[item.reason]
       return card(
         item,
@@ -212,11 +218,16 @@ export default function WorkQueue({
         </p>,
         // Hàng nút: nút chính giãn hết chỗ, "Chi tiết" gọn bên phải. Hoãn nhắc là một hàng đủ rộng bên dưới.
         <>
-          <div className="grid w-full grid-cols-[1fr_auto] gap-2">
+          <div className={cn('grid w-full gap-2', canPickFood ? 'grid-cols-[1fr_auto_auto]' : 'grid-cols-[1fr_auto]')}>
             {r.status === 'pending' && <Button variant="primary" disabled={busy} onClick={() => handlers.onConfirmReservation(r)}>Xác nhận &amp; chọn bàn</Button>}
-            {r.status === 'confirmed' && <Button variant="primary" disabled={busy} onClick={() => handlers.onArriveReservation(r)}>Khách đã đến</Button>}
+            {r.status === 'confirmed' && <Button variant="primary" disabled={busy} onClick={() => handlers.onArriveReservation(r)} className={cn(canPickFood && 'px-2 whitespace-nowrap')}>Khách đã đến</Button>}
             {r.status === 'change_requested' && <Link href="/admin/reservations" className={getButtonClasses('primary')}>Xử lý ở trang Đặt bàn</Link>}
-            <Button variant="ghost" onClick={() => handlers.onOpenReservation(r.reservationId)}>Chi tiết</Button>
+            {canPickFood && (
+              <Button disabled={busy} onClick={() => handlers.onPickReservationFood?.(r.reservationId)} className="px-3 whitespace-nowrap">
+                {preorderReservationIds?.has(r.reservationId) ? 'Sửa món' : 'Chọn món'}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => handlers.onOpenReservation(r.reservationId)} className={cn(canPickFood && 'px-2 whitespace-nowrap')}>Chi tiết</Button>
           </div>
           {reminderIds.has(r.reservationId) && (
             <div className="grid w-full grid-cols-[auto_1fr_1fr_1fr] items-center gap-1.5 text-[13px] text-muted">

@@ -60,7 +60,7 @@ export default function ReservationPreorderPanel({
                   {canRelease && <Button variant="primary" icon={<CheckCircle2 />} disabled={busy} onClick={() => void releaseAndPrint(row, 'original')} className="w-full whitespace-nowrap">Duyệt &amp; in 2 liên</Button>}
                   {row.releasedRevision > 0 && <Button icon={<Printer />} disabled={busy || row.needsReview} onClick={() => void releaseAndPrint(row, printedCurrent ? (row.revision > 1 ? 'adjustment' : 'reprint') : 'original')} className="w-full whitespace-nowrap">{printedCurrent ? 'In lại / điều chỉnh' : 'In 2 liên'}</Button>}
                 </div>}
-              {row.needsReview && row.releasedRevision > 0 && <p className="mt-2 text-[13px] text-warning">Khách vừa sửa sau lần duyệt. Duyệt v{row.revision} trước khi in phiếu điều chỉnh.</p>}
+              {row.needsReview && row.releasedRevision > 0 && <p className="mt-2 text-[13px] text-warning">Món vừa sửa sau lần duyệt. Duyệt v{row.revision} trước khi in phiếu điều chỉnh.</p>}
             </div>}
           </li>
         })}
