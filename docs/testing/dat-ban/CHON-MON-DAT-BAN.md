@@ -1,6 +1,6 @@
 # POS — Chọn món cho đặt bàn chưa đến (T-009)
 
-**Trước khi test:** migration 153 đã áp lên DB, admin-web có bản mới. Đăng nhập POS một quán trả sau (Bảo Lương hoặc
+**Trước khi test:** migration 153, 154, 155 đã áp lên DB, admin-web có bản mới. Đăng nhập POS một quán trả sau (Bảo Lương hoặc
 Yên Garden). Tạo một đặt bàn, xác nhận và chọn bàn.
 
 ## Test 1 — Chọn món lần đầu
