@@ -825,7 +825,14 @@ export default function PosClient({
     return result
   }
 
+  // Bấm in hai lần liền: lượt đầu còn đang duyệt / tạo phiếu thì bỏ lượt sau (hai máy cùng bấm thì server chặn, mig 154).
+  const printingPreorderRef = useRef(false)
   const onPrintPreorder = async (row: ReservationPreorderRow, kind: PreorderPrintKind, reason?: string) => {
+    if (printingPreorderRef.current) return { ok: false as const, error: 'Đang in phiếu này, chờ một chút.' }
+    printingPreorderRef.current = true
+    try { return await printPreorder(row, kind, reason) } finally { printingPreorderRef.current = false }
+  }
+  const printPreorder = async (row: ReservationPreorderRow, kind: PreorderPrintKind, reason?: string) => {
     if (row.needsReview) {
       const released = await onReleasePreorder(row)
       if (!released.ok) return released
@@ -835,6 +842,7 @@ export default function PosClient({
     const printKind = preorderPrintKind(kind, row, fresh)
     let result = await requestReservationPreorderPrint(fresh.orderId, fresh.releasedRevision, printKind, undefined, reason)
     // Đã in bản cũ, duyệt bản mới nhưng lần in trước hỏng: hàng chờ không cho biết đã có phiếu gốc, chỉ server biết.
+    // Bản hiện tại đã có phiếu (máy khác vừa in) thì server từ chối luôn phiếu điều chỉnh (mig 154) — không ra phiếu thứ hai.
     if (!result.ok && printKind === 'original' && result.error.startsWith('Phiếu gốc đã có')) {
       result = await requestReservationPreorderPrint(fresh.orderId, fresh.releasedRevision, 'adjustment', undefined, reason)
     }
