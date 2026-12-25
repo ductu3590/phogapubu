@@ -22,7 +22,7 @@
 | Mini App: đặt bàn, đặt món trước, trang Tài khoản | ✅ | `mini-app/src/pages/{reservations,account}` | có | |
 | Mini App theme `garden` (Yên Garden) | ✅ | main 8f212b8 (T-001), mig 134–136 + 140 (T-005, bàn lọc theo quán) prod, [T-001](features/T-001-mini-app-theme-garden.md) | có | PASS `MINI-APP.md` A–E 2026-11-15; chưa `zmp deploy` |
 | POS thu ngân `/admin/pos` (timeline, việc cần xử lý, bill, thu tiền, in) | ✅ | `admin-web/app/admin/pos/`, [F-pos-thu-ngan](features/F-pos-thu-ngan.md) | có | |
-| POS chọn món trước cho đặt bàn chưa đến | ❌ | T-008, T-009 | — | Chưa làm |
+| POS chọn món trước cho đặt bàn chưa đến | 🟡 | [T-008](features/T-008-rpc-chon-mon-dat-ban.md), [T-009](features/T-009-pos-chon-mon-dat-ban.md), mig 153 (chưa áp prod) | có | Chờ test tay `docs/testing/dat-ban/CHON-MON-DAT-BAN.md`; chưa push |
 | Phiên bàn trả sau, mâm, ghép/chuyển bàn | ✅ | mig 039/040/104–106/133, `lib/table-status.ts` | có (PGlite + race) | |
 | Giảm giá bill + giảm giá theo món/danh mục | ✅ | mig 107/108/115, `lib/bill-discount.ts`, `lib/menu/menu-discount.ts` | có | Công thức TS ↔ SQL phải khớp tay |
 | Thu kết hợp + VietQR | 🟡 | mig 112a/112b, `admin-web/app/admin/pos/payment-*.tsx` | có | Chờ test tay `docs/testing/dot1/{thu-tien-ket-hop,vietqr-*}.md` |
