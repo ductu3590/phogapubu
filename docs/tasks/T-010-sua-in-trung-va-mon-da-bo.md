@@ -2,7 +2,7 @@
 id: T-010
 title: Sửa sau review T-008/T-009 — in trùng phiếu điều chỉnh, khách thấy món quán đã bỏ
 agent: orchestrator
-status: todo
+status: in_progress
 depends_on: []
 paths:
   - supabase/migrations/154_*.sql
