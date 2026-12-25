@@ -2,7 +2,7 @@
 id: T-009
 title: POS — nút Chọn món cho đặt bàn chưa đến, hiện như bill
 agent: frontend-dev
-status: todo
+status: in_progress
 depends_on: []
 paths:
   - admin-web/app/admin/pos/**
