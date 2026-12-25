@@ -91,10 +91,11 @@ export const activePreorder = (rows: ReservationPreorderRow[], reservationId: st
 export function preorderPrintKind(
   requested: PreorderPrintKind,
   before: Pick<ReservationPreorderRow, 'needsReview' | 'needsPrint' | 'releasedRevision'>,
-  fresh: Pick<ReservationPreorderRow, 'needsPrint' | 'releasedRevision' | 'revision'>,
+  fresh: Pick<ReservationPreorderRow, 'needsPrint' | 'releasedRevision'>,
 ): PreorderPrintKind {
   if (requested !== 'original') return requested
-  if (fresh.releasedRevision > 0 && !fresh.needsPrint) return fresh.revision > 1 ? 'adjustment' : 'reprint'
+  // Bản hiện tại đã có phiếu → in lại, dù là bản thứ mấy: ghi "điều chỉnh" thì bếp tưởng món mới, làm hai lần.
+  if (fresh.releasedRevision > 0 && !fresh.needsPrint) return 'reprint'
   if (before.needsReview && before.releasedRevision > 0 && !before.needsPrint) return 'adjustment'
   return requested
 }

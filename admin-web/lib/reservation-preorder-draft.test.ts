@@ -65,18 +65,18 @@ describe('activePreorder', () => {
 describe('preorderPrintKind', () => {
   const before = { needsReview: true, needsPrint: false, releasedRevision: 0 }
   it('lần đầu → phiếu gốc', () => {
-    expect(preorderPrintKind('original', before, { revision: 1, releasedRevision: 1, needsPrint: true })).toBe('original')
+    expect(preorderPrintKind('original', before, { releasedRevision: 1, needsPrint: true })).toBe('original')
   })
   it('sửa sau khi đã in → phiếu điều chỉnh', () => {
-    expect(preorderPrintKind('original', { ...before, releasedRevision: 1 }, { revision: 2, releasedRevision: 2, needsPrint: true })).toBe('adjustment')
+    expect(preorderPrintKind('original', { ...before, releasedRevision: 1 }, { releasedRevision: 2, needsPrint: true })).toBe('adjustment')
   })
   it('đã duyệt nhưng chưa in được rồi sửa → vẫn là phiếu gốc', () => {
-    expect(preorderPrintKind('original', { ...before, releasedRevision: 1, needsPrint: true }, { revision: 2, releasedRevision: 2, needsPrint: true })).toBe('original')
+    expect(preorderPrintKind('original', { ...before, releasedRevision: 1, needsPrint: true }, { releasedRevision: 2, needsPrint: true })).toBe('original')
   })
-  it('giữ cách cũ: in lại bản hiện tại', () => {
+  it('bản hiện tại đã in → phiếu in lại, kể cả bản đã sửa nhiều lần', () => {
     const done = { needsReview: false, needsPrint: false, releasedRevision: 1 }
-    expect(preorderPrintKind('original', done, { revision: 1, releasedRevision: 1, needsPrint: false })).toBe('reprint')
-    expect(preorderPrintKind('original', done, { revision: 3, releasedRevision: 3, needsPrint: false })).toBe('adjustment')
-    expect(preorderPrintKind('reprint', done, { revision: 1, releasedRevision: 1, needsPrint: false })).toBe('reprint')
+    expect(preorderPrintKind('original', done, { releasedRevision: 1, needsPrint: false })).toBe('reprint')
+    expect(preorderPrintKind('original', done, { releasedRevision: 3, needsPrint: false })).toBe('reprint')
+    expect(preorderPrintKind('reprint', done, { releasedRevision: 1, needsPrint: false })).toBe('reprint')
   })
 })

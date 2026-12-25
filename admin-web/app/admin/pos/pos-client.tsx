@@ -833,7 +833,11 @@ export default function PosClient({
     const latest = await readPreorderQueue(supabase, storeId)
     const fresh = latest.ok ? latest.rows.find((item) => item.orderId === row.orderId) ?? row : row
     const printKind = preorderPrintKind(kind, row, fresh)
-    const result = await requestReservationPreorderPrint(fresh.orderId, fresh.releasedRevision, printKind, undefined, reason)
+    let result = await requestReservationPreorderPrint(fresh.orderId, fresh.releasedRevision, printKind, undefined, reason)
+    // Đã in bản cũ, duyệt bản mới nhưng lần in trước hỏng: hàng chờ không cho biết đã có phiếu gốc, chỉ server biết.
+    if (!result.ok && printKind === 'original' && result.error.startsWith('Phiếu gốc đã có')) {
+      result = await requestReservationPreorderPrint(fresh.orderId, fresh.releasedRevision, 'adjustment', undefined, reason)
+    }
     if (!result.ok) { reportActionError(result.error); return result }
     if (result.printJobId) {
       const printed = await printDocument({ kind: 'preorder_job', jobId: result.printJobId })
