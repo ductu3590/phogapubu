@@ -8,6 +8,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Field, Textarea } from '@/components/ui/field'
 import type { ReservationRow } from '@/lib/actions/reservations'
 import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
+import { snapshotLineTotal } from '@/lib/reservation-preorder-draft'
 import { clock, type TimelineBar } from '@/lib/pos-timeline'
 import { phoneHref } from '../reservations/reservation-ui'
 
@@ -29,6 +30,7 @@ export default function ReservationDetail({
   onNoShow,
   onCancel,
   onPrintPreorder,
+  onPickFood,
 }: {
   reservation: ReservationRow
   bar: TimelineBar | undefined
@@ -44,6 +46,8 @@ export default function ReservationDetail({
   onCancel: (reservation: ReservationRow, reason: string) => void
   /** In phiếu món đặt trước (chưa duyệt thì duyệt rồi in) — dùng lại đúng luồng của khối Món đặt trước. */
   onPrintPreorder?: (row: ReservationPreorderRow, reason?: string) => Promise<{ ok: boolean }>
+  /** Mở hộp chọn món đặt trước (chỉ quán trả sau mới truyền). */
+  onPickFood?: (reservationId: string) => void
 }) {
   const r = reservation
   const [cancelling, setCancelling] = useState(false)
@@ -51,12 +55,15 @@ export default function ReservationDetail({
   const statusLabel = bar?.conflict ? 'Xung đột: bàn còn khách' : bar?.lateMinutes ? `Trễ ${bar.lateMinutes} phút` : r.status === 'confirmed' ? 'Đã đặt' : r.status === 'change_requested' ? 'Điều chỉnh' : 'Chờ duyệt'
   const href = phoneHref(r.customerPhone)
   const items = preorder?.currentSnapshot?.items ?? []
+  const pickFood = r.status === 'confirmed' ? onPickFood : undefined
+  // Đã in bản trước rồi mới sửa món → phiếu điều chỉnh, không hỏi lý do như in lại.
+  const printed = !!preorder && preorder.releasedRevision > 0 && !preorder.needsPrint
+  const printLabel = !printed ? 'Duyệt & in 2 liên' : preorder.needsReview ? 'Duyệt & in phiếu điều chỉnh' : 'In lại phiếu'
 
-    const printPreorder = async () => {
+  const printPreorder = async () => {
     if (!preorder || !onPrintPreorder) return
-    const reprint = preorder.releasedRevision > 0 && !preorder.needsPrint
-    const reason = reprint ? prompt('Lý do in lại phiếu') ?? undefined : undefined
-    const result = await onPrintPreorder(preorder, reason)
+    const reason = printed && !preorder.needsReview ? prompt('Lý do in lại phiếu') ?? undefined : undefined
+    await onPrintPreorder(preorder, reason)
   }
 
   return (
@@ -102,23 +109,29 @@ export default function ReservationDetail({
 
         {items.length > 0 && (
           <section className="rounded-xl border border-border p-3" aria-label="Món đặt trước">
-            <p className="flex items-center justify-between gap-2 font-semibold text-foreground">
-              <span className="flex items-center gap-2"><UtensilsCrossed className="size-4 text-muted" aria-hidden />Món đặt trước</span>
-              <span className="tabular">{dong(preorder!.totalAmount)}</span>
+            <p className="flex items-center gap-2 font-semibold text-foreground">
+              <UtensilsCrossed className="size-4 text-muted" aria-hidden />Món đặt trước
             </p>
-            <ul className="mt-2 space-y-1">
+            <ul className="mt-2 space-y-1.5">
               {items.map((i, index) => (
                 <li key={index} className="flex justify-between gap-3">
-                  <span className="min-w-0"><b className="font-semibold tabular">{i.quantity}×</b> {i.name}</span>
-                  <span className="shrink-0 tabular text-muted">{dong(i.price * i.quantity)}</span>
+                  <span className="min-w-0">
+                    <b className="font-semibold tabular">{i.quantity}×</b> {i.name}
+                    {i.toppings?.length ? <span className="block text-[13px] text-muted">+ {i.toppings.map((t) => t.name).join(', ')}</span> : null}
+                    {i.note ? <span className="block text-[13px] text-muted">Ghi chú: {i.note}</span> : null}
+                  </span>
+                  <span className="shrink-0 tabular">{dong(snapshotLineTotal(i))}</span>
                 </li>
               ))}
             </ul>
-            {onPrintPreorder && (
-              <div className="mt-2 flex justify-end border-t border-border pt-2">
-                <Button icon={<Printer />} disabled={busy} onClick={() => printPreorder()} className="min-h-9 md:min-h-9">
-                  {preorder!.releasedRevision > 0 && !preorder!.needsPrint ? 'In lại phiếu' : 'Duyệt & in 2 liên'}
-                </Button>
+            {preorder!.currentSnapshot.note ? <p className="mt-2 text-[13px] text-muted">Ghi chú chung: {preorder!.currentSnapshot.note}</p> : null}
+            <p className="mt-2 flex justify-between border-t border-border pt-2 font-bold text-foreground">
+              <span>Tạm tính</span><span className="tabular">{dong(preorder!.totalAmount)}</span>
+            </p>
+            {(pickFood || onPrintPreorder) && (
+              <div className="mt-2 flex flex-wrap justify-end gap-2">
+                {pickFood && <Button disabled={busy} onClick={() => pickFood(r.reservationId)} className="min-h-9 md:min-h-9">Thêm / sửa món</Button>}
+                {onPrintPreorder && <Button icon={<Printer />} disabled={busy} onClick={() => void printPreorder()} className="min-h-9 md:min-h-9">{printLabel}</Button>}
               </div>
             )}
           </section>
@@ -151,6 +164,9 @@ export default function ReservationDetail({
       <footer className="flex shrink-0 flex-col gap-2 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {r.status === 'pending' && (
           <Button variant="primary" size="touch" disabled={busy} onClick={() => onConfirm(r)}>Xác nhận &amp; chọn bàn</Button>
+        )}
+        {pickFood && items.length === 0 && (
+          <Button size="touch" icon={<UtensilsCrossed />} disabled={busy} onClick={() => pickFood(r.reservationId)}>Chọn món</Button>
         )}
         {r.status === 'confirmed' && (
           <Button variant="primary" size="touch" isLoading={busy} onClick={() => onArrive(r)}>Khách đã đến · mở mâm</Button>

@@ -1,0 +1,129 @@
+// T-009: nút Chọn món / Sửa món theo trạng thái đặt bàn, món hiện như bill, lỗi trong hộp.
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
+import type { ReservationRow, ReservationStatus } from '@/lib/actions/reservations'
+import { buildWorkQueue } from '@/lib/pos-work-queue'
+import { activePreorder, snapshotToDraft } from '@/lib/reservation-preorder-draft'
+import ManualOrderSheet, { PreorderSheetFooter, type PosMenuCategory } from './manual-order-sheet'
+import ReservationDetail from './reservation-detail'
+import WorkQueue from './work-queue'
+
+const now = new Date('2026-12-25T10:00:00Z').getTime()
+const reservation = (status: ReservationStatus = 'confirmed') => ({
+  reservationId: 'r1', storeId: 's1', status, customerName: 'Anh Nam', customerPhone: '0900000000', partySize: 4,
+  arrivalAt: '2026-12-25T10:10:00Z', note: null, requestedArrivalAt: null, requestedPartySize: null, changeNote: null,
+  createdAt: '2026-12-24T10:00:00Z', updatedAt: '2026-12-24T10:00:00Z', tableIds: ['t1'], tableNumbers: ['Bàn 4'],
+  suggestedTableCount: 1, planningHoldMinutes: 120, sessionId: null, sessionClosed: false, already: false,
+  reminderSnoozedUntil: null, reminderSnoozedBy: null,
+}) as ReservationRow
+
+const preorder = (over: Partial<ReservationPreorderRow> = {}): ReservationPreorderRow => ({
+  orderId: 'o1', reservationId: 'r1', customerName: 'Anh Nam', customerPhone: '0900000000', partySize: 4,
+  arrivalAt: '2026-12-25T10:10:00Z', reservationStatus: 'confirmed', orderStatus: 'pending', revision: 1,
+  releasedRevision: 0, needsPrint: false, needsReview: true, wasteReviewRequired: false, totalAmount: 555000,
+  currentSnapshot: { revision: 1, total_amount: 555000, note: 'Sinh nhật', items: [
+    { menu_item_id: 'm1', name: 'Lẩu gà', price: 250000, quantity: 2, note: 'ít cay', toppings: [{ id: 'tp', name: 'Rau thêm', price: 20000 }] },
+  ] },
+  releasedSnapshot: null, tableNumbers: [], createdAt: '2026-12-24T10:00:00Z', ...over,
+})
+
+const detail = (status: ReservationStatus, row?: ReservationPreorderRow) => renderToStaticMarkup(
+  <ReservationDetail reservation={reservation(status)} bar={undefined} preorder={row} busy={false} canSnooze={false}
+    onClose={vi.fn()} onConfirm={vi.fn()} onArrive={vi.fn()} onSnooze={vi.fn()} onNoShow={vi.fn()} onCancel={vi.fn()}
+    onPrintPreorder={async () => ({ ok: true })} onPickFood={vi.fn()} />,
+)
+
+describe('Khung đặt bàn', () => {
+  it('đã xác nhận, chưa có món: nút Chọn món cạnh Khách đã đến', () => {
+    const html = detail('confirmed')
+    expect(html).toContain('Chọn món')
+    expect(html).toContain('Khách đã đến')
+    expect(html).not.toContain('Thêm / sửa món')
+  })
+
+  it('có món: hiện như bill, thành tiền gồm topping, Tạm tính lấy totalAmount của server', () => {
+    const html = detail('confirmed', preorder())
+    for (const text of ['Lẩu gà', '+ Rau thêm', 'Ghi chú: ít cay', '540.000đ', 'Tạm tính', '555.000đ', 'Thêm / sửa món', 'Duyệt &amp; in 2 liên']) expect(html).toContain(text)
+    expect(html).not.toContain('Chọn món')
+  })
+
+  it('sửa sau khi đã in → phiếu điều chỉnh', () => {
+    expect(detail('confirmed', preorder({ revision: 2, releasedRevision: 1 }))).toContain('in phiếu điều chỉnh')
+  })
+
+  it.each(['pending', 'change_requested', 'arrived'] as ReservationStatus[])('%s: không có nút chọn / sửa món', (status) => {
+    expect(detail(status)).not.toContain('Chọn món')
+    expect(detail(status, preorder())).not.toContain('Thêm / sửa món')
+  })
+
+  // Đã in → bỏ hết → hàng chờ còn dòng đã huỷ (chờ đối soát), xếp TRƯỚC dòng mới.
+  const cancelled = preorder({ orderId: 'cu', orderStatus: 'cancelled', wasteReviewRequired: true, revision: 3 })
+  it('chỉ còn đơn đã huỷ → coi như chưa có món (Chọn món, expected_revision 0)', () => {
+    const row = activePreorder([cancelled], 'r1')
+    expect(row?.revision ?? 0).toBe(0)
+    const html = detail('confirmed', row)
+    expect(html).toContain('Chọn món')
+    expect(html).not.toContain('Lẩu gà')
+  })
+  it('có cả đơn huỷ và đơn sống → lấy đơn sống', () => {
+    expect(activePreorder([cancelled, preorder({ orderId: 'moi' })], 'r1')?.orderId).toBe('moi')
+  })
+})
+
+describe('Thẻ đặt bàn ở Việc cần xử lý', () => {
+  const card = (status: ReservationStatus, hasFood = false, canPick = true) => {
+    const r = reservation(status)
+    const items = buildWorkQueue({ sessions: [], requests: [], reservations: [r], reservationBars: new Map(), customerCalls: [], now })
+    return renderToStaticMarkup(
+      <WorkQueue items={items} filter="all" onFilter={vi.fn()} now={now} reservationsEnabled sessionsById={new Map()}
+        requestsById={new Map()} reservationsById={new Map([['r1', r]])} customerCallsById={new Map()} trayColors={new Map()}
+        reminderIds={new Set()} preorderReservationIds={new Set(hasFood ? ['r1'] : [])} busy={false} requestBusyId={null} requestError={null}
+        handlers={{
+          onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(),
+          onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(),
+          onSnoozeReservation: vi.fn(), onResolveCustomerCall: vi.fn(), onPickReservationFood: canPick ? vi.fn() : undefined,
+        }} />,
+    )
+  }
+  it('confirmed: Chọn món; đã có món: Sửa món', () => {
+    expect(card('confirmed')).toContain('Chọn món')
+    expect(card('confirmed', true)).toContain('Sửa món')
+  })
+  it('chưa xác nhận hoặc quán trả trước: không có nút', () => {
+    expect(card('pending')).toContain('Chi tiết')
+    expect(card('pending')).not.toContain('Chọn món')
+    expect(card('confirmed', false, false)).not.toContain('Chọn món')
+  })
+})
+
+describe('Hộp chọn món ở chế độ đặt bàn', () => {
+  const categories: PosMenuCategory[] = [{ id: 'c1', name: 'Lẩu', items: [
+    { id: 'm1', name: 'Lẩu gà', price: 250000, variants: [], hasVariantGroup: false, toppings: [{ id: 'tp', name: 'Rau thêm', price: 20000 }] },
+  ] }]
+  const sheet = (menu: PosMenuCategory[]) => renderToStaticMarkup(
+    <ManualOrderSheet tableNumber="Bàn 4" title="Chọn món · Anh Nam · Bàn 4" categories={menu} busy={false} onClose={vi.fn()}
+      preorder={{ initialLines: snapshotToDraft(preorder().currentSnapshot.items, menu), initialNote: 'Sinh nhật', onSave: async () => ({ ok: true }), onClear: async () => ({ ok: true }) }} />,
+  )
+
+  it('tiêu đề, mô tả, nạp sẵn món + ghi chú', () => {
+    const html = sheet(categories)
+    for (const text of ['Chọn món · Anh Nam · Bàn 4', 'Chưa in bếp cho tới khi bấm Duyệt &amp; in.', '+ Rau thêm', 'Ghi chú: ít cay', 'Ghi chú chung', 'Sinh nhật', 'Lưu món đặt trước']) expect(html).toContain(text)
+    expect(html).not.toContain('không gửi thông báo bếp')
+    expect(html).not.toContain('Tạm hết')
+  })
+
+  it('món không còn trong menu: đánh dấu Tạm hết, nói rõ tên, khoá lưu', () => {
+    const html = sheet([])
+    expect(html).toContain('Tạm hết: Lẩu gà.')
+    expect(html).toContain('Bỏ dòng')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Lưu món đặt trước/)
+  })
+
+  it('lỗi của server hiện ngay trong chân hộp, món nháp còn nguyên', () => {
+    const html = renderToStaticMarkup(<PreorderSheetFooter total={540000} error="Món đặt trước vừa được thay đổi, vui lòng tải lại"
+      unavailableNames={[]} action={{ kind: 'save', label: 'Lưu món đặt trước', disabled: false }} busy={false} onPress={vi.fn()} />)
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('Món đặt trước vừa được thay đổi, vui lòng tải lại')
+  })
+})

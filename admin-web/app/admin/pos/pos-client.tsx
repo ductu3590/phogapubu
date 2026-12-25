@@ -68,8 +68,10 @@ import { resolveReservationCustomerCall, type ReservationCustomerCallTask } from
 import { readCustomerCalls, readDebtCustomers, readOpenSessions, readPreorderQueue, readReservationQueue, readStoreBankAccount } from '@/lib/pos-browser-reads'
 import { buildCollectPayload } from '@/lib/collect-payment'
 import {
+  cancelPreorder,
   releaseReservationPreorder,
   requestReservationPreorderPrint,
+  savePreorder,
   resolvePreorderWaste,
   type PreorderPrintKind,
   type ReservationPreorderRow,
@@ -100,6 +102,7 @@ import RejectOrderSheet from './reject-order-sheet'
 import ManualOrderSheet, { type PosMenuCategory } from './manual-order-sheet'
 import WalkInPicker from './walk-in-picker'
 import ReservationPreorderPanel from './reservation-preorder-panel'
+import { activePreorder, preorderPrintKind, snapshotToDraft } from '@/lib/reservation-preorder-draft'
 import {
   beginReservationTablePick,
   cancelReservationTablePick,
@@ -269,6 +272,9 @@ export default function PosClient({
   const [rejectingOrderId, setRejectingOrderId] = useState<string | null>(null)
   const [reservations, setReservations] = useState(initialReservations)
   const [preorders, setPreorders] = useState(initialPreorders)
+  // Hộp "Chọn món" cho đặt bàn chưa đến. Chụp đặt bàn + đơn lúc MỞ: poll 5 giây không được đổi giỏ đang sửa,
+  // và expected_revision phải là bản người dùng đã nhìn thấy (máy khác sửa xen thì server từ chối).
+  const [foodPick, setFoodPick] = useState<null | { reservation: ReservationRow; preorder: ReservationPreorderRow | undefined }>(null)
   const [reservationPick, setReservationPick] = useState<ReservationTablePick | null>(null)
   const [reminderBusy, setReminderBusy] = useState(false)
   const [reminderAudioUnlocked, setReminderAudioUnlocked] = useState(false)
@@ -826,8 +832,7 @@ export default function PosClient({
     }
     const latest = await readPreorderQueue(supabase, storeId)
     const fresh = latest.ok ? latest.rows.find((item) => item.orderId === row.orderId) ?? row : row
-    const printKind: PreorderPrintKind = kind === 'original' && fresh.releasedRevision > 0 && !fresh.needsPrint
-      ? (fresh.revision > 1 ? 'adjustment' : 'reprint') : kind
+    const printKind = preorderPrintKind(kind, row, fresh)
     const result = await requestReservationPreorderPrint(fresh.orderId, fresh.releasedRevision, printKind, undefined, reason)
     if (!result.ok) { reportActionError(result.error); return result }
     if (result.printJobId) {
@@ -1010,6 +1015,16 @@ export default function PosClient({
     setWorkOpen(false)
     setSelectedReservationId(id)
   }
+
+  // Từ thẻ Việc cần xử lý cũng mở luôn khung đặt bàn, để lưu xong thấy ngay món như một bill.
+  const openReservationFood = (id: string) => {
+    if (arrange || reservationPick) return
+    const reservation = reservationsById.get(id)
+    if (reservation?.status !== 'confirmed') return
+    selectReservation(id)
+    setFoodPick({ reservation, preorder: activePreorder(preorders, id) })
+  }
+  const canPickFood = paymentTiming === 'postpay'
 
   // Bấm bàn trống ở chế độ Ghép bàn trống: thêm / bớt bàn khỏi nhóm chọn. enterFreeMerge = vào chế độ bằng Ctrl+bấm.
   const pickFreeTable = (tableId: string, enterFreeMerge: boolean) => {
@@ -1604,6 +1619,7 @@ export default function PosClient({
           customerCallsById={customerCallsById}
           trayColors={trayColors}
           reminderIds={reminderIds}
+          preorderReservationIds={new Set(preorders.filter((p) => p.orderStatus !== 'cancelled').map((p) => p.reservationId))}
           busy={busy || reminderBusy || customerCallBusy}
           requestBusyId={serviceRequests.busyId}
           requestError={serviceRequests.error}
@@ -1627,6 +1643,7 @@ export default function PosClient({
             onConfirmReservation: beginReservationConfirm,
             onArriveReservation: (r) => void arriveReservationFromPos(r),
             onSnoozeReservation: (id, minutes) => void snoozeReminders([id], minutes),
+            onPickReservationFood: canPickFood ? openReservationFood : undefined,
             onResolveCustomerCall: (id, outcome) => void resolveCustomerCall(id, outcome),
           }}
         />
@@ -1646,7 +1663,8 @@ export default function PosClient({
           key={selectedReservation.reservationId}
           reservation={selectedReservation}
           bar={reservationBars.get(selectedReservation.reservationId)}
-          preorder={preorders.find((p) => p.reservationId === selectedReservation.reservationId)}
+          preorder={activePreorder(preorders, selectedReservation.reservationId)}
+          onPickFood={canPickFood ? openReservationFood : undefined}
           busy={busy || reminderBusy}
           canSnooze={new Date(selectedReservation.arrivalAt).getTime() <= now}
           onClose={() => setSelectedReservationId(null)}
@@ -1743,6 +1761,31 @@ export default function PosClient({
           />
         )
       })()}
+      {foodPick && (
+        <ManualOrderSheet
+          key={foodPick.reservation.reservationId}
+          tableNumber={foodPick.reservation.tableNumbers.join(', ') || 'Chưa xếp bàn'}
+          title={`Chọn món · ${foodPick.reservation.customerName} · ${foodPick.reservation.tableNumbers.join(', ') || 'Chưa xếp bàn'}`}
+          categories={categories}
+          busy={false}
+          onClose={() => setFoodPick(null)}
+          preorder={{
+            initialLines: snapshotToDraft(foodPick.preorder?.currentSnapshot.items ?? [], categories),
+            initialNote: foodPick.preorder?.currentSnapshot.note ?? '',
+            onSave: async (items, note, requestId) => {
+              const result = await savePreorder(foodPick.reservation.reservationId, items, note, foodPick.preorder?.revision ?? 0, requestId)
+              if (result.ok) await reloadPreorders()
+              return result
+            },
+            onClear: async (requestId) => {
+              if (!foodPick.preorder) return { ok: true }
+              const result = await cancelPreorder(foodPick.preorder.orderId, foodPick.preorder.revision, requestId)
+              if (result.ok) await reloadPreorders()
+              return result
+            },
+          }}
+        />
+      )}
       {walkIn?.step === 'pick' && (
         <WalkInPicker
           tables={freeTables}

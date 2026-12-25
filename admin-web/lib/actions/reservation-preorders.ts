@@ -5,13 +5,19 @@ import { requireOperator } from '@/lib/auth/operator'
 import { createClient } from '@/lib/supabase/server'
 import { toPreorderRow, type PreorderRpcRow } from '@/lib/reservation-rows'
 import { isPosRole } from '@/lib/auth/roles'
+import type { PosManualItem } from '@/lib/actions/pos-order'
 
 export type PreorderPrintKind = 'original' | 'adjustment' | 'reprint'
 export type PreorderSnapshot = {
   revision: number
   total_amount: number
   note: string | null
-  items: Array<{ name: string; quantity: number; price: number; note?: string | null; toppings?: Array<{ name: string; price: number }> }>
+  /** `price` chưa gồm topping; `name` đã gồm " (lựa chọn)". */
+  items: Array<{
+    menu_item_id?: string; name: string; quantity: number; price: number; note?: string | null
+    variant_id?: string | null; variant_name?: string | null
+    toppings?: Array<{ id?: string; name: string; price: number }>
+  }>
   kind?: PreorderPrintKind
   previous_snapshot?: PreorderSnapshot | null
   reservation?: { customer_name: string; arrival_at: string; party_size: number }
@@ -29,6 +35,14 @@ export type ReservationPreorderRow = {
 
 export type PreorderActionResult =
   | { ok: true; already: boolean; releasedRevision?: number; printJobId?: string; snapshot?: PreorderSnapshot }
+  | { ok: false; error: string }
+
+export type SavePreorderResult =
+  | { ok: true; already: boolean; orderId: string; revision: number; releasedRevision: number; totalAmount: number }
+  | { ok: false; error: string }
+
+export type CancelPreorderResult =
+  | { ok: true; already: boolean; wasteReviewRequired: boolean }
   | { ok: false; error: string }
 
 async function ownerClient() {
@@ -74,4 +88,23 @@ export async function resolvePreorderWaste(orderId: string, reason: string, requ
   const { data, error: rpcError } = await supabase.rpc('resolve_preorder_waste', { p_order_id: orderId, p_reason: reason, p_request_id: requestId })
   if (rpcError || !data || typeof data !== 'object') return { ok: false, error: rpcError?.message ?? 'Không ghi nhận được đối soát' }
   return { ok: true, already: (data as { already?: boolean }).already === true }
+}
+
+// POS chọn / sửa món cho đặt bàn chưa đến: `items` là TOÀN BỘ món sau khi sửa. Tổng tiền do RPC tính.
+export async function savePreorder(reservationId: string, items: PosManualItem[], note: string, expectedRevision: number, clientRequestId: string): Promise<SavePreorderResult> {
+  const { supabase, error } = await ownerClient()
+  if (!supabase) return { ok: false, error: error ?? 'Không có quyền xử lý món đặt trước' }
+  const { data, error: rpcError } = await supabase.rpc('pos_save_reservation_preorder', { p_reservation_id: reservationId, p_items: items, p_note: note.trim() || null, p_expected_revision: expectedRevision, p_client_request_id: clientRequestId })
+  if (rpcError || !data || typeof data !== 'object') return { ok: false, error: rpcError?.message ?? 'Không lưu được món đặt trước' }
+  const value = data as { already?: boolean; order_id: string; revision: number; released_revision: number; total_amount: number }
+  return { ok: true, already: value.already === true, orderId: value.order_id, revision: value.revision, releasedRevision: value.released_revision, totalAmount: value.total_amount }
+}
+
+export async function cancelPreorder(orderId: string, expectedRevision: number, clientRequestId: string): Promise<CancelPreorderResult> {
+  const { supabase, error } = await ownerClient()
+  if (!supabase) return { ok: false, error: error ?? 'Không có quyền xử lý món đặt trước' }
+  const { data, error: rpcError } = await supabase.rpc('pos_cancel_reservation_preorder', { p_order_id: orderId, p_expected_revision: expectedRevision, p_client_request_id: clientRequestId })
+  if (rpcError || !data || typeof data !== 'object') return { ok: false, error: rpcError?.message ?? 'Không bỏ được món đặt trước' }
+  const value = data as { already?: boolean; waste_review_required?: boolean }
+  return { ok: true, already: value.already === true, wasteReviewRequired: value.waste_review_required === true }
 }
