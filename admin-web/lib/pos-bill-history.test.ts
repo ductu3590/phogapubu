@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { billHistory, GIFT_REASONS, rejectReasonLabel, resolveReason, VOID_REASONS } from './pos-bill-history'
+import { describe, expect, it, vi } from 'vitest'
+import { billHistory, GIFT_REASONS, rejectReasonLabel, resolveReason, saveVoid, VOID_CONNECTION_ERROR, VOID_REASONS } from './pos-bill-history'
 
 const s = (id: string, orders: { id: string; created_at: string; status?: string }[], rejected: { id: string; created_at: string; rejection_reason_code?: string | null; rejection_reason_note?: string | null }[] = []) => ({
   session_id: id,
@@ -42,5 +42,29 @@ describe('lý do bỏ / tặng món', () => {
     expect(resolveReason('Hết đồ', '')).toBe('Hết đồ')
     expect(resolveReason('Lý do khác', '  ')).toBeNull()
     expect(resolveReason('Lý do khác', ' khách dị ứng ')).toBe('khách dị ứng')
+  })
+})
+
+describe('saveVoid — kết quả bỏ / tặng món', () => {
+  it('server từ chối: trả nguyên câu của server, không tải lại', async () => {
+    const reload = vi.fn()
+    await expect(saveVoid(async () => ({ ok: false, error: 'Món đã được điều chỉnh, hãy khôi phục trước' }), reload))
+      .resolves.toEqual({ ok: false, error: 'Món đã được điều chỉnh, hãy khôi phục trước' })
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('mất mạng lúc gửi: trả câu lỗi kết nối', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(saveVoid(async () => { throw new Error('net') })).resolves.toEqual({ ok: false, error: VOID_CONNECTION_ERROR })
+    expect(VOID_CONNECTION_ERROR).toBe('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
+    log.mockRestore()
+  })
+
+  it('đã lưu mà tải lại lỗi: vẫn là đã lưu, lỗi được ghi log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const err = new Error('reload')
+    await expect(saveVoid(async () => ({ ok: true }), async () => { throw err })).resolves.toEqual({ ok: true })
+    expect(log).toHaveBeenCalledWith(err)
+    log.mockRestore()
   })
 })

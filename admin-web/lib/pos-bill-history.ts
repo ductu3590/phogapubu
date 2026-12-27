@@ -26,6 +26,27 @@ export function resolveReason(choice: string | null, note: string): string | nul
   return choice
 }
 
+export type VoidResult = { ok: true } | { ok: false; error: string }
+export const VOID_CONNECTION_ERROR = 'Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.'
+
+/** Gửi lệnh bỏ / tặng và quy mọi kết cục về VoidResult để hộp lý do tự hiện lỗi.
+ *  Server đã lưu mà tải lại bill hỏng thì VẪN là đã lưu. */
+export async function saveVoid(send: () => Promise<VoidResult>, reload?: () => Promise<unknown>): Promise<VoidResult> {
+  try {
+    const res = await send()
+    if (!res.ok) return { ok: false, error: res.error }
+  } catch (e) {
+    console.error(e)
+    return { ok: false, error: VOID_CONNECTION_ERROR }
+  }
+  try {
+    await reload?.()
+  } catch (e) {
+    console.error(e)
+  }
+  return { ok: true }
+}
+
 type OrderLike = { id: string; created_at: string; status: string }
 type SessionLike = { session_id: string; orders: OrderLike[]; rejected_orders?: OrderLike[] }
 

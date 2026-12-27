@@ -53,6 +53,7 @@ import { buildWorkQueue, isReviewableOrder, type WorkFilter } from '@/lib/pos-wo
 import { watchCashierSessions } from '@/lib/cashier-session-watcher'
 import { ExpiredDebtBar, ExpiredSessions } from './expired-sessions'
 import { actionError, applyReloadError, type CashierError } from '@/lib/cashier-error-state'
+import { saveVoid, type VoidResult } from '@/lib/pos-bill-history'
 import {
   arriveReservation,
   cancelStoreReservation,
@@ -726,16 +727,10 @@ export default function PosClient({
     }
   }
 
-  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<boolean> => {
+  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<VoidResult> => {
     setBusy(true)
     try {
-      const res = await voidOrderItem(orderItemId, voidType, reason)
-      if (!res.ok) { reportActionError(res.error); return false }
-      await reload()
-      return true
-    } catch {
-      reportActionError('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
-      return false
+      return await saveVoid(() => voidOrderItem(orderItemId, voidType, reason), reload)
     } finally {
       setBusy(false)
     }

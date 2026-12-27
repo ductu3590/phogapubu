@@ -24,7 +24,7 @@ import { Input, Select } from '@/components/ui/field'
 import { Dialog } from '@/components/ui/dialog'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import { cn } from '@/lib/utils'
-import { billHistory, rejectReasonLabel } from '@/lib/pos-bill-history'
+import { billHistory, rejectReasonLabel, type VoidResult } from '@/lib/pos-bill-history'
 import type { MoveTarget } from '@/lib/table-move'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import DiscountDialog from './discount-dialog'
@@ -93,8 +93,8 @@ export type PosBillPanelProps = {
   onRejectOrder: (orderId: string) => void
   onPrintOrder: (orderId: string) => void
   onOpenManualOrder: (sessionId: string) => void
-  /** Trả true khi lưu xong để hộp lý do tự đóng. */
-  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string) => Promise<boolean>
+  /** Lỗi trả về để hộp lý do tự hiện; không đẩy lên banner của trang. */
+  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string) => Promise<VoidResult>
   /** Mig 098: sửa số lượng có lý do. Trả true khi lưu xong để hộp thoại tự đóng. */
   onSetItemQuantity: (orderItemId: string, quantity: number, reason: string) => Promise<boolean>
   onRestoreOrderItem: (orderItemId: string) => void

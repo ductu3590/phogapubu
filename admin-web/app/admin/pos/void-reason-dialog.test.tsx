@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionOrderItem } from '@/lib/actions/table-session'
 import { GIFT_REASONS, VOID_REASONS } from '@/lib/pos-bill-history'
-import VoidReasonDialog from './void-reason-dialog'
+import VoidReasonDialog, { VoidReasonView } from './void-reason-dialog'
 
 const item: SessionOrderItem = {
   id: 'i1', name: 'Lạc rang', price: 20000, quantity: 1,
@@ -10,7 +10,7 @@ const item: SessionOrderItem = {
 }
 
 const render = (type: 'cancelled' | 'gift') =>
-  renderToStaticMarkup(<VoidReasonDialog item={item} type={type} busy={false} onClose={vi.fn()} onSubmit={async () => true} />)
+  renderToStaticMarkup(<VoidReasonDialog item={item} type={type} busy={false} onClose={vi.fn()} onSubmit={async () => ({ ok: true })} />)
 
 /** Nút gửi (chữ đúng bằng nhãn) đang khoá. */
 const lockedButton = (label: string) => new RegExp(`<button[^>]*disabled=""[^>]*><span[^>]*>${label}</span></button>`)
@@ -32,5 +32,22 @@ describe('VoidReasonDialog', () => {
     for (const r of [...GIFT_REASONS, 'Lý do khác…']) expect(html).toContain(r)
     expect(html).not.toContain('Hết đồ')
     expect(html).toMatch(lockedButton('Tặng món'))
+  })
+})
+
+describe('VoidReasonView khi lưu không được', () => {
+  const view = (error: string | null) => renderToStaticMarkup(
+    <VoidReasonView item={item} type="cancelled" choice="Hết đồ" note="" error={error} sending={false} busy={false}
+      onChoose={vi.fn()} onNote={vi.fn()} onSubmit={vi.fn()} onClose={vi.fn()} />,
+  )
+
+  it('câu lỗi nằm trong hộp (role="alert"), lý do đã chọn vẫn giữ', () => {
+    const html = view('Bill này không còn được điều chỉnh')
+    expect(html).toMatch(/<dialog[^]*<p role="alert"[^>]*>Bill này không còn được điều chỉnh<\/p>[^]*<\/dialog>/)
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Hết đồ</)
+  })
+
+  it('không lỗi thì không có hộp báo', () => {
+    expect(view(null)).not.toContain('role="alert"')
   })
 })
