@@ -124,6 +124,9 @@ function QtyChanges({ item }: { item: SessionOrderItem }) {
   ))
 }
 
+// Món cuối danh sách: menu mở xuống dưới mép khung cuộn (màn nhỏ) → cuộn cho thấy đủ các nút.
+const showWhole = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+
 /** Menu ⋮ (Số lượng / Tặng / Bỏ / Khôi phục) — luôn thao tác trên đúng một order_item. */
 function ItemMenu({ item, label, busy, onAdjust, onQty, onRestore }: Actions & { item: SessionOrderItem; label: string }) {
   const [menu, setMenu] = useState(false)
@@ -140,7 +143,7 @@ function ItemMenu({ item, label, busy, onAdjust, onQty, onRestore }: Actions & {
         <EllipsisVertical className="size-4" aria-hidden />
       </button>
       {menu && (
-        <span role="menu" className="absolute top-8 right-0 z-20 flex w-36 flex-col rounded-lg border border-slate-200 bg-white p-1 shadow-modal">
+        <span ref={showWhole} role="menu" className="absolute top-8 right-0 z-20 flex w-36 flex-col rounded-lg border border-slate-200 bg-white p-1 shadow-modal">
           {item.void_type ? (
             <button type="button" role="menuitem" onClick={() => { setMenu(false); onRestore(item.id) }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
               <RotateCcw className="size-4 text-slate-500" aria-hidden />Khôi phục

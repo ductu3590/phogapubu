@@ -118,7 +118,7 @@ export default async function PosPage() {
   ])
 
   return (
-    <ToastProvider>
+    <ToastProvider placement="pos">
     <PosClient
       storeName={(storeRow?.name as string | undefined) ?? 'Quán'}
       bankAccount={storeRow ? { bank_bin: storeRow.bank_bin, bank_account_number: storeRow.bank_account_number, bank_account_name: storeRow.bank_account_name } : null}

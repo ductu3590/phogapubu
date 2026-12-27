@@ -14,6 +14,7 @@
    - [ ] Ra các món có chữ "gà".
 5. Bấm **Thêm, không in**.
    - [ ] Hộp đóng, báo "Đã thêm món". Không có phiếu nào ra máy in.
+   - [ ] Lúc thông báo còn hiện, nút **Thanh toán** và **In tạm tính** vẫn bấm được.
 6. Thêm món khác, bấm **Thêm & in phiếu bếp**.
    - [ ] Ra đúng **một** phiếu bếp, không có phiếu bàn. Phiếu chỉ có món vừa thêm và ghi "Thu ngân: <tên>".
 7. Vào tab **Lịch sử**, bấm in lại lượt vừa rồi.
@@ -34,7 +35,7 @@
 1. Ở tab Hoá đơn, bấm ⋮ cạnh một món → **Bỏ món**.
    - [ ] Hộp giữa màn hình, ghi "Bỏ món: <tên> ×<số>", có sẵn 5 lý do và "Lý do khác…". Nút **Bỏ món** khoá tới khi chọn lý do.
 2. Chọn **Hết đồ**, bấm **Bỏ món**.
-   - [ ] Món gạch ngang, 0đ, có lý do và dòng nhỏ "Lượt #.. · giờ · tên". Tổng bill giảm đúng.
+   - [ ] Món gạch ngang, 0đ, có lý do và dòng nhỏ ghi lượt nào ("Lượt #.." hoặc "Ghi tay", kèm giờ và tên người gọi). Tổng bill giảm đúng.
 3. Tặng một món khác với **Lý do khác…**, gõ lý do.
    - [ ] Để trống thì nút khoá. Gõ rồi lưu được, món ghi "Đã tặng".
 4. Bấm ⋮ → **Khôi phục** món đã bỏ.
@@ -53,7 +54,7 @@
 1. Gọi Bia hơi x2, rồi lượt sau gọi thêm Bia hơi x3.
    - [ ] Tab Hoá đơn có một dòng Bia hơi x5, tiền bằng cả hai lượt.
 2. Bấm vào dòng đó.
-   - [ ] Mở ra từng lượt: "Lượt #.. · giờ · tên", mỗi lượt có ⋮ riêng.
+   - [ ] Mở ra từng lượt: "Lượt #.. · giờ · tên" (nhân viên, khách) hoặc "Ghi tay · giờ · tên" (thu ngân thêm), mỗi lượt có ⋮ riêng.
 3. Bỏ lượt x3.
    - [ ] Còn dòng x2 tính tiền; lượt x3 thành dòng gạch riêng. Lượt x2 không bị đụng.
 4. Gõ vào **Tìm món đã gọi…**, không dấu.

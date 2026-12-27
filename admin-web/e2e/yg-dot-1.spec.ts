@@ -1,0 +1,237 @@
+// Yên Garden Đợt 1 (docs/testing/yg-chinh-sua/DOT-1.md): hai nút thêm món, mạng yếu không ghi trùng, hộp lý do,
+// bill không in lý do, gộp món + ô tìm. Chạy trên Bảo Lương; bàn thử do global-teardown đóng.
+// Phiếu in: Bảo Lương in qua MEVO In (chế độ agent) nên phải ép POS sang chế độ trình duyệt, không thì phiếu thử ra máy in
+// thật. Chế độ trình duyệt nạp trang in vào khung ẩn; Chromium chạy ngầm không in, test chỉ bắt địa chỉ trang.
+import { test, expect, type Locator, type Page } from '@playwright/test'
+import { openWalkInSession, readRunState } from './seed'
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/rest/v1/rpc/get_print_mode*', (route) => route.fulfill({ json: 'browser' }))
+})
+
+const dialog = (page: Page, text: string | RegExp) => page.locator('dialog[open]').filter({ hasText: text })
+const bill = (page: Page) => page.locator('aside[aria-label="Bill"]')
+const num = (s: string) => Number(s.replace(/\D/g, ''))
+
+/** Mở phiên ở bàn thật đang trống rồi mở bill của nó. */
+async function openBill(page: Page) {
+  const e2e = new Set(readRunState().tableIds)
+  const floor = async () => {
+    await page.goto('/admin/pos')
+    await page.getByRole('tab', { name: 'Sơ đồ', exact: true }).click()
+    await expect(page.locator('button[data-table-id]').first()).toBeVisible({ timeout: 60_000 })
+  }
+  await floor()
+  const free = await page.locator('button[data-table-id][data-visual-state="free"]').evaluateAll((els) =>
+    els.map((e) => ({ id: e.getAttribute('data-table-id')!, label: e.getAttribute('aria-label') ?? '' })))
+  const table = free.find((t) => !e2e.has(t.id) && t.label.endsWith(': Trống'))
+  expect(table, 'Cần một bàn thật đang trống ở Bảo Lương').toBeTruthy()
+  await openWalkInSession(table!.id)
+  await floor()
+  await page.locator(`button[data-table-id="${table!.id}"]`).click()
+  await expect(bill(page)).toBeVisible()
+}
+
+/** Ghi lại các trang in mà POS nạp. */
+function watchPrints(page: Page) {
+  const urls: string[] = []
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/print/') && r.isNavigationRequest()) urls.push(u.pathname + u.search) })
+  return urls
+}
+
+async function openAdd(page: Page) {
+  await bill(page).getByRole('button', { name: 'Gọi thêm món' }).click()
+  const sheet = dialog(page, 'Thêm món tay')
+  await expect(sheet).toBeVisible()
+  return sheet
+}
+
+/** Bấm một món thường (không mở hộp lựa chọn) `times` lần; trả tên món. `skip` = bỏ qua các tên này. */
+async function pick(page: Page, sheet: Locator, times: number, skip: string[] = []) {
+  const items = sheet.locator('div.grid button:not([disabled])')
+  for (let i = 0; i < await items.count(); i++) {
+    const name = (await items.nth(i).locator('span').first().innerText()).trim()
+    if (skip.includes(name)) continue
+    await items.nth(i).click()
+    const option = page.getByRole('button', { name: /^Thêm · / })
+    if (await option.isVisible()) { await page.keyboard.press('Escape'); await expect(option).toHaveCount(0); continue }
+    for (let k = 1; k < times; k++) await items.nth(i).click()
+    return name
+  }
+  throw new Error('Không có món thường nào để thử')
+}
+
+test('hai nút: không in / in đúng một phiếu bếp; bấm trùng cộng số lượng; in lại có IN LẠI', async ({ page }, info) => {
+  const prints = watchPrints(page)
+  await openBill(page)
+  let sheet = await openAdd(page)
+  await expect(sheet.getByRole('button', { name: 'Thêm, không in' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' })).toBeDisabled()
+  const first = await pick(page, sheet, 3)
+  await expect(sheet.locator('li').filter({ hasText: first })).toHaveCount(1)
+  await expect(sheet.locator('li').filter({ hasText: first })).toContainText('3')
+  await page.screenshot({ path: info.outputPath('hop-them-mon.png') })
+  await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Đã thêm món', { exact: true })).toBeVisible()
+  expect(prints).toEqual([])
+
+  sheet = await openAdd(page)
+  await pick(page, sheet, 1)
+  await sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect.poll(() => prints.length).toBe(1)
+  expect(prints[0]).toMatch(/^\/print\/order\?id=[0-9a-f-]+&slip=kitchen$/)
+
+  await bill(page).getByRole('tab', { name: 'Lịch sử' }).click()
+  await page.screenshot({ path: info.outputPath('lich-su.png') })
+  const url = prints[0]
+  await page.goto(url)
+  await expect(page.locator('.lien')).toHaveCount(1)
+  await expect(page.locator('.lien')).toContainText('PHIẾU BẾP')
+  await page.screenshot({ path: info.outputPath('phieu-bep.png') })
+  await page.goto(`${url}&reprint=1`)
+  await expect(page.locator('.lien')).toContainText('PHIẾU BẾP · IN LẠI')
+  await page.screenshot({ path: info.outputPath('phieu-bep-in-lai.png') })
+})
+
+test('mất phản hồi sau khi máy chủ đã lưu → khoá giỏ → bấm nút kia: món chỉ có một lần', async ({ page }, info) => {
+  await openBill(page)
+  const sheet = await openAdd(page)
+  const seeded = await bill(page).locator('li').first().innerText()
+  const name = await pick(page, sheet, 2, [seeded.split('\n')[0].trim()])
+  // Cho yêu cầu tới máy chủ (đã ghi món) rồi vứt phản hồi: đúng tình huống mạng quán rớt giữa chừng.
+  let dropped = 0
+  await page.route('**/admin/pos**', async (route) => {
+    if (route.request().method() === 'POST' && dropped === 0) { dropped++; await route.fetch(); await route.abort('connectionreset') }
+    else await route.continue()
+  })
+  await sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.')
+  expect(dropped).toBe(1)
+  await expect(sheet.locator('div.grid button').first()).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: `Thêm ${name}` })).toBeDisabled()
+  await page.screenshot({ path: info.outputPath('mang-yeu.png') })
+  await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+  await expect(sheet).toHaveCount(0)
+  const row = bill(page).locator('li').filter({ hasText: name })
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('x2')
+})
+
+test('đóng hộp lúc chưa rõ đã lưu → POS nhắc xem lại bill', async ({ page }) => {
+  await openBill(page)
+  const sheet = await openAdd(page)
+  await pick(page, sheet, 1)
+  let on = true
+  await page.route('**/admin/pos**', (route) => on && route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue())
+  await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+  await expect(sheet.getByRole('alert')).toContainText('Chưa rõ món đã lưu hay chưa')
+  on = false
+  await sheet.getByRole('button', { name: 'Đóng' }).first().click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Chưa rõ món vừa gửi đã lưu hay chưa. Xem lại bill trước khi thêm tiếp.')).toBeVisible()
+})
+
+test('gộp hai lượt, ô tìm, bỏ đúng một lượt, lỗi hiện trong hộp, bill không in lý do, khôi phục', async ({ page }, info) => {
+  const prints = watchPrints(page)
+  await openBill(page)
+  let sheet = await openAdd(page)
+  const seeded = (await bill(page).locator('li').first().innerText()).split('\n')[0].trim()
+  const name = await pick(page, sheet, 2, [seeded])
+  await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+  await expect(sheet).toHaveCount(0)
+  sheet = await openAdd(page)
+  expect(await pick(page, sheet, 3, [seeded])).toBe(name)
+  await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+  await expect(sheet).toHaveCount(0)
+
+  const merged = bill(page).getByRole('button', { expanded: false }).filter({ hasText: name })
+  await expect(merged).toContainText('x5')
+  await merged.click()
+  await expect(bill(page).getByText(/^Ghi tay · \d\d:\d\d/)).toHaveCount(2)
+  await page.screenshot({ path: info.outputPath('gop-mon.png') })
+
+  const search = bill(page).getByRole('searchbox', { name: 'Tìm món đã gọi' })
+  await search.fill('zzzz')
+  await expect(bill(page).getByText('Không có món nào khớp từ khoá này.')).toBeVisible()
+  await search.fill(name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase())
+  await expect(bill(page).getByText(/^Đang hiện \d+\/\d+ món$/)).toBeVisible()
+  await search.fill('')
+
+  // Bỏ lượt x3: lần đầu mất mạng → lỗi ngay trong hộp, lý do giữ nguyên.
+  const pay = bill(page).getByRole('button', { name: /^Thanh toán · / })
+  const before = num(await pay.innerText())
+  await bill(page).getByRole('button', { name: new RegExp(`^Điều chỉnh ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · Ghi tay`) }).last().click()
+  await page.getByRole('menuitem', { name: 'Bỏ món' }).click()
+  const box = dialog(page, 'Bỏ món:')
+  await expect(box).toContainText('×3')
+  await page.screenshot({ path: info.outputPath('hop-ly-do.png') })
+  await box.getByRole('button', { name: 'Hết đồ' }).click()
+  let off = true
+  await page.route('**/admin/pos**', (route) => off && route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue())
+  await box.getByRole('button', { name: 'Bỏ món', exact: true }).click()
+  await expect(box.getByRole('alert')).toHaveText('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
+  await expect(box.getByRole('button', { name: 'Hết đồ' })).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: info.outputPath('hop-ly-do-loi.png') })
+  off = false
+  await box.getByRole('button', { name: 'Bỏ món', exact: true }).click()
+  await expect(box).toHaveCount(0)
+  const rows = bill(page).locator('li').filter({ hasText: name })
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: 'x2' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'Hết đồ' })).toContainText(/Ghi tay · \d\d:\d\d/)
+  await page.screenshot({ path: info.outputPath('sau-khi-bo.png') })
+  const after = num(await pay.innerText())
+  expect(after).toBeLessThan(before)
+
+  // Bill khách: ghi BỎ, không ghi lý do.
+  await bill(page).getByRole('button', { name: 'In tạm tính' }).click()
+  await expect.poll(() => prints.length).toBe(1)
+  const other = await page.context().newPage()
+  await other.goto(prints[0])
+  await expect(other.locator('body')).toContainText('3 × BỎ')
+  await expect(other.locator('body')).not.toContainText('Hết đồ')
+  await other.screenshot({ path: info.outputPath('bill-khach.png'), fullPage: true })
+  await other.close()
+
+  // Màn thanh toán gộp giống vậy; quay lại khôi phục → tiền về như cũ.
+  await pay.click()
+  await expect(page.getByText('Món đã dùng & điều chỉnh')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('thanh-toan.png') })
+  await rows.filter({ hasText: 'Hết đồ' }).getByRole('button', { name: /^Điều chỉnh/ }).click()
+  await page.getByRole('menuitem', { name: 'Khôi phục' }).click()
+  await expect(rows.filter({ hasText: 'x5' })).toHaveCount(1)
+})
+
+test('bố cục: hộp thêm món và dòng gộp vừa màn hình, không bị cắt', { tag: '@layout' }, async ({ page }, info) => {
+  await openBill(page)
+  const seeded = (await bill(page).locator('li').first().innerText()).split('\n')[0].trim()
+  let name = ''
+  for (const times of [2, 3]) {
+    const sheet = await openAdd(page)
+    name = await pick(page, sheet, times, [seeded])
+    for (const label of ['Thêm, không in', 'Thêm & in phiếu bếp']) await expect(sheet.getByRole('button', { name: label })).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: info.outputPath('hop-them-mon.png') })
+    await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+    await expect(sheet).toHaveCount(0)
+    // Thông báo "Đã thêm món" còn hiện thì nút tiền vẫn phải bấm được (trial = kiểm bấm trúng, không bấm thật).
+    await expect(page.getByText('Đã thêm món', { exact: true }).last()).toBeVisible()
+    await page.screenshot({ path: info.outputPath('thong-bao.png') })
+    for (const label of [/^Thanh toán · /, 'In tạm tính']) await bill(page).getByRole('button', { name: label }).click({ trial: true, timeout: 1_500 })
+  }
+  const row = bill(page).getByRole('button', { expanded: false }).filter({ hasText: name })
+  await expect(row).toContainText('x5')
+  await row.click()
+  const menus = bill(page).getByRole('button', { name: /^Điều chỉnh .* · Ghi tay/ })
+  await expect(menus).toHaveCount(2)
+  await menus.last().scrollIntoViewIfNeeded()
+  await expect(menus.last()).toBeInViewport({ ratio: 1 })
+  await menus.last().click()
+  await expect(page.getByRole('menuitem', { name: 'Bỏ món' })).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath('gop-mon-menu.png') })
+  await page.getByRole('menuitem', { name: 'Bỏ món' }).click()
+  await expect(dialog(page, 'Bỏ món:').getByRole('button', { name: 'Bỏ món', exact: true })).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath('hop-ly-do.png') })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Trang bị tràn ngang').toBe(true)
+})

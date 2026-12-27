@@ -19,7 +19,13 @@ const TONE_ICON_CLASS = { success: 'text-success-dot', error: 'text-critical-dot
 /** Lỗi ở lại lâu hơn để kịp đọc. */
 const TONE_DURATION_MS = { success: 4000, info: 4000, error: 7000 } as const
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+const PLACEMENT = {
+  bottom: 'bottom-[max(1rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end',
+  // POS: góc phải dưới là nút Thanh toán / In tạm tính của bill → màn quầy nằm trái dưới (trên sơ đồ), màn nhỏ nằm trên cùng.
+  pos: 'top-[max(1rem,env(safe-area-inset-top))] xl:top-auto xl:right-auto xl:bottom-6 xl:left-24 xl:items-start',
+} as const
+
+export function ToastProvider({ children, placement = 'bottom' }: { children: ReactNode; placement?: keyof typeof PLACEMENT }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const nextId = useRef(1)
 
@@ -44,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:items-end"
+        className={cn('pointer-events-none fixed inset-x-4 z-50 flex flex-col items-center gap-2', PLACEMENT[placement])}
       >
         {toasts.map((toast) => {
           const Icon = TONE_ICON[toast.tone]
