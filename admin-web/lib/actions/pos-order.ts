@@ -90,15 +90,18 @@ async function ownerClient() {
 export async function voidOrderItem(
   orderItemId: string,
   voidType: 'cancelled' | 'gift',
-  reason?: string,
+  reason: string,
 ): Promise<PosBillResult> {
+  // Không tin độ dài từ client: tự cắt, tự giới hạn 200 ký tự.
+  const cleanReason = String(reason ?? '').trim().slice(0, 200)
+  if (!cleanReason) return { ok: false, error: 'Cần chọn lý do' }
   const { supabase, error } = await ownerClient()
   if (!supabase) return { ok: false, error: error ?? 'Không có quyền' }
 
   const { data, error: rpcError } = await supabase.rpc('pos_void_order_item', {
     p_order_item_id: orderItemId,
     p_void_type: voidType,
-    p_reason: reason?.trim() || null,
+    p_reason: cleanReason,
   })
   if (rpcError) return { ok: false, error: rpcError.message }
 

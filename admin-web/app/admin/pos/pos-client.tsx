@@ -726,14 +726,16 @@ export default function PosClient({
     }
   }
 
-  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason?: string) => {
+  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<boolean> => {
     setBusy(true)
     try {
       const res = await voidOrderItem(orderItemId, voidType, reason)
-      if (!res.ok) reportActionError(res.error)
-      else await reload()
+      if (!res.ok) { reportActionError(res.error); return false }
+      await reload()
+      return true
     } catch {
       reportActionError('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -1739,7 +1741,7 @@ export default function PosClient({
           onRejectOrder={setRejectingOrderId}
           onPrintOrder={onPrintOrder}
           onOpenManualOrder={(sessionId) => setManualSessionId(sessionId)}
-          onVoidOrderItem={(itemId, type, reason) => void onVoidOrderItem(itemId, type, reason)}
+          onVoidOrderItem={onVoidOrderItem}
           onSetItemQuantity={onSetItemQuantity}
           onRestoreOrderItem={(itemId) => void onRestoreOrderItem(itemId)}
           onReset={onReset}

@@ -15,6 +15,17 @@ export function rejectReasonLabel(code: string | null | undefined, note: string 
   return REJECT_REASONS.find((r) => r.code === code)?.label ?? 'Lý do khác'
 }
 
+/** Lý do bấm sẵn khi bỏ / tặng món (lưu để xem báo cáo, không in lên bill khách). */
+export const VOID_REASONS: readonly string[] = ['Hết đồ', 'Khách đổi ý', 'Khách gọi nhầm', 'Nhân viên bấm nhầm', 'Lâu quá, khách không đợi']
+export const GIFT_REASONS: readonly string[] = ['Khách quen', 'Món ra chậm', 'Món lỗi', 'Sinh nhật']
+export const OTHER_REASON = 'Lý do khác'
+
+/** Lý do sẽ lưu: nút đã bấm, hoặc chữ tự gõ khi chọn "Lý do khác". null = chưa đủ để gửi. */
+export function resolveReason(choice: string | null, note: string): string | null {
+  if (choice === OTHER_REASON) return note.trim() || null
+  return choice
+}
+
 type OrderLike = { id: string; created_at: string; status: string }
 type SessionLike = { session_id: string; orders: OrderLike[]; rejected_orders?: OrderLike[] }
 

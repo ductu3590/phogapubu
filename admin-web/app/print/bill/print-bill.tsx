@@ -165,8 +165,8 @@ export default function PrintBill({
                   </div>
                   <div style={{ fontSize: 11, paddingLeft: 8 }}>
                     {it.void_type ? (
-                      // Dòng 0đ: ghi rõ Tặng hay Bỏ + lý do (mig 098) — khách hiểu vì sao không tính tiền.
-                      <>{it.quantity} × {it.void_type === 'gift' ? 'TẶNG' : 'BỎ'}{it.void_reason?.trim() ? ` — ${it.void_reason.trim()}` : ''}</>
+                      // Dòng 0đ: ghi rõ Tặng hay Bỏ (mig 098). Lý do chỉ để báo cáo, không in cho khách.
+                      <>{it.quantity} × {it.void_type === 'gift' ? 'TẶNG' : 'BỎ'}</>
                     ) : (
                       <>{it.quantity} × {dong(it.price)}{it.is_gift && ' · Tặng'}</>
                     )}
@@ -180,7 +180,7 @@ export default function PrintBill({
                 <div style={{ fontWeight: 700 }}>Điều chỉnh số lượng:</div>
                 {s.qty_changes!.map((c, i) => (
                   <div key={i} style={{ paddingLeft: 8 }}>
-                    {c.name}: {c.old_quantity} → {c.new_quantity} — {c.reason}
+                    {c.name}: {c.old_quantity} → {c.new_quantity}
                   </div>
                 ))}
               </div>

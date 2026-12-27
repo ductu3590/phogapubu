@@ -13,7 +13,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ rpc: mocks.rpc })),
 }))
 
-const { rejectOrder } = await import('./pos-order')
+const { rejectOrder, voidOrderItem } = await import('./pos-order')
 
 describe('rejectOrder', () => {
   beforeEach(() => {
@@ -53,5 +53,27 @@ describe('rejectOrder', () => {
       error: 'Chỉ chủ quán',
     })
     expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('voidOrderItem', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.requireOwner.mockResolvedValue('store-1')
+    mocks.rpc.mockResolvedValue({ data: { order_id: 'o1', total_amount: 1000 }, error: null })
+  })
+
+  it('lý do trống thì trả lỗi, không gọi RPC', async () => {
+    await expect(voidOrderItem('i1', 'cancelled', '   ')).resolves.toEqual({ ok: false, error: 'Cần chọn lý do' })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
+  it('cắt khoảng trắng và giới hạn 200 ký tự ở server', async () => {
+    await voidOrderItem('i1', 'gift', `  ${'a'.repeat(300)}  `)
+    expect(mocks.rpc).toHaveBeenCalledWith('pos_void_order_item', {
+      p_order_item_id: 'i1',
+      p_void_type: 'gift',
+      p_reason: 'a'.repeat(200),
+    })
   })
 })

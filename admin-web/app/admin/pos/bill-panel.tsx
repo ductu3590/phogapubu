@@ -28,6 +28,7 @@ import { billHistory, rejectReasonLabel } from '@/lib/pos-bill-history'
 import type { MoveTarget } from '@/lib/table-move'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import DiscountDialog from './discount-dialog'
+import VoidReasonDialog from './void-reason-dialog'
 import { buildBillQr, paymentQrAmount } from '@/lib/bill-qr'
 import type { BankAccountFields } from '@/lib/vietqr'
 import PaymentMethodFields from './payment-method-fields'
@@ -92,7 +93,8 @@ export type PosBillPanelProps = {
   onRejectOrder: (orderId: string) => void
   onPrintOrder: (orderId: string) => void
   onOpenManualOrder: (sessionId: string) => void
-  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason?: string) => void
+  /** Trả true khi lưu xong để hộp lý do tự đóng. */
+  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string) => Promise<boolean>
   /** Mig 098: sửa số lượng có lý do. Trả true khi lưu xong để hộp thoại tự đóng. */
   onSetItemQuantity: (orderItemId: string, quantity: number, reason: string) => Promise<boolean>
   onRestoreOrderItem: (orderItemId: string) => void
@@ -127,6 +129,8 @@ export default function PosBillPanel(props: PosBillPanelProps) {
   const [paying, setPaying] = useState(false)
   const [qtyItem, setQtyItem] = useState<SessionOrderItem | null>(null)
   const [discountOpen, setDiscountOpen] = useState(false)
+  // Giữ bản chụp món lúc mở hộp bỏ / tặng — bill tải lại bên dưới không đổi món đang thao tác.
+  const [voiding, setVoiding] = useState<{ item: SessionOrderItem; type: 'cancelled' | 'gift' } | null>(null)
 
   const list = picked.length > 0 ? picked : selected ? [selected] : []
   const name = (s: OpenTableSession) => {
@@ -207,18 +211,24 @@ export default function PosBillPanel(props: PosBillPanelProps) {
     />
   )
 
-  const dieuChinh = (itemId: string, type: 'cancelled' | 'gift') => {
-    const label = type === 'cancelled' ? 'bỏ món này' : 'tặng món này'
-    if (!confirm(`Xác nhận ${label}? Tổng bill sẽ được tính lại.`)) return
-    const reason = prompt(`Lý do ${label} (có thể để trống):`) ?? undefined
-    props.onVoidOrderItem(itemId, type, reason)
-  }
+  const dieuChinh = (item: SessionOrderItem, type: 'cancelled' | 'gift') => setVoiding({ item, type })
+  const voidDialog = voiding && (
+    <VoidReasonDialog
+      key={`${voiding.item.id}:${voiding.type}`}
+      item={voiding.item}
+      type={voiding.type}
+      busy={busy}
+      onClose={() => setVoiding(null)}
+      onSubmit={(reason) => props.onVoidOrderItem(voiding.item.id, voiding.type, reason)}
+    />
+  )
 
   if (paying) {
     return (
       <>
       {qtyDialog}
       {discountDialog}
+      {voidDialog}
       <PaymentView
         title={title}
         list={list}
@@ -264,6 +274,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
     <>
     {qtyDialog}
     {discountDialog}
+    {voidDialog}
     <Khung
       icon={isTray ? <Link2 /> : <Receipt />}
       tieuDe={title}
@@ -500,7 +511,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
 function ItemRow({ item: it, busy, onAdjust, onQty, onRestore }: {
   item: SessionOrderItem
   busy: boolean
-  onAdjust: (itemId: string, type: 'cancelled' | 'gift') => void
+  onAdjust: (item: SessionOrderItem, type: 'cancelled' | 'gift') => void
   onQty: (item: SessionOrderItem) => void
   onRestore: (itemId: string) => void
 }) {
@@ -556,10 +567,10 @@ function ItemRow({ item: it, busy, onAdjust, onQty, onRestore }: {
                 <button type="button" role="menuitem" onClick={() => { setMenu(false); onQty(it) }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
                   <Hash className="size-4 text-indigo-600" aria-hidden />Số lượng
                 </button>
-                <button type="button" role="menuitem" onClick={() => { setMenu(false); onAdjust(it.id, 'gift') }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
+                <button type="button" role="menuitem" onClick={() => { setMenu(false); onAdjust(it, 'gift') }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
                   <Gift className="size-4 text-amber-600" aria-hidden />Tặng món
                 </button>
-                <button type="button" role="menuitem" onClick={() => { setMenu(false); onAdjust(it.id, 'cancelled') }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-red-700 hover:bg-red-50">
+                <button type="button" role="menuitem" onClick={() => { setMenu(false); onAdjust(it, 'cancelled') }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-red-700 hover:bg-red-50">
                   <Trash2 className="size-4" aria-hidden />Bỏ món
                 </button>
               </>
@@ -571,7 +582,7 @@ function ItemRow({ item: it, busy, onAdjust, onQty, onRestore }: {
   )
 }
 
-/** Mig 098: sửa nhanh số lượng khi khách / nhân viên gọi sai. Lý do bắt buộc — in lên bill cho khách đối chiếu.
+/** Mig 098: sửa nhanh số lượng khi khách / nhân viên gọi sai. Lý do bắt buộc — lưu để xem trong báo cáo.
  *  Bớt về 0 thì dùng "Bỏ món" (có audit riêng), nên số lượng tối thiểu là 1. */
 function QtyDialog({ item, busy, onClose, onSubmit }: {
   item: SessionOrderItem
@@ -589,7 +600,7 @@ function QtyDialog({ item, busy, onClose, onSubmit }: {
       onClose={onClose}
       dismissible={!busy}
       title={`Sửa số lượng · ${item.name}`}
-      description="Bớt hẳn món thì dùng Bỏ món. Lý do được ghi lại và in lên tạm tính / hoá đơn."
+      description="Bớt hẳn món thì dùng Bỏ món. Lý do được ghi lại để xem trong báo cáo."
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Huỷ</Button>
@@ -792,7 +803,7 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
   loadBankAccount?: () => Promise<BankAccountFields | null>
   loadDebtCustomers: LoadDebtCustomers
   busy: boolean
-  onAdjust: (itemId: string, type: 'cancelled' | 'gift') => void
+  onAdjust: (item: SessionOrderItem, type: 'cancelled' | 'gift') => void
   onQty: (item: SessionOrderItem) => void
   onRestore: (itemId: string) => void
   onBack: () => void
