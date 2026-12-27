@@ -415,11 +415,11 @@ export default function PosBillPanel(props: PosBillPanelProps) {
                 <li key={o.id} className={cn('overflow-hidden rounded-xl border', staff ? 'border-blue-200' : 'border-orange-200')}>
                   <div className={cn('flex items-center justify-between gap-2 px-3 py-2', staff ? 'bg-blue-50' : 'bg-orange-50')}>
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className={cn('inline-flex shrink-0 items-center gap-1 rounded px-1.5 text-[11px] leading-5 font-bold text-white', !callerName(o.created_by_name) && 'uppercase', staff ? 'bg-blue-600' : 'bg-orange-600')}>
-                        {staff ? <UserRound className="size-3" aria-hidden /> : <Smartphone className="size-3" aria-hidden />}
-                        {orderCallerLabel(o.order_source, o.created_by_name)}
+                      <span className={cn('inline-flex min-w-0 items-center gap-1 rounded px-1.5 text-[11px] leading-5 font-bold text-white', !callerName(o.created_by_name) && 'uppercase', staff ? 'bg-blue-600' : 'bg-orange-600')}>
+                        {staff ? <UserRound className="size-3 shrink-0" aria-hidden /> : <Smartphone className="size-3 shrink-0" aria-hidden />}
+                        <span className="truncate">{orderCallerLabel(o.order_source, o.created_by_name)}</span>
                       </span>
-                      <b className="truncate text-sm font-bold text-slate-900">{orderLabel(s, o)}</b>
+                      <b className="shrink-0 text-sm font-bold whitespace-nowrap text-slate-900">{orderLabel(s, o)}</b>
                     </span>
                     <span className="flex shrink-0 items-center gap-1 text-[12px] text-slate-500 tabular">
                       <Clock3 className="size-3.5" aria-hidden />{stale ? <span className="font-semibold text-amber-700">{stale}</span> : gio(o.created_at)}{list.length > 1 ? ` · ${name(s)}` : ''}
