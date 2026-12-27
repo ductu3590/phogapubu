@@ -14,6 +14,7 @@ import { debtChoiceError, type DebtCustomerChoice, type DebtCustomerSummary } fr
 import { billTotals, combinedDiscount, sessionDiscountOf, type BillDiscount } from '@/lib/bill-discount'
 import { isReviewableOrder, orderRound } from '@/lib/pos-work-queue'
 import { clock } from '@/lib/pos-timeline'
+import { callerName, orderCallerLabel } from '@/lib/order-caller'
 import { staleOrderLabel } from '@/lib/pos-offline-watch'
 import { tableVisualState } from '@/lib/table-status'
 import type { TrayAssignment } from '@/lib/tray-colors'
@@ -414,9 +415,9 @@ export default function PosBillPanel(props: PosBillPanelProps) {
                 <li key={o.id} className={cn('overflow-hidden rounded-xl border', staff ? 'border-blue-200' : 'border-orange-200')}>
                   <div className={cn('flex items-center justify-between gap-2 px-3 py-2', staff ? 'bg-blue-50' : 'bg-orange-50')}>
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className={cn('inline-flex shrink-0 items-center gap-1 rounded px-1.5 text-[11px] leading-5 font-bold text-white uppercase', staff ? 'bg-blue-600' : 'bg-orange-600')}>
+                      <span className={cn('inline-flex shrink-0 items-center gap-1 rounded px-1.5 text-[11px] leading-5 font-bold text-white', !callerName(o.created_by_name) && 'uppercase', staff ? 'bg-blue-600' : 'bg-orange-600')}>
                         {staff ? <UserRound className="size-3" aria-hidden /> : <Smartphone className="size-3" aria-hidden />}
-                        {staff ? 'NV đặt hộ' : 'QR khách tại bàn'}
+                        {orderCallerLabel(o.order_source, o.created_by_name)}
                       </span>
                       <b className="truncate text-sm font-bold text-slate-900">{orderLabel(s, o)}</b>
                     </span>
@@ -457,6 +458,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
             <ul className="space-y-2">
               {history.map(({ s, o, rejected }) => {
                 const tag = sourceTag(o)
+                const caller = callerName(o.created_by_name)
                 const waiting = !rejected && isReviewableOrder(o)
                 const reason = rejected ? rejectReasonLabel(o.rejection_reason_code, o.rejection_reason_note) : null
                 return (
@@ -464,7 +466,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
                     <span className="flex min-w-0 items-center gap-2">
                       <span className={cn('shrink-0 rounded px-1.5 text-[11px] leading-5 font-bold text-white', tag.className)}>{tag.label}</span>
                       <span className="min-w-0">
-                        <b className="font-semibold text-slate-900">{orderLabel(s, o)}</b>
+                        <b className="font-semibold text-slate-900">{caller ? `${caller} · ` : ''}{orderLabel(s, o)}</b>
                         <span className="text-slate-500"> · {gio(o.created_at)} · {o.items.length} món{list.length > 1 ? ` · ${name(s)}` : ''}</span>
                         {waiting && <span className="ml-1 text-[12px] font-semibold text-amber-700">· chờ duyệt</span>}
                         {rejected && (

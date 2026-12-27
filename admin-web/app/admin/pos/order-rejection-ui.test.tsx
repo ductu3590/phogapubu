@@ -78,3 +78,34 @@ describe('nút từ chối đơn chờ xác nhận', () => {
     expect(html).toContain('Xác nhận từ chối')
   })
 })
+
+describe('tên người gọi trên thẻ chờ duyệt', () => {
+  const the = (createdByName?: string) => {
+    const order = { ...session.orders[0], order_source: 'staff', ...(createdByName ? { created_by_name: createdByName } : {}) }
+    const s: OpenTableSession = { ...session, orders: [order] }
+    const now = Date.now()
+    const items = buildWorkQueue({ sessions: [s], requests: [], reservations: [], reservationBars: new Map(), customerCalls: [], now })
+    return renderToStaticMarkup(
+      <WorkQueue items={items} filter="all" onFilter={vi.fn()} now={now} reservationsEnabled={false}
+        sessionsById={new Map([[s.session_id, s]])} requestsById={new Map()} reservationsById={new Map()}
+        customerCallsById={new Map()} trayColors={new Map()} reminderIds={new Set()} busy={false} requestBusyId={null}
+        requestError={null}
+        handlers={{ onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(),
+          onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(), onSnoozeReservation: vi.fn(),
+          onResolveCustomerCall: vi.fn() }} />,
+    )
+  }
+
+  it('đơn đặt hộ có tên: hiện NV kèm tên, không viết hoa cả tên', () => {
+    const html = the('Lan')
+    expect(html).toContain('NV: Lan')
+    expect(html).not.toContain('NV đặt hộ')
+    expect(html).not.toMatch(/uppercase[^>]*>NV: Lan/)
+  })
+
+  it('máy chủ cũ không trả tên: giữ nhãn cũ', () => {
+    const html = the()
+    expect(html).toContain('NV đặt hộ')
+    expect(html).not.toContain('undefined')
+  })
+})
