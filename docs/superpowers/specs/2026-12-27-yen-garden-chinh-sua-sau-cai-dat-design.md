@@ -272,7 +272,7 @@ Mỗi đợt: checklist riêng trong `docs/testing/yg-chinh-sua/`, dừng chờ 
 
 - Hàm thuần có vitest: gộp dòng, tìm không dấu, xếp làn, đọc mẫu bill, chọn lý do. Mỗi migration có test PGlite; 4.5 chạy thêm `npm run test:race`.
 - Tình huống bắt buộc: hai thu ngân cùng duyệt một yêu cầu; duyệt đúng lúc bàn đang thu; bỏ một phần số lượng; in lỗi sau khi đã lưu món.
-- `python scripts/verify.py` xanh; chụp Sơ đồ ở 1920×1080 và 1366×768; in thử bill gốc so với hôm nay.
+- từng file `scripts/verify.d/*.sh` qua hết; chụp Sơ đồ ở 1920×1080 và 1366×768; in thử bill gốc so với hôm nay.
 
 ## 8. Để người làm tự quyết
 

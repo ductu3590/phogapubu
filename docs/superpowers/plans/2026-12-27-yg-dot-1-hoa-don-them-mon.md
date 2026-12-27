@@ -270,7 +270,7 @@ export function filterBillLines(lines: BillLine[], query: string): BillLine[]
 - Create: `docs/testing/yg-chinh-sua/DOT-1.md`
 - Modify: `TESTING.md` (một dòng link), `docs/decisions.md` (một dòng: bill không in lý do; gộp món chỉ lúc hiển thị)
 
-- [ ] **Step 1: Chạy** `python scripts/verify.py` ở thư mục gốc. Phải xanh, nợ cũ không tăng.
+- [ ] **Step 1: Chạy** từng file `scripts/verify.d/*.sh` bằng `bash`. Tất cả phải qua.
 - [ ] **Step 2: Áp 156 rồi 157 lên prod** nguyên văn file, qua Supabase MCP, ngoài giờ quán đông khách. Trước đó so lại `pg_get_functiondef` của prod với bản đã lưu ở Task 1; khác thì dừng. Sau đó kiểm: web đang chạy vẫn mở được POS, đơn `staff` có `created_by_name`, vai `anon` không gọi được `get_order_caller_name`.
 - [ ] **Step 3: Mở server admin-web tại máy** và tự thử trên **Bảo Lương** (quán test, không dùng Yên Garden): đủ hai nút, bỏ và tặng món, dòng gộp, ô tìm, in lại. Xem bản in của phiếu bếp và bill. Chụp POS ở 1920×1080 và 1366×768. Dọn bàn test sau khi thử.
 - [ ] **Step 4: Viết `DOT-1.md`**: từng bước bấm + kết quả mong đợi cho 4.1, 4.4, 4.6, 4.7, thêm bài rút mạng rồi bấm lại nút kia, và bài đối chiếu bill trước / sau.
