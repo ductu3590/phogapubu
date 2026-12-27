@@ -1775,7 +1775,7 @@ export default function PosClient({
       })()}
       {foodPick && (
         <ManualOrderSheet
-          key={foodPick.reservation.reservationId}
+          key={`food:${foodPick.reservation.reservationId}`}
           tableNumber={foodPick.reservation.tableNumbers.join(', ') || 'Chưa xếp bàn'}
           title={`Chọn món · ${foodPick.reservation.customerName} · ${foodPick.reservation.tableNumbers.join(', ') || 'Chưa xếp bàn'}`}
           categories={categories}
