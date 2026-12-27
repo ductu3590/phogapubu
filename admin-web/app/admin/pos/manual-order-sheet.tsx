@@ -3,6 +3,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { PosManualItem } from '@/lib/actions/pos-order'
+import { createCartRequest, mergeDraftLine } from '@/lib/order-draft'
+import { normalizeTableSearch } from '@/lib/pos-floor-grid'
 import {
   draftToItems,
   isDraftLineAvailable,
@@ -85,7 +87,7 @@ export default function ManualOrderSheet({
   busy: boolean
   onClose: () => void
 } & (
-  | { preorder?: undefined; onSubmit: (items: PosManualItem[], clientRequestId: string) => Promise<boolean> }
+  | { preorder?: undefined; onSubmit: (items: PosManualItem[], clientRequestId: string, print: boolean) => Promise<boolean> }
   | { preorder: PreorderMode; onSubmit?: undefined }
 )) {
   const [activeCategory, setActiveCategory] = useState(categories[0]?.id ?? '')
@@ -97,13 +99,16 @@ export default function ManualOrderSheet({
   const [error, setError] = useState<string | null>(null)
   const [confirmingClear, setConfirmingClear] = useState(false)
   const [selected, setSelected] = useState<PosMenuItem | null>(null)
-  const requestId = useRef<string | null>(null)
+  const [cart] = useState(() => createCartRequest())
+  // Nút đang gửi (để chỉ nút đó quay). Ref chặn bấm đúp trước khi `busy` kịp về.
+  const [pressed, setPressed] = useState<'silent' | 'print' | null>(null)
+  const submitting = useRef(false)
 
   const visibleItems = useMemo(() => {
-    const keyword = query.trim().toLocaleLowerCase('vi-VN')
+    const keyword = normalizeTableSearch(query) // gõ không dấu vẫn ra món
     if (keyword) {
       return categories.flatMap((category) => category.items).filter((item) =>
-        item.name.toLocaleLowerCase('vi-VN').includes(keyword),
+        normalizeTableSearch(item.name).includes(keyword),
       )
     }
     return categories.find((category) => category.id === activeCategory)?.items ?? []
@@ -118,27 +123,26 @@ export default function ManualOrderSheet({
 
   // Giỏ đổi thì đổi mã thao tác; giỏ giữ nguyên (gửi lại sau lỗi mạng) thì dùng lại mã cũ.
   const cartChanged = () => {
-    requestId.current = null
+    cart.changed()
     setDirty(true)
     setError(null)
   }
 
-  const addSimple = (item: PosMenuItem) => {
-    setLines((previous) => [
-      ...previous,
-      {
-        lineId: crypto.randomUUID(),
-        menu_item_id: item.id,
-        name: item.name,
-        quantity: 1,
-        unitPrice: item.price,
-        topping_ids: [],
-        variant_id: null,
-        note: null,
-      },
-    ])
+  const addLine = (line: DraftLine) => {
+    setLines((previous) => mergeDraftLine(previous, line, preorder ? 99 : undefined))
     cartChanged()
   }
+
+  const addSimple = (item: PosMenuItem) => addLine({
+    lineId: crypto.randomUUID(),
+    menu_item_id: item.id,
+    name: item.name,
+    quantity: 1,
+    unitPrice: item.price,
+    topping_ids: [],
+    variant_id: null,
+    note: null,
+  })
 
   const changeQuantity = (lineId: string, delta: number) => {
     setLines((previous) =>
@@ -149,12 +153,17 @@ export default function ManualOrderSheet({
     cartChanged()
   }
 
-  const nextRequestId = () => (requestId.current ??= crypto.randomUUID())
-
-  const submit = async () => {
-    if (!onSubmit || lines.length === 0 || busy) return
-    const ok = await onSubmit(draftToItems(lines), nextRequestId())
-    if (ok) onClose()
+  const submit = async (print: boolean) => {
+    if (!onSubmit || lines.length === 0 || busy || submitting.current) return
+    submitting.current = true
+    setPressed(print ? 'print' : 'silent')
+    try {
+      const ok = await onSubmit(draftToItems(lines), cart.id(), print)
+      if (ok) onClose()
+    } finally {
+      submitting.current = false
+      setPressed(null)
+    }
   }
 
   const runPreorder = async (run: (mode: PreorderMode, id: string) => Promise<SaveResult>) => {
@@ -162,7 +171,7 @@ export default function ManualOrderSheet({
     setSaving(true)
     setError(null)
     try {
-      const result = await run(preorder, nextRequestId())
+      const result = await run(preorder, cart.id())
       if (result.ok) onClose()
       else setError(result.error)
     } catch {
@@ -183,7 +192,7 @@ export default function ManualOrderSheet({
         title={title ?? `Thêm món tay · ${tableNumber}`}
         description={preorder
           ? 'Món tính vào bill khi khách đến. Chưa in bếp cho tới khi bấm Duyệt & in.'
-          : 'Món chỉ bổ sung vào bill, không gửi thông báo bếp.'}
+          : 'Món thêm thẳng vào bill. Chọn có in phiếu bếp hay không ở nút bên dưới.'}
         className="max-w-2xl sm:max-w-2xl"
         footer={action ? (
           <PreorderSheetFooter
@@ -203,9 +212,14 @@ export default function ManualOrderSheet({
               <span className="text-muted">Tạm tính</span>
               <b className="text-lg font-semibold tabular">{dong(total)}</b>
             </div>
-            <Button variant="primary" size="touch" isLoading={busy} onClick={() => void submit()} disabled={lines.length === 0} className="w-full">
-              Thêm vào bill · không báo bếp
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button size="touch" isLoading={pressed === 'silent'} onClick={() => void submit(false)} disabled={lines.length === 0 || (busy && pressed !== 'silent')} className="sm:flex-1">
+                Thêm, không in
+              </Button>
+              <Button variant="primary" size="touch" isLoading={pressed === 'print'} onClick={() => void submit(true)} disabled={lines.length === 0 || (busy && pressed !== 'print')} className="sm:flex-1">
+                Thêm &amp; in phiếu bếp
+              </Button>
+            </div>
           </div>
         )}
       >
@@ -270,7 +284,7 @@ export default function ManualOrderSheet({
                 <li key={line.lineId} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{line.name}</p>
-                    {preorder && line.toppingNames?.length ? <p className="text-[13px] text-muted">+ {line.toppingNames.join(', ')}</p> : null}
+                    {line.toppingNames?.length ? <p className="text-[13px] text-muted">+ {line.toppingNames.join(', ')}</p> : null}
                     {preorder && line.note ? <p className="text-[13px] text-muted">Ghi chú: {line.note}</p> : null}
                     <p className="text-[13px] text-muted tabular">{dong(line.unitPrice)} / phần</p>
                     {unavailable.includes(line) && <p className="text-[13px] font-semibold text-critical">Tạm hết</p>}
@@ -313,8 +327,7 @@ export default function ManualOrderSheet({
           item={selected}
           onClose={() => setSelected(null)}
           onAdd={(line) => {
-            setLines((previous) => [...previous, line])
-            cartChanged()
+            addLine(line)
             setSelected(null)
           }}
         />

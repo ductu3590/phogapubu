@@ -5,7 +5,7 @@
 // Logic dữ liệu / thao tác giữ nguyên của POS cũ: cùng server action, cùng watcher realtime, cùng chuông.
 
 import { printDocument } from '@/lib/print/print-document'
-import { confirmAndPrint } from './print-actions'
+import { confirmAndPrint, printAddedItems, reprintRequest } from './print-actions'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Bell, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check, Layers, ListTodo, TriangleAlert, UserPlus, UserRound, Volume2, X, Zap } from 'lucide-react'
 import { TableStateLegend } from '@/components/ui/badge'
@@ -625,8 +625,9 @@ export default function PosClient({
   }
 
   const onPrintOrder = (orderId: string) => {
-    // In lại phiếu bếp + phiếu bàn; lỗi xếp hàng (chế độ phần mềm in) báo cho thu ngân
-    void printDocument({ kind: 'order', orderId, reprint: true }).then((r) => { if (!r.ok) reportActionError(r.error) })
+    // Lượt thêm tay chỉ in lại phiếu bếp, lượt khác in đủ; lỗi xếp hàng (chế độ phần mềm in) báo cho thu ngân
+    const order = sessions.flatMap((s) => s.orders).find((o) => o.id === orderId)
+    void printDocument(order ? reprintRequest(order) : { kind: 'order', orderId, reprint: true }).then((r) => { if (!r.ok) reportActionError(r.error) })
   }
 
   const onConfirmOrder = async (orderId: string) => {
@@ -670,7 +671,18 @@ export default function PosClient({
     void printDocument({ kind: 'bill', sessionIds: list.map((s) => s.session_id) }).then((r) => { if (!r.ok) reportActionError(r.error) })
   }
 
-  const onWalkIn = async (tableId: string, items: PosManualItem[], clientRequestId: string) => {
+  // Món đã lưu: in (nếu chọn) rồi báo kết quả. Lỗi in chỉ báo, không làm hỏng việc thêm món.
+  const afterItemsSaved = async (orderId: string, print: boolean) => {
+    if (!print) {
+      toast({ tone: 'success', title: 'Đã thêm món' })
+      return
+    }
+    const printError = await printAddedItems(orderId, printDocument)
+    if (printError) reportActionError(`Đã thêm món nhưng chưa tạo được phiếu bếp: ${printError}. Bấm In lại ở tab Lịch sử.`)
+    else toast({ tone: 'success', title: 'Đã thêm món. Không thấy phiếu ra thì bấm In lại ở tab Lịch sử' })
+  }
+
+  const onWalkIn = async (tableId: string, items: PosManualItem[], clientRequestId: string, print: boolean) => {
     setBusy(true)
     try {
       const res = await walkInOrder(tableId, items, clientRequestId)
@@ -679,7 +691,8 @@ export default function PosClient({
         return false
       }
       setWalkIn(null)
-      await reload()
+      await afterItemsSaved(res.orderId, print) // in trước, tải lại sau: không để tải chậm làm chậm phiếu
+      await reload().catch(() => {}) // món đã lưu: tải lại hỏng cũng không được coi là thêm món thất bại
       // Mở luôn bill bàn vừa mở để thu ngân thấy món + thu tiền ngay nếu khách trả liền.
       setSelectedReservationId(null)
       setPickedTableIds(new Set()) // bàn trống vừa chọn ở Sơ đồ nay đã có phiên
@@ -694,7 +707,7 @@ export default function PosClient({
     }
   }
 
-  const onAddManualItems = async (sessionId: string, items: PosManualItem[], clientRequestId: string) => {
+  const onAddManualItems = async (sessionId: string, items: PosManualItem[], clientRequestId: string, print: boolean) => {
     setBusy(true)
     try {
       const res = await addManualItems(sessionId, items, clientRequestId)
@@ -702,7 +715,8 @@ export default function PosClient({
         reportActionError(res.error)
         return false
       }
-      await reload()
+      await afterItemsSaved(res.orderId, print)
+      await reload().catch(() => {})
       return true
     } catch {
       reportActionError('Lỗi kết nối. Kiểm tra mạng rồi thử lại — bấm lại không tạo món trùng.')
@@ -1769,7 +1783,7 @@ export default function PosClient({
             categories={categories}
             busy={busy}
             onClose={() => setManualSessionId(null)}
-            onSubmit={(items, requestId) => onAddManualItems(session.session_id, items, requestId)}
+            onSubmit={(items, requestId, print) => onAddManualItems(session.session_id, items, requestId, print)}
           />
         )
       })()}
@@ -1815,7 +1829,7 @@ export default function PosClient({
           categories={categories}
           busy={busy}
           onClose={() => setWalkIn(null)}
-          onSubmit={(items, requestId) => onWalkIn(walkIn.tableId, items, requestId)}
+          onSubmit={(items, requestId, print) => onWalkIn(walkIn.tableId, items, requestId, print)}
         />
       )}
       {newBooking && (

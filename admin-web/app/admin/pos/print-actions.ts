@@ -2,6 +2,26 @@ import type { PrintRequest } from '@/lib/print/print-request'
 
 type PrintResult = { ok: true } | { ok: false; error: string }
 
+/** Thu ngân thêm món rồi chọn in: chỉ phiếu bếp của lượt đó. Trả câu lỗi hoặc null — không ném, món đã lưu rồi. */
+export async function printAddedItems(
+  orderId: string,
+  printDocument: (req: PrintRequest) => Promise<PrintResult>,
+): Promise<string | null> {
+  try {
+    const result = await printDocument({ kind: 'order', orderId, slip: 'kitchen' })
+    return result.ok ? null : result.error
+  } catch (e) {
+    return e instanceof Error ? e.message : 'Không in được phiếu'
+  }
+}
+
+/** Nút "In lại" của một lượt: lượt thu ngân thêm tay chỉ có phiếu bếp, lượt khác in lại đủ như cũ. */
+export function reprintRequest(order: { id: string; order_source: string }): PrintRequest {
+  return order.order_source === 'pos'
+    ? { kind: 'order', orderId: order.id, slip: 'kitchen', reprint: true }
+    : { kind: 'order', orderId: order.id, reprint: true }
+}
+
 /**
  * "Duyệt & in bếp": duyệt đơn rồi in qua printDocument (cùng khoá chống in trùng với đường tự in của server —
  * auto_kitchen_print_enqueue, mig 131: order:<id>:kitchen:<trạm> / order:<id>:table, nên không có thêm phiếu bếp thứ hai).

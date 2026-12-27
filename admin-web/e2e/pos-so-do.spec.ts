@@ -438,7 +438,7 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await expect(sheet.getByText('Món bổ sung')).toBeVisible()
     // Ghi bàn TRƯỚC khi gửi: assert đóng hộp bên dưới có fail thì teardown cùng lượt vẫn đóng phiên vừa mở.
     recordTouchedTable(table.id)
-    await sheet.getByRole('button', { name: 'Thêm vào bill · không báo bếp' }).click()
+    await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
     // Hộp chọn món chỉ đóng khi gửi món thành công (bàn đã mở) → ghi id phiên vừa mở để teardown đóng.
     await expect(sheet).toHaveCount(0)
     expect(await recordOpenSessionOnTable(table.id), 'Bàn vừa gọi món phải có phiên mở').not.toBeNull()
