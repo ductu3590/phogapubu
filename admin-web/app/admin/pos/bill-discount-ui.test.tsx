@@ -32,8 +32,8 @@ function panel(s: OpenTableSession) {
       onMoveTable={vi.fn()} onMoveTray={vi.fn()} otherSessions={[]} trayColors={new Map()} busy={false}
       onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()} onAddTable={vi.fn()}
       onMergeInto={vi.fn()} onReleaseHost={vi.fn()} onConfirmOrder={vi.fn()} onRejectOrder={vi.fn()}
-      onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()} onSetItemQuantity={async () => true}
-      onRestoreOrderItem={vi.fn()} onSetDiscount={async () => true} onClearPick={vi.fn()}
+      onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()} onSetItemQuantity={async () => ({ ok: true })}
+      onRestoreOrderItem={vi.fn()} onSetDiscount={async () => ({ ok: true })} onClearPick={vi.fn()}
       onDismiss={vi.fn()} preorders={[]} onPrintPreorder={async () => ({ ok: true })} />,
   )
 }
@@ -157,7 +157,7 @@ describe('ô đầu bill "Đã duyệt · chưa thu"', () => {
 describe('DiscountDialog', () => {
   it('có giảm giá sẵn → hiện Bỏ giảm giá, xem trước đúng số', () => {
     const html = renderToStaticMarkup(
-      <DiscountDialog current={{ type: 'percent', value: 10 }} subtotals={[155_000]} busy={false} onSave={async () => true} onClose={vi.fn()} />,
+      <DiscountDialog current={{ type: 'percent', value: 10 }} subtotals={[155_000]} busy={false} onSave={async () => ({ ok: true })} onClose={vi.fn()} />,
     )
     expect(html).toContain('Giảm giá hoá đơn')
     expect(html).toContain('Bỏ giảm giá')
@@ -167,7 +167,7 @@ describe('DiscountDialog', () => {
 
   it('chưa có giảm giá → không có Bỏ giảm giá, Lưu khoá khi chưa nhập', () => {
     const html = renderToStaticMarkup(
-      <DiscountDialog current={null} subtotals={[155_000]} busy={false} onSave={async () => true} onClose={vi.fn()} />,
+      <DiscountDialog current={null} subtotals={[155_000]} busy={false} onSave={async () => ({ ok: true })} onClose={vi.fn()} />,
     )
     expect(html).not.toContain('Bỏ giảm giá')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Lưu/)

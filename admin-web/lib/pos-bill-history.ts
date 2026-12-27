@@ -26,18 +26,18 @@ export function resolveReason(choice: string | null, note: string): string | nul
   return choice
 }
 
-export type VoidResult = { ok: true } | { ok: false; error: string }
-export const VOID_CONNECTION_ERROR = 'Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.'
+export type BillEditResult = { ok: true } | { ok: false; error: string }
+export const BILL_EDIT_CONNECTION_ERROR = 'Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.'
 
-/** Gửi lệnh bỏ / tặng và quy mọi kết cục về VoidResult để hộp lý do tự hiện lỗi.
+/** Gửi lệnh sửa bill (bỏ / tặng món, số lượng, giảm giá) và quy mọi kết cục về BillEditResult để hộp tự hiện lỗi.
  *  Server đã lưu mà tải lại bill hỏng thì VẪN là đã lưu. */
-export async function saveVoid(send: () => Promise<VoidResult>, reload?: () => Promise<unknown>): Promise<VoidResult> {
+export async function saveBillEdit(send: () => Promise<BillEditResult>, reload?: () => Promise<unknown>): Promise<BillEditResult> {
   try {
     const res = await send()
     if (!res.ok) return { ok: false, error: res.error }
   } catch (e) {
     console.error(e)
-    return { ok: false, error: VOID_CONNECTION_ERROR }
+    return { ok: false, error: BILL_EDIT_CONNECTION_ERROR }
   }
   try {
     await reload?.()

@@ -61,7 +61,7 @@ describe('nút từ chối đơn chờ xác nhận', () => {
       <PosBillPanel now={Date.now()} loadDebtCustomers={async () => ({ ok: true, customers: [] })} selected={session} picked={[]} freeTables={[]} moveTargets={[]} moveAreas={[]} onMoveTable={vi.fn()} onMoveTray={vi.fn()} otherSessions={[]} trayColors={new Map()} busy={false}
         onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()} onAddTable={vi.fn()}
         onMergeInto={vi.fn()} onReleaseHost={vi.fn()} onConfirmOrder={vi.fn()} onRejectOrder={vi.fn()}
-        onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()} onSetItemQuantity={async () => true} onRestoreOrderItem={vi.fn()} onSetDiscount={async () => true} onClearPick={vi.fn()}
+        onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()} onSetItemQuantity={async () => ({ ok: true })} onRestoreOrderItem={vi.fn()} onSetDiscount={async () => ({ ok: true })} onClearPick={vi.fn()}
         onDismiss={vi.fn()} preorders={[]} onPrintPreorder={async () => ({ ok: true })} />,
     )
     expect(html).toContain('Duyệt ngay')

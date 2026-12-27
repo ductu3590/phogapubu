@@ -7,6 +7,8 @@ import { Dialog } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { discountAmount, validateDiscount, type BillDiscount } from '@/lib/bill-discount'
 import { formatVndInput, parseVnd } from '@/lib/cash-change'
+import type { BillEditResult } from '@/lib/pos-bill-history'
+import { useBillEdit } from './use-bill-edit'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
@@ -17,19 +19,21 @@ type Mode = 'amount' | 'percent'
  * `subtotals` = tiền hàng CHƯA thu của từng phiên đang xem (1 phiên, hoặc N mâm khi gộp bill) — con số xem trước
  * tính bằng cùng hàm với server (lib/bill-discount.ts) nên thu ngân thấy đúng số sẽ bị trừ.
  * Mở hộp bằng cách render có điều kiện (state khởi tạo từ `current` mỗi lần mở, như QtyDialog).
- * Lưu: onSave trả true khi server đã nhận → cha đóng hộp; lỗi server do cha hiện qua banner lỗi chung.
+ * Lưu: onSave trả ok khi server đã nhận → hộp tự đóng; lỗi server hiện ngay trong hộp, số đang nhập giữ nguyên.
  */
 export default function DiscountDialog({ current, subtotals, busy, onSave, onClose }: {
   current: BillDiscount
   subtotals: number[]
   busy: boolean
-  onSave: (d: BillDiscount) => Promise<boolean>
+  onSave: (d: BillDiscount) => Promise<BillEditResult>
   onClose: () => void
 }) {
   const [mode, setMode] = useState<Mode>(current?.type ?? 'amount')
   const [text, setText] = useState(
     current ? (current.type === 'amount' ? current.value.toLocaleString('vi-VN') : String(current.value)) : '',
   )
+  const edit = useBillEdit(busy, onClose)
+  const locked = busy || edit.sending
   const subtotal = subtotals.reduce((n, v) => n + v, 0)
 
   // Ô rỗng → null (chưa nhập). VNĐ đi qua parseVnd (bỏ dấu chấm ngăn nghìn); % chỉ lấy chữ số.
@@ -40,22 +44,23 @@ export default function DiscountDialog({ current, subtotals, busy, onSave, onClo
   const preview = !draft || error
     ? 0
     : draft.type === 'amount' ? draft.value : subtotals.reduce((n, sub) => n + discountAmount(sub, draft), 0)
-  const canSave = !!draft && !error && !busy
+  const canSave = !!draft && !error && !locked
 
   return (
     <Dialog
       open
-      onClose={onClose}
-      dismissible={!busy}
+      onClose={edit.close}
+      dismissible={!locked}
       title="Giảm giá hoá đơn"
       description={subtotals.length > 1 ? `Áp cho cả ${subtotals.length} mâm đang gộp bill.` : undefined}
       footer={
         <>
+          {edit.error && <p role="alert" className="w-full rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-sm text-critical">{edit.error}</p>}
           {current && (
-            <Button variant="danger" disabled={busy} onClick={() => void onSave(null)} className="mr-auto">Bỏ giảm giá</Button>
+            <Button variant="danger" disabled={locked} onClick={() => void edit.run(() => onSave(null))} className="mr-auto">Bỏ giảm giá</Button>
           )}
-          <Button onClick={onClose} disabled={busy}>Bỏ qua</Button>
-          <Button variant="primary" isLoading={busy} disabled={!canSave} onClick={() => void onSave(draft)}>Lưu</Button>
+          <Button onClick={edit.close} disabled={locked}>Bỏ qua</Button>
+          <Button variant="primary" isLoading={locked} disabled={!canSave} onClick={() => void edit.run(() => onSave(draft))}>Lưu</Button>
         </>
       }
     >
@@ -70,8 +75,8 @@ export default function DiscountDialog({ current, subtotals, busy, onSave, onClo
             type="button"
             role="radio"
             aria-checked={mode === m}
-            disabled={busy}
-            onClick={() => { if (mode !== m) { setMode(m); setText('') } }}
+            disabled={locked}
+            onClick={() => { if (mode !== m) { setMode(m); setText(''); edit.clearError() } }}
             className={cn(
               'min-h-11 cursor-pointer rounded-lg border-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60',
               mode === m ? 'border-orange-600 bg-orange-50 text-orange-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300',
@@ -91,8 +96,11 @@ export default function DiscountDialog({ current, subtotals, busy, onSave, onClo
           autoComplete="off"
           placeholder={mode === 'amount' ? '0' : '10'}
           value={text}
-          disabled={busy}
-          onChange={(e) => setText(mode === 'amount' ? formatVndInput(e.target.value) : e.target.value.replace(/\D/g, '').slice(0, 3))}
+          disabled={locked}
+          onChange={(e) => {
+            setText(mode === 'amount' ? formatVndInput(e.target.value) : e.target.value.replace(/\D/g, '').slice(0, 3))
+            edit.clearError()
+          }}
           className="mt-1 text-lg font-bold tabular"
         />
       </label>

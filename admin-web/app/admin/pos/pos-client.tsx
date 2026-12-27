@@ -53,7 +53,7 @@ import { buildWorkQueue, isReviewableOrder, type WorkFilter } from '@/lib/pos-wo
 import { watchCashierSessions } from '@/lib/cashier-session-watcher'
 import { ExpiredDebtBar, ExpiredSessions } from './expired-sessions'
 import { actionError, applyReloadError, type CashierError } from '@/lib/cashier-error-state'
-import { saveVoid, type VoidResult } from '@/lib/pos-bill-history'
+import { saveBillEdit, type BillEditResult } from '@/lib/pos-bill-history'
 import { UNSURE_CLOSED_BANNER, type AddItemsResult } from '@/lib/pos-add-items'
 import {
   arriveReservation,
@@ -725,25 +725,19 @@ export default function PosClient({
     void reloadAfterItems()
   }
 
-  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<VoidResult> => {
+  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<BillEditResult> => {
     setBusy(true)
     try {
-      return await saveVoid(() => voidOrderItem(orderItemId, voidType, reason), reload)
+      return await saveBillEdit(() => voidOrderItem(orderItemId, voidType, reason), reload)
     } finally {
       setBusy(false)
     }
   }
 
-  const onSetItemQuantity = async (orderItemId: string, quantity: number, reason: string): Promise<boolean> => {
+  const onSetItemQuantity = async (orderItemId: string, quantity: number, reason: string): Promise<BillEditResult> => {
     setBusy(true)
     try {
-      const res = await setOrderItemQuantity(orderItemId, quantity, reason)
-      if (!res.ok) { reportActionError(res.error); return false }
-      await reload()
-      return true
-    } catch {
-      reportActionError('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
-      return false
+      return await saveBillEdit(() => setOrderItemQuantity(orderItemId, quantity, reason), reload)
     } finally {
       setBusy(false)
     }
@@ -751,19 +745,14 @@ export default function PosClient({
 
   // Giảm giá cả bill (mig 107). Panel bill GIỮ NGUYÊN phiên (giống onSetItemQuantity): lưu xong chỉ tải lại.
   // Một phiên → RPC một phiên; gộp bill → RPC nhiều phiên trong một giao dịch. Lỗi RPC (giảm quá tiền hàng,
-  // phiên đã đóng...) hiện nguyên văn tiếng Việt qua banner lỗi chung.
-  const onSetDiscount = async (sessionIds: string[], d: BillDiscount): Promise<boolean> => {
+  // phiên đã đóng...) hiện nguyên văn tiếng Việt ngay trong hộp giảm giá.
+  const onSetDiscount = async (sessionIds: string[], d: BillDiscount): Promise<BillEditResult> => {
     setBusy(true)
     try {
-      const res = sessionIds.length === 1
-        ? await setSessionDiscount(sessionIds[0], d)
-        : await setSessionsDiscount(sessionIds, d)
-      if (!res.ok) { reportActionError(res.error); return false }
-      await reload()
-      return true
-    } catch {
-      reportActionError('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
-      return false
+      return await saveBillEdit(
+        () => sessionIds.length === 1 ? setSessionDiscount(sessionIds[0], d) : setSessionsDiscount(sessionIds, d),
+        reload,
+      )
     } finally {
       setBusy(false)
     }

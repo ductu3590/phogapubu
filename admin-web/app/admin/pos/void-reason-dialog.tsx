@@ -1,12 +1,13 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/field'
 import type { SessionOrderItem } from '@/lib/actions/table-session'
-import { GIFT_REASONS, OTHER_REASON, resolveReason, saveVoid, VOID_REASONS, type VoidResult } from '@/lib/pos-bill-history'
+import { GIFT_REASONS, OTHER_REASON, resolveReason, VOID_REASONS, type BillEditResult } from '@/lib/pos-bill-history'
 import { cn } from '@/lib/utils'
+import { useBillEdit } from './use-bill-edit'
 
 /** Hộp bỏ / tặng món: một chạm chọn lý do, một chạm xác nhận. Chỉ "Lý do khác" mới phải gõ.
  *  `item` là bản chụp lúc mở hộp — bill tải lại bên dưới không đổi món đang thao tác. */
@@ -16,26 +17,15 @@ export default function VoidReasonDialog({ item, type, busy, onClose, onSubmit }
   busy: boolean
   onClose: () => void
   /** ok thì đóng hộp; lỗi thì hiện ngay trong hộp, giữ lý do đã chọn. */
-  onSubmit: (reason: string) => Promise<VoidResult>
+  onSubmit: (reason: string) => Promise<BillEditResult>
 }) {
   const [choice, setChoice] = useState<string | null>(null)
   const [note, setNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
-  // Ref chặn bấm đúp: hai cú chạm liền nhau tới trước khi state kịp render lại.
-  const sendingRef = useRef(false)
+  const edit = useBillEdit(busy, onClose)
 
-  const submit = async () => {
+  const submit = () => {
     const reason = resolveReason(choice, note)
-    if (!reason || busy || sendingRef.current) return
-    sendingRef.current = true
-    setSending(true)
-    setError(null)
-    const result = await saveVoid(() => onSubmit(reason))
-    sendingRef.current = false
-    setSending(false)
-    if (result.ok) onClose()
-    else setError(result.error)
+    if (reason) void edit.run(() => onSubmit(reason))
   }
 
   return (
@@ -44,14 +34,13 @@ export default function VoidReasonDialog({ item, type, busy, onClose, onSubmit }
       type={type}
       choice={choice}
       note={note}
-      error={error}
-      sending={sending}
+      error={edit.error}
+      sending={edit.sending}
       busy={busy}
-      onChoose={(r) => { setChoice(r); setError(null) }}
-      onNote={(text) => { setNote(text); setError(null) }}
-      onSubmit={() => void submit()}
-      // Nút X của Dialog gọi onClose kể cả khi dismissible=false, nên phải tự chặn lúc đang lưu.
-      onClose={() => { if (!busy && !sendingRef.current) onClose() }}
+      onChoose={(r) => { setChoice(r); edit.clearError() }}
+      onNote={(text) => { setNote(text); edit.clearError() }}
+      onSubmit={submit}
+      onClose={edit.close}
     />
   )
 }

@@ -25,11 +25,12 @@ import { Dialog } from '@/components/ui/dialog'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import { cn } from '@/lib/utils'
 import { filterBillLines, groupBillLines, lineAmount, type BillLot } from '@/lib/bill-lines'
-import { billHistory, rejectReasonLabel, type VoidResult } from '@/lib/pos-bill-history'
+import { billHistory, rejectReasonLabel, type BillEditResult } from '@/lib/pos-bill-history'
 import type { MoveTarget } from '@/lib/table-move'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import DiscountDialog from './discount-dialog'
 import VoidReasonDialog from './void-reason-dialog'
+import { useBillEdit } from './use-bill-edit'
 import BillLines, { BillSearch } from './bill-lines'
 import { buildBillQr, paymentQrAmount } from '@/lib/bill-qr'
 import type { BankAccountFields } from '@/lib/vietqr'
@@ -94,12 +95,12 @@ export type PosBillPanelProps = {
   onPrintOrder: (orderId: string) => void
   onOpenManualOrder: (sessionId: string) => void
   /** Lỗi trả về để hộp lý do tự hiện; không đẩy lên banner của trang. */
-  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string) => Promise<VoidResult>
-  /** Mig 098: sửa số lượng có lý do. Trả true khi lưu xong để hộp thoại tự đóng. */
-  onSetItemQuantity: (orderItemId: string, quantity: number, reason: string) => Promise<boolean>
+  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string) => Promise<BillEditResult>
+  /** Mig 098: sửa số lượng có lý do. Lỗi trả về để hộp tự hiện, như onVoidOrderItem. */
+  onSetItemQuantity: (orderItemId: string, quantity: number, reason: string) => Promise<BillEditResult>
   onRestoreOrderItem: (orderItemId: string) => void
-  /** Giảm giá cả bill (mig 107). 1 phiên → RPC một phiên, gộp bill → RPC nhiều phiên. null = bỏ giảm giá. Trả true khi lưu xong. */
-  onSetDiscount: (sessionIds: string[], d: BillDiscount) => Promise<boolean>
+  /** Giảm giá cả bill (mig 107). 1 phiên → RPC một phiên, gộp bill → RPC nhiều phiên. null = bỏ giảm giá. Lỗi trả về để hộp tự hiện. */
+  onSetDiscount: (sessionIds: string[], d: BillDiscount) => Promise<BillEditResult>
   onClearPick: () => void
   onDismiss: () => void
   /** Hàng chờ món đặt trước — để in phiếu món đặt trước ngay trong bill khi khách đã đến. */
@@ -199,7 +200,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       item={qtyItem}
       busy={busy}
       onClose={() => setQtyItem(null)}
-      onSubmit={async (qty, reason) => { if (await props.onSetItemQuantity(qtyItem.id, qty, reason)) setQtyItem(null) }}
+      onSubmit={(qty, reason) => props.onSetItemQuantity(qtyItem.id, qty, reason)}
     />
   )
 
@@ -209,11 +210,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       subtotals={list.map((s) => s.unpaid_total)}
       busy={busy}
       onClose={() => setDiscountOpen(false)}
-      onSave={async (d) => {
-        const ok = await props.onSetDiscount(list.map((s) => s.session_id), d)
-        if (ok) setDiscountOpen(false)
-        return ok
-      }}
+      onSave={(d) => props.onSetDiscount(list.map((s) => s.session_id), d)}
     />
   )
 
@@ -517,43 +514,46 @@ export default function PosBillPanel(props: PosBillPanelProps) {
 
 /** Mig 098: sửa nhanh số lượng khi khách / nhân viên gọi sai. Lý do bắt buộc — lưu để xem trong báo cáo.
  *  Bớt về 0 thì dùng "Bỏ món" (có audit riêng), nên số lượng tối thiểu là 1. */
-function QtyDialog({ item, busy, onClose, onSubmit }: {
+export function QtyDialog({ item, busy, onClose, onSubmit }: {
   item: SessionOrderItem
   busy: boolean
   onClose: () => void
-  onSubmit: (qty: number, reason: string) => void
+  onSubmit: (qty: number, reason: string) => Promise<BillEditResult>
 }) {
   const [qty, setQty] = useState(item.quantity)
   const [reason, setReason] = useState('')
+  const edit = useBillEdit(busy, onClose)
+  const locked = busy || edit.sending
+  const editQty = (value: number) => { setQty(Math.min(999, Math.max(1, value))); edit.clearError() }
+  const editReason = (value: string) => { setReason(value); edit.clearError() }
   const changed = qty !== item.quantity
   const ok = changed && qty >= 1 && reason.trim().length > 0
   return (
     <Dialog
       open
-      onClose={onClose}
-      dismissible={!busy}
+      onClose={edit.close}
+      dismissible={!locked}
       title={`Sửa số lượng · ${item.name}`}
       description="Bớt hẳn món thì dùng Bỏ món. Lý do được ghi lại để xem trong báo cáo."
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>Huỷ</Button>
-          <Button variant="primary" isLoading={busy} disabled={!ok} onClick={() => onSubmit(qty, reason.trim())}>Lưu số lượng</Button>
+          {edit.error && <p role="alert" className="w-full rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-sm text-critical">{edit.error}</p>}
+          <Button onClick={edit.close} disabled={locked}>Huỷ</Button>
+          <Button variant="primary" isLoading={locked} disabled={!ok} onClick={() => void edit.run(() => onSubmit(qty, reason.trim()))}>Lưu số lượng</Button>
         </>
       }
     >
       <div className="flex items-center justify-center gap-3">
-        <IconButton icon={<Minus />} label="Bớt 1" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={busy || qty <= 1} className="size-11 border border-slate-300" />
+        <IconButton icon={<Minus />} label="Bớt 1" onClick={() => editQty(qty - 1)} disabled={locked || qty <= 1} className="size-11 border border-slate-300" />
         <Input
           aria-label="Số lượng mới"
           inputMode="numeric"
           value={String(qty)}
-          onChange={(e) => {
-            const n = parseInt(e.target.value.replace(/\D/g, ''), 10)
-            setQty(Number.isFinite(n) ? Math.min(999, Math.max(1, n)) : 1)
-          }}
+          disabled={locked}
+          onChange={(e) => editQty(parseInt(e.target.value.replace(/\D/g, ''), 10) || 1)}
           className="w-20 text-center text-2xl font-bold tabular"
         />
-        <IconButton icon={<Plus />} label="Thêm 1" onClick={() => setQty((q) => Math.min(999, q + 1))} disabled={busy} className="size-11 border border-slate-300" />
+        <IconButton icon={<Plus />} label="Thêm 1" onClick={() => editQty(qty + 1)} disabled={locked} className="size-11 border border-slate-300" />
       </div>
       <p className="mt-2 text-center text-[13px] text-slate-500 tabular">
         Đang là {item.quantity}{changed ? ` → ${qty}` : ''}
@@ -565,13 +565,14 @@ function QtyDialog({ item, busy, onClose, onSubmit }: {
           value={reason}
           maxLength={200}
           placeholder="VD: khách gọi nhầm, nhân viên bấm thừa"
-          onChange={(e) => setReason(e.target.value)}
+          disabled={locked}
+          onChange={(e) => editReason(e.target.value)}
           className="mt-1"
         />
       </label>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {QTY_REASONS.map((r) => (
-          <button key={r} type="button" onClick={() => setReason(r)} className="cursor-pointer rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[12px] text-slate-700 hover:bg-slate-50">
+          <button key={r} type="button" disabled={locked} onClick={() => editReason(r)} className="cursor-pointer rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[12px] text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
             {r}
           </button>
         ))}
