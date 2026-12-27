@@ -72,6 +72,8 @@ export function BillLineRow({ line, expanded, onToggle, labelOf, ...actions }: R
               {it.void_reason && <span className="text-slate-600">Lý do: {it.void_reason}</span>}
             </span>
           )}
+          {/* Hai dòng cùng món đã bỏ trông hệt nhau: ghi lượt để khôi phục đúng dòng. */}
+          {it.void_type && <span className="mt-0.5 block text-[12px] text-slate-500">{labelOf(line.lots[0])}</span>}
           <QtyChanges item={it} />
         </span>
         <span className="text-center font-semibold text-slate-700 tabular">x{line.quantity}</span>

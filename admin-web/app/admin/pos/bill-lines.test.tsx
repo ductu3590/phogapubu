@@ -49,6 +49,15 @@ describe('BillLines', () => {
     expect(html.match(/aria-label="Điều chỉnh Bia hơi · lô o\d"/g)).toHaveLength(2)
   })
 
+  it('món đã bỏ / đã tặng ghi lượt để phân biệt hai dòng giống hệt nhau; món thường thì không', () => {
+    const at = (id: string, over: Partial<SessionOrderItem>) => ({ s, o: order(id, '11:00', [item(`i-${id}`, over)]) })
+    const render = (entries: Parameters<typeof groupBillLines>[0]) =>
+      renderToStaticMarkup(<BillLines lines={groupBillLines(entries)} labelOf={labelOf} {...handlers} />)
+    const voided = render([at('o1', { void_type: 'cancelled' }), at('o3', { void_type: 'cancelled' }), at('o4', { void_type: 'gift', is_gift: true })])
+    for (const id of ['o1', 'o3', 'o4']) expect(voided.split(`>lô ${id}<`)).toHaveLength(2)
+    expect(render([at('o1', {})])).not.toContain('lô o1')
+  })
+
   it('nhiều mâm: tên mâm đứng đầu từng nhóm', () => {
     const s2 = session([], { session_id: 's2', table_number: 'Bàn 6' })
     const two = groupBillLines([{ s, o: s.orders[0] }, { s: s2, o: order('o9', '10:00', [item('z')]) }])
