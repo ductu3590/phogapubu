@@ -1,4 +1,5 @@
 // T-009: nút Chọn món / Sửa món theo trạng thái đặt bàn, món hiện như bill, lỗi trong hộp.
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
@@ -126,4 +127,12 @@ describe('Hộp chọn món ở chế độ đặt bàn', () => {
     expect(html).toContain('role="alert"')
     expect(html).toContain('Món đặt trước vừa được thay đổi, vui lòng tải lại')
   })
+})
+
+// Khung đặt bàn và hộp Chọn món là anh em trong PosClient, mở CÙNG lúc cho cùng một đặt bàn: trùng key thì React nhân bản khung.
+it('hộp Chọn món không dùng chung key với khung đặt bàn', () => {
+  const source = readFileSync(new URL('./pos-client.tsx', import.meta.url), 'utf8')
+  expect(source).toContain('key={selectedReservation.reservationId}')
+  expect(source).toContain('key={`food:${foodPick.reservation.reservationId}`}')
+  expect(source).not.toContain('key={foodPick.reservation.reservationId}')
 })
