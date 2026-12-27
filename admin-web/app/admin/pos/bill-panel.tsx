@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft, Banknote, BellRing, Clock3, EllipsisVertical, Gift, Hash, Layers, Link2, Lock, Minus, Plus, Printer, Receipt,
-  RotateCcw, Smartphone, Trash2, UserRound, X,
+  ArrowLeft, Banknote, BellRing, Clock3, Layers, Link2, Lock, Minus, Plus, Printer, Receipt,
+  Smartphone, UserRound, X,
 } from 'lucide-react'
 import type { OpenTableSession, SessionOrderItem, SessionOrderRow } from '@/lib/actions/table-session'
 import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
@@ -24,11 +24,13 @@ import { Input, Select } from '@/components/ui/field'
 import { Dialog } from '@/components/ui/dialog'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import { cn } from '@/lib/utils'
+import { filterBillLines, groupBillLines, lineAmount, type BillLot } from '@/lib/bill-lines'
 import { billHistory, rejectReasonLabel, type VoidResult } from '@/lib/pos-bill-history'
 import type { MoveTarget } from '@/lib/table-move'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import DiscountDialog from './discount-dialog'
 import VoidReasonDialog from './void-reason-dialog'
+import BillLines, { BillSearch } from './bill-lines'
 import { buildBillQr, paymentQrAmount } from '@/lib/bill-qr'
 import type { BankAccountFields } from '@/lib/vietqr'
 import PaymentMethodFields from './payment-method-fields'
@@ -50,8 +52,6 @@ export type LoadDebtCustomers = () => Promise<{ ok: true; customers: DebtCustome
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 const gio = (iso: string) => clock(new Date(iso).getTime())
-const lineAmount = (it: SessionOrderItem) =>
-  it.void_type ? 0 : (it.price + (it.toppings ?? []).reduce((n, t) => n + t.price, 0)) * it.quantity
 
 type Tab = 'bill' | 'new' | 'prints'
 
@@ -123,9 +123,15 @@ function orderLabel(session: OpenTableSession, order: SessionOrderRow): string {
   return `Lượt #${String(orderRound(session, order.id)).padStart(2, '0')}`
 }
 
+/** "Lượt #01 · 18:05 · Lan" — không có tên người gọi thì bỏ phần tên. */
+function lotLabel({ session, order }: BillLot): string {
+  return [orderLabel(session, order), gio(order.created_at), callerName(order.created_by_name)].filter(Boolean).join(' · ')
+}
+
 export default function PosBillPanel(props: PosBillPanelProps) {
   const { selected, picked, trayColors, busy } = props
   const [tab, setTab] = useState<Tab>('bill')
+  const [query, setQuery] = useState('') // ô tìm món; đổi bàn thì panel có key mới nên tự xoá
   const [paying, setPaying] = useState(false)
   const [qtyItem, setQtyItem] = useState<SessionOrderItem | null>(null)
   const [discountOpen, setDiscountOpen] = useState(false)
@@ -244,6 +250,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
         loadBankAccount={props.loadBankAccount}
         loadDebtCustomers={props.loadDebtCustomers}
         busy={busy}
+        sessionName={list.length > 1 ? name : undefined}
         onAdjust={dieuChinh}
         onQty={suaSoLuong}
         onRestore={props.onRestoreOrderItem}
@@ -261,14 +268,17 @@ export default function PosBillPanel(props: PosBillPanelProps) {
     ? `Mở lúc ${gio(list[0].opened_at)} · ${list[0].opened_by === 'staff' ? 'nhân viên mở' : 'khách quét QR'}`
     : list.map((s) => name(s)).join(' + ')
 
-  const settled = list.flatMap((s) => s.orders.filter((o) => !isReviewableOrder(o)).map((o) => ({ s, o })))
-    .sort((a, b) => a.o.created_at.localeCompare(b.o.created_at))
+  // Đơn đã huỷ (nếu có) không vào hoá đơn — tiền món bị từ chối không được cộng vào dòng gộp.
+  const settled = list.flatMap((s) => s.orders.filter((o) => !isReviewableOrder(o) && o.status !== 'cancelled').map((o) => ({ s, o })))
   // list_open_table_sessions KHÔNG trả confirmed_at (kiểu SessionOrderRow khai thừa) → không lọc theo nó.
   // Lượt khách / nhân viên gọi đã qua bước duyệt (không còn 'pending') = đã in 2 liên lúc duyệt.
   // Tab Lịch sử = MỌI lượt gọi của bàn (mới nhất trên cùng), ghi rõ ai gọi.
   // Gồm cả lượt bị từ chối (mig 089) — Lịch sử phải đầy đủ để đối chứng; tab Hoá đơn không có chúng.
   const history = billHistory(list)
-  const itemCount = settled.reduce((n, { o }) => n + o.items.length, 0)
+  const lines = groupBillLines(settled)
+  const shownLines = filterBillLines(lines, query)
+  // Đơn đặt trước có phiếu để in: dòng riêng trên danh sách, không phụ thuộc ô tìm hay đơn có món hay không.
+  const preorderRows = settled.filter(({ o }) => o.order_source === 'reservation_preorder' && preorderOf(o.id))
 
   return (
     <>
@@ -302,7 +312,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       top={
         <div role="tablist" aria-label="Nội dung bill" className="grid shrink-0 grid-cols-3 border-b border-slate-200 bg-white">
           {([
-            ['bill', `Hoá đơn (${itemCount})`, 0],
+            ['bill', `Hoá đơn (${lines.length})`, 0],
             ['new', 'Lượt gọi mới', pending.length],
             ['prints', 'Lịch sử', 0],
           ] as const).map(([value, label, count]) => (
@@ -378,28 +388,26 @@ export default function PosBillPanel(props: PosBillPanelProps) {
             </div>
           )}
 
-          {settled.length === 0 ? (
+          {preorderRows.map(({ s, o }) => (
+            <div key={o.id} className="mb-3 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-[13px] text-slate-600">
+              <span className="min-w-0"><b className="font-semibold text-slate-700">{orderLabel(s, o)}</b> · {gio(o.created_at)}{list.length > 1 ? ` · ${name(s)}` : ''}</span>
+              {preorderButton(o.id)}
+            </div>
+          ))}
+
+          {lines.length === 0 ? (
             <EmptyState>{pending.length > 0 ? 'Chưa có lượt nào được duyệt.' : 'Mâm này chưa gọi món nào.'}</EmptyState>
           ) : (
             <div>
-              <div className="grid grid-cols-[1fr_40px_92px_28px] gap-2 border-b border-slate-200 pb-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
-                <span>Tên món</span><span className="text-center">SL</span><span className="text-right">Thành tiền</span><span />
-              </div>
-              {settled.map(({ s, o }) => (
-                <section key={o.id} className={cn(o.status === 'cancelled' && 'opacity-60')}>
-                  <p className="flex items-center justify-between gap-2 bg-slate-50 px-1 py-1 text-[12px] text-slate-500">
-                    <span><b className="font-semibold text-slate-700">{orderLabel(s, o)}</b> · {gio(o.created_at)}{list.length > 1 ? ` · ${name(s)}` : ''}{o.status === 'cancelled' ? ' · đã từ chối' : ''}</span>
-                    <span className="flex items-center gap-2">
-                      {o.order_source === 'reservation_preorder' && preorderButton(o.id)}
-                      <span className="tabular">{dong(o.total_amount)}</span>
-                    </span>
-                  </p>
-                  <ul className="divide-y divide-slate-100">
-                    {o.items.map((it) => <ItemRow key={it.id} item={it} busy={busy} onAdjust={dieuChinh} onQty={suaSoLuong} onRestore={props.onRestoreOrderItem} />)}
-                    {o.items.length === 0 && <li className="py-2 text-sm text-slate-500">Không có món</li>}
-                  </ul>
-                </section>
-              ))}
+              <BillSearch query={query} onChange={setQuery} shown={shownLines.length} total={lines.length} />
+              {shownLines.length > 0 && (
+                <div className="grid grid-cols-[minmax(0,1fr)_40px_92px_28px] gap-2 border-b border-slate-200 pb-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                  <span>Tên món</span><span className="text-center">SL</span><span className="text-right">Thành tiền</span><span />
+                </div>
+              )}
+              {/* Giữ mounted cả khi lọc ra rỗng để dòng đang mở không bị đóng lại. */}
+              <BillLines lines={shownLines} labelOf={lotLabel} sessionName={list.length > 1 ? name : undefined}
+                busy={busy} onAdjust={dieuChinh} onQty={suaSoLuong} onRestore={props.onRestoreOrderItem} />
             </div>
           )}
 
@@ -504,81 +512,6 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       )}
     </Khung>
     </>
-  )
-}
-
-/** Một dòng món dạng bảng (P01): tên · SL · thành tiền · menu ⋮ (Tặng / Bỏ / Khôi phục). */
-function ItemRow({ item: it, busy, onAdjust, onQty, onRestore }: {
-  item: SessionOrderItem
-  busy: boolean
-  onAdjust: (item: SessionOrderItem, type: 'cancelled' | 'gift') => void
-  onQty: (item: SessionOrderItem) => void
-  onRestore: (itemId: string) => void
-}) {
-  const [menu, setMenu] = useState(false)
-  const cancelled = it.void_type === 'cancelled'
-  const gift = it.void_type === 'gift'
-  const toppingText = it.toppings?.map((t) => t.name).join(', ')
-  return (
-    <li className={cn('relative grid grid-cols-[1fr_40px_92px_28px] items-center gap-2 py-2 text-sm', gift && 'bg-amber-50/60')}>
-      <span className="min-w-0">
-        <span className={cn('block font-semibold', cancelled ? 'text-red-600 line-through' : 'text-slate-900')}>{it.name}</span>
-        {toppingText && <span className="block text-[12px] text-slate-500">+ {toppingText}</span>}
-        {cancelled && (
-          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px]">
-            <span className="rounded bg-red-100 px-1 font-bold text-red-700">{it.void_reason ? 'Lý do' : 'Đã bỏ'}</span>
-            {it.void_reason && <span className="text-slate-600">{it.void_reason}</span>}
-          </span>
-        )}
-        {gift && (
-          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px]">
-            <span className="rounded bg-amber-200 px-1 font-bold text-amber-900">Đã tặng</span>
-            {it.void_reason && <span className="text-slate-600">Lý do: {it.void_reason}</span>}
-          </span>
-        )}
-        {it.qty_changes?.map((c, i) => (
-          <span key={i} className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px]">
-            <span className="rounded bg-indigo-100 px-1 font-bold text-indigo-800 tabular">SL {c.old_quantity}→{c.new_quantity}</span>
-            <span className="text-slate-600">{c.reason}</span>
-          </span>
-        ))}
-      </span>
-      <span className="text-center font-semibold text-slate-700 tabular">x{it.quantity}</span>
-      <span className={cn('text-right font-bold tabular', it.void_type ? 'text-slate-400' : 'text-slate-900')}>{dong(lineAmount(it))}</span>
-      <span className="relative flex justify-end" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false) }}>
-        <button
-          type="button"
-          aria-label={`Điều chỉnh ${it.name}`}
-          aria-expanded={menu}
-          disabled={busy}
-          onClick={() => setMenu((v) => !v)}
-          className="grid size-7 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed"
-        >
-          <EllipsisVertical className="size-4" aria-hidden />
-        </button>
-        {menu && (
-          <span role="menu" className="absolute top-8 right-0 z-20 flex w-36 flex-col rounded-lg border border-slate-200 bg-white p-1 shadow-modal">
-            {it.void_type ? (
-              <button type="button" role="menuitem" onClick={() => { setMenu(false); onRestore(it.id) }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
-                <RotateCcw className="size-4 text-slate-500" aria-hidden />Khôi phục
-              </button>
-            ) : (
-              <>
-                <button type="button" role="menuitem" onClick={() => { setMenu(false); onQty(it) }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
-                  <Hash className="size-4 text-indigo-600" aria-hidden />Số lượng
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setMenu(false); onAdjust(it, 'gift') }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-slate-100">
-                  <Gift className="size-4 text-amber-600" aria-hidden />Tặng món
-                </button>
-                <button type="button" role="menuitem" onClick={() => { setMenu(false); onAdjust(it, 'cancelled') }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-red-700 hover:bg-red-50">
-                  <Trash2 className="size-4" aria-hidden />Bỏ món
-                </button>
-              </>
-            )}
-          </span>
-        )}
-      </span>
-    </li>
   )
 }
 
@@ -781,7 +714,7 @@ function currentDiscountOf(list: OpenTableSession[]): BillDiscount {
 }
 
 /** Màn Thanh toán & đóng mâm — bản Stitch P04. */
-export function PaymentView({ title, list, goods, paid, expiredNote, discount, discountLabel, discountError, onEditDiscount, total, bankAccount: pageBankAccount, loadBankAccount, loadDebtCustomers, busy, onAdjust, onQty, onRestore, onBack, onDismiss, onPay, onPrint }: {
+export function PaymentView({ title, list, goods, paid, expiredNote, discount, discountLabel, discountError, onEditDiscount, total, bankAccount: pageBankAccount, loadBankAccount, loadDebtCustomers, busy, sessionName, onAdjust, onQty, onRestore, onBack, onDismiss, onPay, onPrint }: {
   title: string
   list: OpenTableSession[]
   /** Tổng tiền hàng CHƯA thu (trước giảm giá) — nền của giảm giá và của số tiền thu. */
@@ -803,6 +736,8 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
   loadBankAccount?: () => Promise<BankAccountFields | null>
   loadDebtCustomers: LoadDebtCustomers
   busy: boolean
+  /** Bill gộp nhiều mâm: tên đầu từng nhóm món. */
+  sessionName?: (session: OpenTableSession) => string
   onAdjust: (item: SessionOrderItem, type: 'cancelled' | 'gift') => void
   onQty: (item: SessionOrderItem) => void
   onRestore: (itemId: string) => void
@@ -872,7 +807,9 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
     () => (discountError ? null : buildBillQr({ bank: bankAccount, amount: paymentQrAmount({ method, total, bankPart, draftError }), sessions: qrSessions })),
     [discountError, bankAccount, method, total, bankPart, draftError, qrSessions],
   )
-  const items = list.flatMap((s) => s.orders.filter((o) => o.status !== 'cancelled').flatMap((o) => o.items))
+  const rows = list.flatMap((s) => s.orders.filter((o) => o.status !== 'cancelled').map((o) => ({ s, o })))
+  const items = rows.flatMap(({ o }) => o.items)
+  const lines = groupBillLines(rows)
   const short = cashPart > 0 && change.kind === 'short'
   // Khách đưa vượt giới hạn integer của server → khoá nút, PaymentMethodFields báo lỗi tiếng Việt.
   // Có phần ghi nợ mà chưa chọn khách hợp lệ → khoá nút thu (server cũng từ chối 'Chọn khách ghi nợ').
@@ -951,11 +888,11 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
       <section className="rounded-xl border border-slate-200 bg-white p-3">
         <h3 className="flex items-center justify-between gap-2 text-[12px] font-bold tracking-wide text-slate-700 uppercase">
           <span className="flex items-center gap-1.5"><Receipt className="size-4 text-orange-600" aria-hidden />Món đã dùng &amp; điều chỉnh</span>
-          <span className="font-semibold text-slate-400 normal-case">{items.length} món</span>
+          <span className="font-semibold text-slate-400 normal-case">{lines.length} món</span>
         </h3>
-        <ul className="mt-2 divide-y divide-slate-100">
-          {items.map((it) => <ItemRow key={it.id} item={it} busy={busy} onAdjust={onAdjust} onQty={onQty} onRestore={onRestore} />)}
-        </ul>
+        <div className="mt-2">
+          <BillLines lines={lines} labelOf={lotLabel} sessionName={sessionName} busy={busy} onAdjust={onAdjust} onQty={onQty} onRestore={onRestore} />
+        </div>
       </section>
 
       <section className="mt-3 rounded-xl border border-orange-200 bg-orange-50 p-3">
