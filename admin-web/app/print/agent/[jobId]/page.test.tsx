@@ -175,6 +175,12 @@ describe('/print/agent/[jobId]', () => {
     }
   })
 
+  it('phiếu bếp ghi tên người gọi', async () => {
+    const res = slip([{ key: 'k1', name: 'Bia hơi' }])
+    mocks.loadOrderSlip.mockResolvedValue({ ...res, slip: { ...res.slip, orderSource: 'staff', callerName: 'Lan' } })
+    expect(await render()).toContain('NV: Lan')
+  })
+
   it('bill không có khối no-print', async () => {
     mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'bill', ref: { request: { kind: 'bill', sessionIds: ['s1'] } } }), error: null })
     mocks.userRpc.mockResolvedValue({

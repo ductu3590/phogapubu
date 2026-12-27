@@ -27,6 +27,8 @@ export function planOrderJobs(input: {
   stationNames: Record<string, string>
   tableLabel: string
   reprintToken: string | null
+  // Chỉ phiếu bếp: bỏ phiếu bàn, khoá chống trùng của phiếu bếp giữ nguyên (khớp mig 131).
+  kitchenOnly?: boolean
 }): PlannedJob[] {
   if (input.items.length === 0) return []
   const suffix = input.reprintToken ? `:r${input.reprintToken}` : ''
@@ -55,6 +57,7 @@ export function planOrderJobs(input: {
       dedupeKey: `${input.sourceKey}:kitchen:${stationId}${suffix}`,
     })
   }
+  if (input.kitchenOnly) return jobs
   jobs.push({
     stationId: input.posStationId,
     kind: 'table_slip',

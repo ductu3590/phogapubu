@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { OrderSlip } from '@/app/print/order/print-order'
+import { callerName as cleanCallerName } from '@/lib/order-caller'
 import { cleanStoreText } from './store-lines'
 
 // Dựng dữ liệu phiếu bếp + phiếu bàn cho MỘT đơn (hoặc một lần in đặt trước).
@@ -118,9 +119,19 @@ export async function loadOrderSlip(
       .reduce((n: number, o: { total_amount: number }) => n + o.total_amount, 0)
   }
 
+  // Tên người gọi chỉ để ghi lên phiếu: đọc lỗi (không quyền, DB chưa có hàm, mạng) thì dùng nhãn cũ, không chặn phiếu.
+  let callerName: string | null = null
+  try {
+    const { data, error } = await supabase.rpc('get_order_caller_name', { p_order_id: order.id })
+    if (!error && typeof data === 'string') callerName = cleanCallerName(data)
+  } catch {
+    // bỏ qua: phiếu vẫn in với nhãn cũ
+  }
+
   return {
     ok: true,
     slip: {
+      callerName,
       storeName: store?.name ?? 'Quán',
       storePhone: cleanStoreText(store?.phone),
       storeAddress: cleanStoreText(store?.address),

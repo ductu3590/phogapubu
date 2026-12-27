@@ -11,8 +11,15 @@ describe('print-request', () => {
     expect(browserPrintUrl({ kind: 'debt_statement', customerId: 'c 1' })).toBe('/print/debt-statement?customer=c%201')
   })
 
-  it('reprint không đổi URL trình duyệt', () => {
-    expect(browserPrintUrl({ kind: 'order', orderId: 'o1', reprint: true })).toBe('/print/order?id=o1')
+  it('phiếu đơn: URL mang slip và reprint', () => {
+    expect(browserPrintUrl({ kind: 'order', orderId: 'o1', slip: 'kitchen' })).toBe('/print/order?id=o1&slip=kitchen')
+    expect(browserPrintUrl({ kind: 'order', orderId: 'o1', reprint: true })).toBe('/print/order?id=o1&reprint=1')
+    expect(browserPrintUrl({ kind: 'order', orderId: 'o1', slip: 'kitchen', reprint: true })).toBe('/print/order?id=o1&slip=kitchen&reprint=1')
+    expect(browserPrintUrl({ kind: 'preorder_job', jobId: 'j1', reprint: true })).toBe('/print/order?job=j1&reprint=1')
+  })
+
+  it('reprint không đổi URL hoá đơn', () => {
+    expect(browserPrintUrl({ kind: 'bill', sessionIds: ['a'], reprint: true })).toBe('/print/bill?ids=a')
   })
 
   it('AGENT_KINDS có shift_report; bảng kê công nợ chỉ in bằng trình duyệt', () => {

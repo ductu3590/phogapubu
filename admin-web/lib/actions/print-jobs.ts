@@ -49,12 +49,12 @@ export async function enqueuePrint(req: PrintRequest): Promise<Result> {
 
     let planned: PlannedJob[]
     if (req.kind === 'order' || req.kind === 'preorder_job') {
-      // Dựng request sạch {kind, id, reprint} (không lưu req thô từ client) và kiểm kiểu chuỗi
+      // Dựng request sạch {kind, id, slip, reprint} (không lưu req thô từ client) và kiểm kiểu chuỗi
       const rawId = req.kind === 'order' ? req.orderId : req.jobId
       if (typeof rawId !== 'string' || rawId.trim() === '') return fail('Thiếu mã phiếu cần in')
       const cleaned: PrintRequest =
         req.kind === 'order'
-          ? { kind: 'order', orderId: rawId, ...(req.reprint === true ? { reprint: true } : {}) }
+          ? { kind: 'order', orderId: rawId, ...(req.slip === 'kitchen' ? { slip: 'kitchen' as const } : {}), ...(req.reprint === true ? { reprint: true } : {}) }
           : { kind: 'preorder_job', jobId: rawId, ...(req.reprint === true ? { reprint: true } : {}) }
       const source = req.kind === 'order' ? { orderId: rawId } : { preorderJobId: rawId }
       const sourceKey = req.kind === 'order' ? `order:${rawId}` : `preorder:${rawId}`
@@ -97,6 +97,7 @@ export async function enqueuePrint(req: PrintRequest): Promise<Result> {
         stationNames,
         tableLabel: slip.tableLabel,
         reprintToken: cleaned.reprint ? crypto.randomUUID() : null,
+        kitchenOnly: cleaned.kind === 'order' && cleaned.slip === 'kitchen',
       })
       if (planned.length === 0) return fail('Đơn không còn món để in')
     } else if (req.kind === 'bill') {

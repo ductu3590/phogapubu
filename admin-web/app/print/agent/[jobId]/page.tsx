@@ -6,6 +6,7 @@ import { loadDayReport } from '@/lib/print/load-day-report'
 import { loadShiftReportSlip } from '@/lib/print/load-shift-report'
 import ShiftReportSlip from '@/app/print/shift-report/shift-report-slip'
 import { loadOrderSlip } from '@/lib/print/load-order-slip'
+import { asReprint } from '@/lib/print/order-slip-view'
 import { buildTestBill } from '@/lib/print/test-bill'
 import { KitchenSlip, SlipStyles, TableSlip } from '@/app/print/order/print-order'
 import PrintBill from '@/app/print/bill/print-bill'
@@ -85,10 +86,9 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
       const res = await loadOrderSlip(await getClient(), job.store_id, type === 'order' ? { orderId: id } : { preorderJobId: id })
       if (!res.ok) return fromLoader(res)
       // Phiếu in lại (bấm In lại ở POS, hoặc thử lại job lỗi) phải có chữ IN LẠI: phiếu xuống thẳng bếp,
-      // trông như mới thì bếp làm món hai lần. Phiếu điều chỉnh của đặt trước giữ nguyên tiêu đề riêng.
+      // trông như mới thì bếp làm món hai lần.
       const isReprint = (ref.request as { reprint?: unknown } | undefined)?.reprint === true || ref.retried === true
-      const slipData =
-        isReprint && res.slip.preorderPrintKind !== 'adjustment' ? { ...res.slip, preorderPrintKind: 'reprint' as const } : res.slip
+      const slipData = isReprint ? asReprint(res.slip) : res.slip
 
       if (job.kind === 'table_slip') {
         if (slipData.items.length === 0) return fail('Đơn không còn món để in')

@@ -1,5 +1,6 @@
 'use client'
 
+import { orderCallerLabel } from '@/lib/order-caller'
 import { useAutoPrint } from '@/lib/print/use-auto-print'
 
 export type SlipItem = {
@@ -25,6 +26,8 @@ export type OrderSlip = {
   orderTotal: number
   sessionTotal: number
   orderSource: string
+  // Tên người gọi (nhân viên / thu ngân); không đọc được thì null và phiếu dùng nhãn cũ.
+  callerName?: string | null
   items: SlipItem[]
   preorderPrintKind?: 'original' | 'adjustment' | 'reprint'
   preorderRevision?: number
@@ -88,7 +91,7 @@ export function KitchenSlip({
       <p className="ban">{slip.tableLabel}</p>
       <div className="row">
         <span>{gio(slip.createdAt)}</span>
-        <span>{slip.preorderRevision ? `Đặt trước · v${slip.preorderRevision}` : slip.orderSource === 'staff' ? 'NV đặt hộ' : 'Khách tự gọi'}</span>
+        <span>{slip.preorderRevision ? `Đặt trước · v${slip.preorderRevision}` : orderCallerLabel(slip.orderSource, slip.callerName, 'Khách tự gọi')}</span>
       </div>
       <hr />
       {slip.items.map((it, i) => (
@@ -166,7 +169,7 @@ export function TableSlip({ slip }: { slip: OrderSlip }) {
   )
 }
 
-export default function PrintOrder({ slip }: { slip: OrderSlip }) {
+export default function PrintOrder({ slip, kitchenOnly = false }: { slip: OrderSlip; kitchenOnly?: boolean }) {
   useAutoPrint()
 
   return (
@@ -186,12 +189,12 @@ export default function PrintOrder({ slip }: { slip: OrderSlip }) {
             cursor: 'pointer',
           }}
         >
-          🖨️ In lại 2 liên
+          {kitchenOnly ? '🖨️ In lại phiếu bếp' : '🖨️ In lại 2 liên'}
         </button>
       </div>
 
       <KitchenSlip slip={slip} />
-      <TableSlip slip={slip} />
+      {!kitchenOnly && <TableSlip slip={slip} />}
     </>
   )
 }

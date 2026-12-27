@@ -61,6 +61,11 @@ describe('planOrderJobs', () => {
     expect(ban.ref).toMatchObject({ label: 'Phiếu bàn · Bàn 5', request: base.request, source: 'order:o1' })
   })
 
+  it('kitchenOnly: chỉ phiếu bếp, khoá chống trùng giữ nguyên', () => {
+    const jobs = planOrderJobs({ ...base, kitchenOnly: true, items: [{ key: 'a', stationId: 'bep' }] })
+    expect(jobs.map((j) => [j.kind, j.dedupeKey])).toEqual([['kitchen_ticket', 'order:o1:kitchen:bep']])
+  })
+
   it('đơn không còn món: chỉ trả [] để action báo lỗi', () => {
     expect(planOrderJobs({ ...base, items: [] })).toEqual([])
   })

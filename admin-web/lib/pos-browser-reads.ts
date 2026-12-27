@@ -114,7 +114,9 @@ function parsePrintRequest(v: unknown): PrintRequest | null {
   if (!v || typeof v !== 'object') return null
   const r = v as Record<string, unknown>
   const reprint = r.reprint === true ? { reprint: true } : {}
-  if (r.kind === 'order' && str(r.orderId)) return { kind: 'order', orderId: r.orderId, ...reprint }
+  if (r.kind === 'order' && str(r.orderId)) {
+    return { kind: 'order', orderId: r.orderId, ...(r.slip === 'kitchen' ? { slip: 'kitchen' as const } : {}), ...reprint }
+  }
   if (r.kind === 'preorder_job' && str(r.jobId)) return { kind: 'preorder_job', jobId: r.jobId, ...reprint }
   if (r.kind === 'bill' && Array.isArray(r.sessionIds) && r.sessionIds.length > 0 && r.sessionIds.every(str)) {
     return { kind: 'bill', sessionIds: r.sessionIds as string[], ...reprint }

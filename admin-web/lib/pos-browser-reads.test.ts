@@ -22,6 +22,11 @@ describe('readPrintStatus', () => {
     // request sai hình bị bỏ (null) để nút trình duyệt không dựng URL từ rác
     expect(r.ok && r.status.problem_jobs[1].request).toBeNull()
   })
+  it("giữ slip 'kitchen' của yêu cầu in, bỏ giá trị lạ", async () => {
+    const order = { kind: 'order', orderId: 'o1' }
+    const r = await run({ problem_jobs: [{ ...good, request: { ...order, slip: 'kitchen' } }, { ...good, id: 'j2', request: { ...order, slip: 'x' } }] })
+    expect(r.ok && r.status.problem_jobs.map((j) => j.request)).toEqual([{ ...order, slip: 'kitchen' }, order])
+  })
   it('thiếu trường: mặc định an toàn', async () => {
     const r = await run({})
     expect(r).toEqual({ ok: true, status: { mode: 'browser', agent_online: false, last_seen_at: null, queued_count: 0, problem_jobs: [] } })

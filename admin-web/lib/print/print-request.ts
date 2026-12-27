@@ -1,6 +1,7 @@
 // Yêu cầu in: MỘT kiểu dùng chung cho chế độ trình duyệt (iframe ẩn) và chế độ phần mềm in (hàng đợi).
 export type PrintRequest = (
-  | { kind: 'order'; orderId: string }
+  // slip 'kitchen': chỉ in phiếu bếp (không phiếu bàn).
+  | { kind: 'order'; orderId: string; slip?: 'kitchen' }
   | { kind: 'preorder_job'; jobId: string }
   | { kind: 'bill'; sessionIds: string[] }
   | { kind: 'day_report'; date: string }
@@ -13,9 +14,9 @@ export type PrintRequest = (
 export function browserPrintUrl(req: PrintRequest): string {
   switch (req.kind) {
     case 'order':
-      return `/print/order?id=${encodeURIComponent(req.orderId)}`
+      return `/print/order?id=${encodeURIComponent(req.orderId)}${req.slip === 'kitchen' ? '&slip=kitchen' : ''}${req.reprint ? '&reprint=1' : ''}`
     case 'preorder_job':
-      return `/print/order?job=${encodeURIComponent(req.jobId)}`
+      return `/print/order?job=${encodeURIComponent(req.jobId)}${req.reprint ? '&reprint=1' : ''}`
     case 'bill':
       return `/print/bill?ids=${req.sessionIds.map(encodeURIComponent).join(',')}`
     case 'day_report':

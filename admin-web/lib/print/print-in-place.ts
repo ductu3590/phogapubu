@@ -3,6 +3,12 @@
 // cần giữ iframe sống cho tới khi in xong rồi dọn. POS giữ nguyên tab, không bị trình duyệt chặn popup.
 // Khi Chrome chạy với --kiosk-printing thì in thẳng ra máy in mặc định, không hiện hộp thoại.
 const GIU_TOI_DA_MS = 120_000
+const LOI_NAP_PHIEU = 'Không tải được phiếu in. Kiểm tra mạng rồi bấm In lại.'
+
+// Mất mạng thì Chrome nạp trang lỗi của nó vào khung: contentDocument là null và chạm contentWindow sẽ ném lỗi.
+export function frameFailed(frame: Pick<HTMLIFrameElement, 'contentDocument'>): boolean {
+  return frame.contentDocument === null
+}
 
 export function printInPlace(url: string): void {
   if (typeof document === 'undefined') return
@@ -20,6 +26,12 @@ export function printInPlace(url: string): void {
   }
 
   frame.addEventListener('load', () => {
+    // Phải kiểm TRƯỚC khi chạm contentWindow. Trang nạp được mà không có gì để in thì tự báo (PrintFailed).
+    if (frameFailed(frame)) {
+      cleanup()
+      window.alert(LOI_NAP_PHIEU)
+      return
+    }
     // afterprint bắn cả khi người dùng huỷ hộp thoại in, nên không bao giờ kẹt iframe.
     frame.contentWindow?.addEventListener('afterprint', () => setTimeout(cleanup, 500))
   })

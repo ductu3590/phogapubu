@@ -246,6 +246,22 @@ describe('enqueuePrint', () => {
     ])
   })
 
+  it("slip 'kitchen': chỉ xếp phiếu bếp và lưu slip trong ref.request", async () => {
+    expect(await enqueuePrint({ kind: 'order', orderId: 'o1', slip: 'kitchen' })).toEqual({ ok: true, queued: 2 })
+    const rows = mocks.calls.upsert[0].rows
+    expect(rows.map((r) => r.kind)).toEqual(['kitchen_ticket', 'kitchen_ticket'])
+    expect(rows.map((r) => r.dedupe_key)).toEqual(['order:o1:kitchen:st-nuong', 'order:o1:kitchen:st-bep'])
+    for (const r of rows) expect((r.ref as { request: object }).request).toEqual({ kind: 'order', orderId: 'o1', slip: 'kitchen' })
+  })
+
+  it('slip giá trị lạ: bỏ qua, ra đủ phiếu bếp và phiếu bàn', async () => {
+    const raw = { kind: 'order', orderId: 'o1', slip: 'table' } as unknown as Parameters<typeof enqueuePrint>[0]
+    await enqueuePrint(raw)
+    const rows = mocks.calls.upsert[0].rows
+    expect(rows.map((r) => r.kind)).toEqual(['kitchen_ticket', 'kitchen_ticket', 'table_slip'])
+    expect((rows[0].ref as { request: object }).request).toEqual({ kind: 'order', orderId: 'o1' })
+  })
+
   it('ref.request của order/preorder_job lưu bản sạch {kind, id, reprint}, không lưu req thô', async () => {
     const raw = { kind: 'order', orderId: 'o1', reprint: true, extra: 'x' } as unknown as Parameters<typeof enqueuePrint>[0]
     await enqueuePrint(raw)

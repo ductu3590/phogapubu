@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { asReprint } from '@/lib/print/order-slip-view'
 import PrintOrder, { KitchenSlip, type OrderSlip } from './print-order'
 
 const slip: OrderSlip = {
@@ -60,5 +61,24 @@ describe('KitchenSlip — tuỳ chọn giá và tên trạm (chế độ phần 
   it('món tặng vẫn in trên phiếu bếp khi không in giá', () => {
     const tang = { ...slip, items: [{ ...slip.items[0], name: 'Lạc rang', isGift: true }] }
     expect(renderToStaticMarkup(<KitchenSlip slip={tang} showPrices={false} />)).toContain('Lạc rang')
+  })
+})
+
+describe('phiếu bếp riêng, tên người gọi, IN LẠI', () => {
+  it('kitchenOnly: đúng một liên, ghi tên thu ngân', () => {
+    const html = renderToStaticMarkup(<PrintOrder kitchenOnly slip={{ ...slip, orderSource: 'pos', callerName: 'Hùng' }} />)
+    expect(html.split('<div class="lien">')).toHaveLength(2)
+    expect(html).toContain('Thu ngân: Hùng')
+    expect(html).not.toContain('Khách tự gọi')
+    expect(html).not.toContain('2 liên')
+  })
+  it('đơn khách không có tên: giữ nhãn Khách tự gọi', () => {
+    expect(renderToStaticMarkup(<KitchenSlip slip={{ ...slip, orderSource: 'customer_zalo' }} />)).toContain('Khách tự gọi')
+  })
+  it('phiếu đặt trước có preorderRevision giữ nhãn cũ', () => {
+    expect(renderToStaticMarkup(<KitchenSlip slip={{ ...slip, preorderRevision: 3 }} />)).toContain('Đặt trước · v3')
+  })
+  it('asReprint: tiêu đề có IN LẠI', () => {
+    expect(renderToStaticMarkup(<PrintOrder slip={asReprint(slip)} />)).toContain('PHIẾU BẾP · IN LẠI')
   })
 })

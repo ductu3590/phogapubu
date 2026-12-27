@@ -62,6 +62,7 @@ describe('loadOrderSlip — nhánh đơn thường', () => {
       sessionTables: ok([{ is_open: true, tables: { table_number: 'Bàn 10' } }, { is_open: true, tables: { table_number: 'Bàn 2' } }, { is_open: false, tables: { table_number: 'Bàn 9' } }]),
       table: ok({ table_number: 'Bàn X' }),
       store: ok({ name: 'Bia lẩu Bảo Lương', phone: '0826', address: ' 236 Bảo Lương ' }),
+      rpc: ok(null),
     })
   })
 
@@ -79,6 +80,27 @@ describe('loadOrderSlip — nhánh đơn thường', () => {
     expect(r.slip.storeName).toBe('Bia lẩu Bảo Lương')
     expect(r.slip.storeAddress).toBe('236 Bảo Lương')
     expect(r.slip.items[0].toppings).toEqual([{ name: 'Đá', price: 0 }])
+  })
+
+  it('tên người gọi lấy từ get_order_caller_name của đúng đơn', async () => {
+    cfg.rpc = ok('Lan')
+    const r = await load({ orderId: 'o1' })
+    expect(r.ok && r.slip.callerName).toBe('Lan')
+    expect(client.rpc).toHaveBeenCalledWith('get_order_caller_name', { p_order_id: 'o1' })
+  })
+
+  it('RPC tên lỗi (vd. DB chưa có hàm): phiếu vẫn ra, callerName null', async () => {
+    cfg.rpc = { data: 'rác', error: { message: 'function not found' } }
+    const r = await load({ orderId: 'o1' })
+    expect(r.ok).toBe(true)
+    expect(r.ok && r.slip.callerName).toBeNull()
+  })
+
+  it('RPC tên ném lỗi: phiếu vẫn ra, callerName null', async () => {
+    client.rpc.mockRejectedValueOnce(new Error('network down'))
+    const r = await load({ orderId: 'o1' })
+    expect(r.ok).toBe(true)
+    expect(r.ok && r.slip.callerName).toBeNull()
   })
 
   it('lọc đơn theo store_id của caller', async () => {
