@@ -54,6 +54,7 @@ import { watchCashierSessions } from '@/lib/cashier-session-watcher'
 import { ExpiredDebtBar, ExpiredSessions } from './expired-sessions'
 import { actionError, applyReloadError, type CashierError } from '@/lib/cashier-error-state'
 import { saveVoid, type VoidResult } from '@/lib/pos-bill-history'
+import { UNSURE_CLOSED_BANNER, type AddItemsResult } from '@/lib/pos-add-items'
 import {
   arriveReservation,
   cancelStoreReservation,
@@ -267,7 +268,8 @@ export default function PosClient({
   const [bookingBusy, setBookingBusy] = useState(false)
   const [bookingError, setBookingError] = useState<string | null>(null)
   const [pickedTableIds, setPickedTableIds] = useState<Set<string>>(new Set())
-  const [manualSessionId, setManualSessionId] = useState<string | null>(null)
+  // Giữ cả tên bàn: lần tải lại nền làm phiên biến mất (máy khác vừa đóng bàn) cũng không được làm mất hộp đang gửi dở.
+  const [manualOrder, setManualOrder] = useState<{ sessionId: string; tableNumber: string } | null>(null)
   // "Khách lẻ": chọn bàn trống → chọn món. Bàn chỉ mở khi gửi món (mig 099).
   const [walkIn, setWalkIn] = useState<null | { step: 'pick' } | { step: 'menu'; tableId: string; tableNumber: string; fromGrid?: boolean }>(null)
   const [rejectingOrderId, setRejectingOrderId] = useState<string | null>(null)
@@ -672,59 +674,55 @@ export default function PosClient({
     void printDocument({ kind: 'bill', sessionIds: list.map((s) => s.session_id) }).then((r) => { if (!r.ok) reportActionError(r.error) })
   }
 
-  // Món đã lưu: in (nếu chọn) rồi báo kết quả. Lỗi in chỉ báo, không làm hỏng việc thêm món.
+  const reloadAfterItems = () => reload().catch((e) => console.error(e))
+
+  // Món đã lưu: in (nếu chọn), báo kết quả, rồi tải lại bill. Chạy nền SAU khi hộp đã đóng, không ném: lỗi ở đây
+  // không được trông như thêm món thất bại. In trước để tải chậm không làm chậm phiếu.
   const afterItemsSaved = async (orderId: string, print: boolean) => {
-    if (!print) {
-      toast({ tone: 'success', title: 'Đã thêm món' })
-      return
+    if (!print) toast({ tone: 'success', title: 'Đã thêm món' })
+    else {
+      const printError = await printAddedItems(orderId, printDocument)
+      if (printError) reportActionError(`Đã thêm món nhưng chưa tạo được phiếu bếp: ${printError}. Bấm In lại ở tab Lịch sử.`)
+      else toast({ tone: 'success', title: 'Đã thêm món. Không thấy phiếu ra thì bấm In lại ở tab Lịch sử' })
     }
-    const printError = await printAddedItems(orderId, printDocument)
-    if (printError) reportActionError(`Đã thêm món nhưng chưa tạo được phiếu bếp: ${printError}. Bấm In lại ở tab Lịch sử.`)
-    else toast({ tone: 'success', title: 'Đã thêm món. Không thấy phiếu ra thì bấm In lại ở tab Lịch sử' })
+    await reloadAfterItems()
   }
 
-  const onWalkIn = async (tableId: string, items: PosManualItem[], clientRequestId: string, print: boolean) => {
+  // Lỗi (kể cả ném vì mất mạng) để hộp thêm món tự hiện, không đẩy lên băng lỗi của trang.
+  const onWalkIn = async (tableId: string, items: PosManualItem[], clientRequestId: string, print: boolean): Promise<AddItemsResult> => {
     setBusy(true)
     try {
       const res = await walkInOrder(tableId, items, clientRequestId)
-      if (!res.ok) {
-        reportActionError(res.error)
-        return false
-      }
-      setWalkIn(null)
-      await afterItemsSaved(res.orderId, print) // in trước, tải lại sau: không để tải chậm làm chậm phiếu
-      await reload().catch(() => {}) // món đã lưu: tải lại hỏng cũng không được coi là thêm món thất bại
-      // Mở luôn bill bàn vừa mở để thu ngân thấy món + thu tiền ngay nếu khách trả liền.
+      if (!res.ok) return res
+      // Chọn bàn vừa mở NGAY lúc này (bill hiện khi tải lại xong) để thấy món + thu tiền. Không chờ in / tải lại rồi mới
+      // chọn: lúc đó thu ngân có thể đã mở bill khác và bị kéo đi.
       setSelectedReservationId(null)
       setPickedTableIds(new Set()) // bàn trống vừa chọn ở Sơ đồ nay đã có phiên
       setFreeMerge(false)
       setSelectedSessionId(res.sessionId)
-      return true
-    } catch {
-      reportActionError('Lỗi kết nối. Kiểm tra mạng rồi thử lại — bấm lại không tạo trùng.')
-      return false
+      void afterItemsSaved(res.orderId, print)
+      return { ok: true }
     } finally {
       setBusy(false)
     }
   }
 
-  const onAddManualItems = async (sessionId: string, items: PosManualItem[], clientRequestId: string, print: boolean) => {
+  const onAddManualItems = async (sessionId: string, items: PosManualItem[], clientRequestId: string, print: boolean): Promise<AddItemsResult> => {
     setBusy(true)
     try {
       const res = await addManualItems(sessionId, items, clientRequestId)
-      if (!res.ok) {
-        reportActionError(res.error)
-        return false
-      }
-      await afterItemsSaved(res.orderId, print)
-      await reload().catch(() => {})
-      return true
-    } catch {
-      reportActionError('Lỗi kết nối. Kiểm tra mạng rồi thử lại — bấm lại không tạo món trùng.')
-      return false
+      if (!res.ok) return res
+      void afterItemsSaved(res.orderId, print)
+      return { ok: true }
     } finally {
       setBusy(false)
     }
+  }
+
+  // Đóng hộp khi chưa rõ món đã lưu hay chưa: mở hộp lại là mã mới, nên phải nhắc xem bill trước.
+  const onCloseUnsureItems = () => {
+    reportActionError(UNSURE_CLOSED_BANNER)
+    void reloadAfterItems()
   }
 
   const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<VoidResult> => {
@@ -1735,7 +1733,7 @@ export default function PosClient({
           onConfirmOrder={(id) => void onConfirmOrder(id)}
           onRejectOrder={setRejectingOrderId}
           onPrintOrder={onPrintOrder}
-          onOpenManualOrder={(sessionId) => setManualSessionId(sessionId)}
+          onOpenManualOrder={(sessionId) => setManualOrder({ sessionId, tableNumber: sessionsById.get(sessionId)?.table_number ?? '' })}
           onVoidOrderItem={onVoidOrderItem}
           onSetItemQuantity={onSetItemQuantity}
           onRestoreOrderItem={(itemId) => void onRestoreOrderItem(itemId)}
@@ -1771,19 +1769,17 @@ export default function PosClient({
           }}
         />
       )}
-      {manualSessionId && (() => {
-        const session = sessions.find((item) => item.session_id === manualSessionId)
-        if (!session) return null
-        return (
-          <ManualOrderSheet
-            tableNumber={session.table_number}
-            categories={categories}
-            busy={busy}
-            onClose={() => setManualSessionId(null)}
-            onSubmit={(items, requestId, print) => onAddManualItems(session.session_id, items, requestId, print)}
-          />
-        )
-      })()}
+      {manualOrder && (
+        <ManualOrderSheet
+          key={manualOrder.sessionId}
+          tableNumber={manualOrder.tableNumber}
+          categories={categories}
+          busy={busy}
+          onClose={() => setManualOrder(null)}
+          onCloseUnsure={onCloseUnsureItems}
+          onSubmit={(items, requestId, print) => onAddManualItems(manualOrder.sessionId, items, requestId, print)}
+        />
+      )}
       {foodPick && (
         <ManualOrderSheet
           key={`food:${foodPick.reservation.reservationId}`}
@@ -1826,6 +1822,7 @@ export default function PosClient({
           categories={categories}
           busy={busy}
           onClose={() => setWalkIn(null)}
+          onCloseUnsure={onCloseUnsureItems}
           onSubmit={(items, requestId, print) => onWalkIn(walkIn.tableId, items, requestId, print)}
         />
       )}

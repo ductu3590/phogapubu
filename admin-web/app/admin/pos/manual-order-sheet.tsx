@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import type { PosManualItem } from '@/lib/actions/pos-order'
 import { createCartRequest, mergeDraftLine } from '@/lib/order-draft'
+import { cartLocked, SEND_IDLE, sendAddItems, sendFailed, sendStarted, type AddItemsResult } from '@/lib/pos-add-items'
 import { normalizeTableSearch } from '@/lib/pos-floor-grid'
 import {
   draftToItems,
@@ -58,12 +59,12 @@ function PriceText({ price, originalPrice, className }: { price: number; origina
   )
 }
 
-function Stepper({ value, onMinus, onPlus, label }: { value: number; onMinus: () => void; onPlus: () => void; label: string }) {
+function Stepper({ value, onMinus, onPlus, label, disabled }: { value: number; onMinus: () => void; onPlus: () => void; label: string; disabled?: boolean }) {
   return (
     <div className="flex items-center gap-1" role="group" aria-label={`Số lượng ${label}`}>
-      <IconButton icon={<Minus />} label={`Bớt ${label}`} onClick={onMinus} className="size-9 border border-border-strong md:size-9" />
+      <IconButton icon={<Minus />} label={`Bớt ${label}`} onClick={onMinus} disabled={disabled} className="size-9 border border-border-strong md:size-9" />
       <span className="w-7 text-center text-sm font-semibold tabular">{value}</span>
-      <IconButton icon={<Plus />} label={`Thêm ${label}`} onClick={onPlus} className="size-9 border border-border-strong md:size-9" />
+      <IconButton icon={<Plus />} label={`Thêm ${label}`} onClick={onPlus} disabled={disabled} className="size-9 border border-border-strong md:size-9" />
     </div>
   )
 }
@@ -76,6 +77,7 @@ export default function ManualOrderSheet({
   busy,
   onClose,
   onSubmit,
+  onCloseUnsure,
   preorder,
 }: {
   tableNumber: string
@@ -87,8 +89,14 @@ export default function ManualOrderSheet({
   busy: boolean
   onClose: () => void
 } & (
-  | { preorder?: undefined; onSubmit: (items: PosManualItem[], clientRequestId: string, print: boolean) => Promise<boolean> }
-  | { preorder: PreorderMode; onSubmit?: undefined }
+  | {
+    preorder?: undefined
+    /** ok = món ĐÃ lưu (in, tải lại bill chạy sau, ngoài lời hứa này): hộp đóng ngay. Lỗi: hộp tự hiện. */
+    onSubmit: (items: PosManualItem[], clientRequestId: string, print: boolean) => Promise<AddItemsResult>
+    /** Gọi kèm onClose khi thu ngân đóng hộp lúc chưa rõ món đã lưu hay chưa. */
+    onCloseUnsure: () => void
+  }
+  | { preorder: PreorderMode; onSubmit?: undefined; onCloseUnsure?: undefined }
 )) {
   const [activeCategory, setActiveCategory] = useState(categories[0]?.id ?? '')
   const [query, setQuery] = useState('')
@@ -103,6 +111,9 @@ export default function ManualOrderSheet({
   // Nút đang gửi (để chỉ nút đó quay). Ref chặn bấm đúp trước khi `busy` kịp về.
   const [pressed, setPressed] = useState<'silent' | 'print' | null>(null)
   const submitting = useRef(false)
+  const [send, setSend] = useState(SEND_IDLE)
+  // Đang gửi hoặc chưa rõ đã lưu: sửa giỏ là đổi mã thao tác, gửi lại sẽ thành món thứ hai.
+  const locked = cartLocked(send)
 
   const visibleItems = useMemo(() => {
     const keyword = normalizeTableSearch(query) // gõ không dấu vẫn ra món
@@ -126,9 +137,11 @@ export default function ManualOrderSheet({
     cart.changed()
     setDirty(true)
     setError(null)
+    setSend(SEND_IDLE)
   }
 
   const addLine = (line: DraftLine) => {
+    if (locked) return
     setLines((previous) => mergeDraftLine(previous, line, preorder ? 99 : undefined))
     cartChanged()
   }
@@ -145,6 +158,7 @@ export default function ManualOrderSheet({
   })
 
   const changeQuantity = (lineId: string, delta: number) => {
+    if (locked) return
     setLines((previous) =>
       previous
         .map((line) => (line.lineId === lineId ? { ...line, quantity: preorder ? Math.min(99, line.quantity + delta) : line.quantity + delta } : line))
@@ -157,13 +171,21 @@ export default function ManualOrderSheet({
     if (!onSubmit || lines.length === 0 || busy || submitting.current) return
     submitting.current = true
     setPressed(print ? 'print' : 'silent')
-    try {
-      const ok = await onSubmit(draftToItems(lines), cart.id(), print)
-      if (ok) onClose()
-    } finally {
-      submitting.current = false
-      setPressed(null)
+    setSend(sendStarted)
+    const result = await sendAddItems(() => onSubmit(draftToItems(lines), cart.id(), print))
+    if (result.ok) {
+      onClose() // không mở khoá: bấm thêm trong lúc hộp đang đóng không gửi (và in) lần nữa
+      return
     }
+    submitting.current = false
+    setPressed(null)
+    setSend((state) => sendFailed(state, result))
+  }
+
+  const close = () => {
+    if (working || submitting.current) return
+    if (send.unsure) onCloseUnsure?.()
+    onClose()
   }
 
   const runPreorder = async (run: (mode: PreorderMode, id: string) => Promise<SaveResult>) => {
@@ -188,7 +210,7 @@ export default function ManualOrderSheet({
         open
         // Đang có món nháp thì không đóng khi bấm ra ngoài — mất giỏ nháp là mất công gõ lại.
         dismissible={!working && (preorder ? !dirty : lines.length === 0)}
-        onClose={() => { if (!working) onClose() }}
+        onClose={close}
         title={title ?? `Thêm món tay · ${tableNumber}`}
         description={preorder
           ? 'Món tính vào bill khi khách đến. Chưa in bếp cho tới khi bấm Duyệt & in.'
@@ -207,20 +229,7 @@ export default function ManualOrderSheet({
             }}
           />
         ) : (
-          <div className="flex w-full flex-col gap-3">
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted">Tạm tính</span>
-              <b className="text-lg font-semibold tabular">{dong(total)}</b>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button size="touch" isLoading={pressed === 'silent'} onClick={() => void submit(false)} disabled={lines.length === 0 || (busy && pressed !== 'silent')} className="sm:flex-1">
-                Thêm, không in
-              </Button>
-              <Button variant="primary" size="touch" isLoading={pressed === 'print'} onClick={() => void submit(true)} disabled={lines.length === 0 || (busy && pressed !== 'print')} className="sm:flex-1">
-                Thêm &amp; in phiếu bếp
-              </Button>
-            </div>
-          </div>
+          <AddItemsFooter total={total} error={send.error} pressed={pressed} disabled={lines.length === 0 || (busy && !pressed)} onPress={(print) => void submit(print)} />
         )}
       >
         {notice ? (
@@ -250,53 +259,20 @@ export default function ManualOrderSheet({
         {visibleItems.length === 0 ? (
           <EmptyState>{query ? 'Không có món nào khớp từ khoá này.' : 'Danh mục này chưa có món đang bán.'}</EmptyState>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {visibleItems.map((item) => {
-              const soldOut = item.hasVariantGroup && item.variants.length === 0
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    if (item.hasVariantGroup || item.toppings.length > 0) setSelected(item)
-                    else addSimple(item)
-                  }}
-                  disabled={soldOut}
-                  className="cursor-pointer rounded-xl border border-border-strong bg-surface p-3 text-left text-sm transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span className="block font-medium text-foreground">{item.name}</span>
-                  <span className="mt-1 flex flex-wrap items-center gap-1 text-[13px] text-muted">
-                    <PriceText price={item.price} originalPrice={item.originalPrice} />
-                    {item.discountBadge && <span className="rounded bg-primary-light px-1 text-[11px] font-semibold text-primary">{item.discountBadge}</span>}
-                  </span>
-                  {soldOut && <span className="mt-1 block text-[13px] text-critical">Tạm hết lựa chọn</span>}
-                </button>
-              )
-            })}
-          </div>
+          <MenuGrid
+            items={visibleItems}
+            locked={locked}
+            onPick={(item) => {
+              if (item.hasVariantGroup || item.toppings.length > 0) setSelected(item)
+              else addSimple(item)
+            }}
+          />
         )}
 
         {lines.length > 0 && (
           <div className="mt-5 border-t border-border pt-3">
             <p className="text-sm font-semibold text-foreground">{preorder ? 'Món đặt trước' : 'Món bổ sung'}</p>
-            <ul className="mt-2 divide-y divide-border">
-              {lines.map((line) => (
-                <li key={line.lineId} className="flex items-center justify-between gap-2 py-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{line.name}</p>
-                    {line.toppingNames?.length ? <p className="text-[13px] text-muted">+ {line.toppingNames.join(', ')}</p> : null}
-                    {preorder && line.note ? <p className="text-[13px] text-muted">Ghi chú: {line.note}</p> : null}
-                    <p className="text-[13px] text-muted tabular">{dong(line.unitPrice)} / phần</p>
-                    {unavailable.includes(line) && <p className="text-[13px] font-semibold text-critical">Tạm hết</p>}
-                  </div>
-                  {unavailable.includes(line) ? (
-                    <Button onClick={() => changeQuantity(line.lineId, -line.quantity)} disabled={working} className="shrink-0 text-danger">Bỏ dòng</Button>
-                  ) : (
-                    <Stepper value={line.quantity} label={line.name} onMinus={() => changeQuantity(line.lineId, -1)} onPlus={() => changeQuantity(line.lineId, 1)} />
-                  )}
-                </li>
-              ))}
-            </ul>
+            <DraftLines lines={lines} locked={locked} unavailable={unavailable} working={working} showNote={!!preorder} onChangeQuantity={changeQuantity} />
           </div>
         )}
 
@@ -325,6 +301,7 @@ export default function ManualOrderSheet({
       {selected && (
         <ItemOptions
           item={selected}
+          locked={locked}
           onClose={() => setSelected(null)}
           onAdd={(line) => {
             addLine(line)
@@ -333,6 +310,88 @@ export default function ManualOrderSheet({
         />
       )}
     </>
+  )
+}
+
+/** Chân hộp thêm món: lỗi hiện ngay tại đây (băng lỗi của trang nằm sau lớp mờ, không đọc được). */
+export function AddItemsFooter({ total, error, pressed, disabled, onPress }: {
+  total: number
+  error: string | null
+  /** Nút đang gửi: nút đó quay, nút kia khoá. */
+  pressed: 'silent' | 'print' | null
+  disabled: boolean
+  onPress: (print: boolean) => void
+}) {
+  return (
+    <div className="flex w-full flex-col gap-3">
+      {error && <p role="alert" className="rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-sm text-critical">{error}</p>}
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="text-muted">Tạm tính</span>
+        <b className="text-lg font-semibold tabular">{dong(total)}</b>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button size="touch" isLoading={pressed === 'silent'} onClick={() => onPress(false)} disabled={disabled || pressed === 'print'} className="sm:flex-1">Thêm, không in</Button>
+        <Button variant="primary" size="touch" isLoading={pressed === 'print'} onClick={() => onPress(true)} disabled={disabled || pressed === 'silent'} className="sm:flex-1">Thêm &amp; in phiếu bếp</Button>
+      </div>
+    </div>
+  )
+}
+
+/** Lưới món. `locked` = không thêm được vào giỏ (vẫn tìm và xem danh mục được). */
+export function MenuGrid({ items, locked, onPick }: { items: PosMenuItem[]; locked: boolean; onPick: (item: PosMenuItem) => void }) {
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {items.map((item) => {
+        const soldOut = item.hasVariantGroup && item.variants.length === 0
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onPick(item)}
+            disabled={soldOut || locked}
+            className="cursor-pointer rounded-xl border border-border-strong bg-surface p-3 text-left text-sm transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="block font-medium text-foreground">{item.name}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-1 text-[13px] text-muted">
+              <PriceText price={item.price} originalPrice={item.originalPrice} />
+              {item.discountBadge && <span className="rounded bg-primary-light px-1 text-[11px] font-semibold text-primary">{item.discountBadge}</span>}
+            </span>
+            {soldOut && <span className="mt-1 block text-[13px] text-critical">Tạm hết lựa chọn</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Các dòng trong giỏ nháp. */
+export function DraftLines({ lines, locked, unavailable, working, showNote, onChangeQuantity }: {
+  lines: DraftLine[]
+  locked: boolean
+  unavailable: DraftLine[]
+  working?: boolean
+  showNote?: boolean
+  onChangeQuantity: (lineId: string, delta: number) => void
+}) {
+  return (
+    <ul className="mt-2 divide-y divide-border">
+      {lines.map((line) => (
+        <li key={line.lineId} className="flex items-center justify-between gap-2 py-2 text-sm">
+          <div className="min-w-0">
+            <p className="truncate font-medium text-foreground">{line.name}</p>
+            {line.toppingNames?.length ? <p className="text-[13px] text-muted">+ {line.toppingNames.join(', ')}</p> : null}
+            {showNote && line.note ? <p className="text-[13px] text-muted">Ghi chú: {line.note}</p> : null}
+            <p className="text-[13px] text-muted tabular">{dong(line.unitPrice)} / phần</p>
+            {unavailable.includes(line) && <p className="text-[13px] font-semibold text-critical">Tạm hết</p>}
+          </div>
+          {unavailable.includes(line) ? (
+            <Button onClick={() => onChangeQuantity(line.lineId, -line.quantity)} disabled={working} className="shrink-0 text-danger">Bỏ dòng</Button>
+          ) : (
+            <Stepper value={line.quantity} label={line.name} disabled={locked} onMinus={() => onChangeQuantity(line.lineId, -1)} onPlus={() => onChangeQuantity(line.lineId, 1)} />
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -363,7 +422,7 @@ export function PreorderSheetFooter({ total, error, unavailableNames, action, bu
   )
 }
 
-function ItemOptions({ item, onClose, onAdd }: { item: PosMenuItem; onClose: () => void; onAdd: (line: DraftLine) => void }) {
+function ItemOptions({ item, locked, onClose, onAdd }: { item: PosMenuItem; locked: boolean; onClose: () => void; onAdd: (line: DraftLine) => void }) {
   const [variantId, setVariantId] = useState(item.variants[0]?.id ?? '')
   const [toppingIds, setToppingIds] = useState<string[]>([])
   const [quantity, setQuantity] = useState(1)
@@ -384,7 +443,7 @@ function ItemOptions({ item, onClose, onAdd }: { item: PosMenuItem; onClose: () 
           variant="primary"
           size="touch"
           className="w-full"
-          disabled={item.hasVariantGroup && !variant}
+          disabled={locked || (item.hasVariantGroup && !variant)}
           onClick={() => onAdd({ lineId: crypto.randomUUID(), menu_item_id: item.id, name: item.name + (variant ? ` (${variant.name})` : ''), quantity, unitPrice: price, variant_id: variant?.id ?? null, topping_ids: toppingIds, toppingNames: selectedToppings.map((topping) => topping.name), note: null })}
         >
           Thêm · {dong(price * quantity)}

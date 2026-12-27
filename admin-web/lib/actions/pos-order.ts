@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { requirePosOperatorStoreId } from '@/lib/auth/operator'
+import { addItemsRpcFailure, type AddItemsFailure } from '@/lib/pos-add-items'
 
 export type ConfirmOrderResult =
   | { ok: true; already: boolean; status: string }
@@ -174,21 +175,25 @@ export async function walkInOrder(
   tableId: string,
   items: PosManualItem[],
   clientRequestId: string,
-): Promise<{ ok: true; sessionId: string; orderId: string; totalAmount: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; sessionId: string; orderId: string; totalAmount: number } | AddItemsFailure> {
   const { supabase, error } = await ownerClient()
-  if (!supabase) return { ok: false, error: error ?? 'Không có quyền' }
+  if (!supabase) return { ok: false, error: error ?? 'Không có quyền', thisTryOnly: true }
   if (items.length === 0) return { ok: false, error: 'Chưa chọn món' }
 
-  const { data, error: rpcError } = await supabase.rpc('pos_walk_in_order', {
+  const send = () => supabase.rpc('pos_walk_in_order', {
     p_table_id: tableId,
     p_items: items,
     p_client_request_id: clientRequestId,
   })
-  if (rpcError) return { ok: false, error: rpcError.message }
+  let { data, error: rpcError } = await send()
+  // RPC tra mã thao tác TRƯỚC khi chờ khoá bàn (mig 099): gửi lại lúc lần đầu còn đang chạy thì "khách" vừa vào bàn có thể
+  // là chính đơn này. Hỏi lại cùng mã sẽ ra đơn cũ; nếu không, thu ngân tưởng khách khác rồi thêm món lần hai vào bill đó.
+  if (rpcError?.message.includes('vừa có khách')) ({ data, error: rpcError } = await send())
+  if (rpcError) return addItemsRpcFailure(rpcError)
 
   const row = data as { order_id?: string; session_id?: string; total_amount?: number } | null
   if (!row?.order_id || !row.session_id || typeof row.total_amount !== 'number') {
-    return { ok: false, error: 'Dữ liệu phản hồi không hợp lệ' }
+    return { ok: false, error: 'Dữ liệu phản hồi không hợp lệ', uncertain: true }
   }
   return { ok: true, sessionId: row.session_id, orderId: row.order_id, totalAmount: row.total_amount }
 }
@@ -197,9 +202,9 @@ export async function addManualItems(
   sessionId: string,
   items: PosManualItem[],
   clientRequestId: string,
-): Promise<PosBillResult> {
+): Promise<Extract<PosBillResult, { ok: true }> | AddItemsFailure> {
   const { supabase, error } = await ownerClient()
-  if (!supabase) return { ok: false, error: error ?? 'Không có quyền' }
+  if (!supabase) return { ok: false, error: error ?? 'Không có quyền', thisTryOnly: true }
   if (items.length === 0) return { ok: false, error: 'Chưa chọn món để thêm' }
 
   const { data, error: rpcError } = await supabase.rpc('pos_add_manual_items', {
@@ -207,11 +212,11 @@ export async function addManualItems(
     p_items: items,
     p_client_request_id: clientRequestId,
   })
-  if (rpcError) return { ok: false, error: rpcError.message }
+  if (rpcError) return addItemsRpcFailure(rpcError)
 
   const row = data as { order_id?: string; total_amount?: number; already_created?: boolean } | null
   if (!row?.order_id || typeof row.total_amount !== 'number') {
-    return { ok: false, error: 'Dữ liệu phản hồi không hợp lệ' }
+    return { ok: false, error: 'Dữ liệu phản hồi không hợp lệ', uncertain: true }
   }
   return {
     ok: true,

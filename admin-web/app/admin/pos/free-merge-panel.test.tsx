@@ -46,7 +46,7 @@ describe('FreeMergePanel — không chặn lưới', () => {
 
 describe('ManualOrderSheet notice', () => {
   const sheet = (notice?: string | null) => renderToStaticMarkup(
-    <ManualOrderSheet tableNumber="Bàn 3" categories={[]} busy={false} onClose={vi.fn()} onSubmit={async () => true} notice={notice} />,
+    <ManualOrderSheet tableNumber="Bàn 3" categories={[]} busy={false} onClose={vi.fn()} onSubmit={async () => ({ ok: true })} onCloseUnsure={vi.fn()} notice={notice} />,
   )
   it('có notice thì hiện đúng chữ', () => {
     expect(sheet('Bàn này có khách đặt lúc 21:00. Vẫn mở bàn được, nhớ báo khách.')).toContain('Bàn này có khách đặt lúc 21:00. Vẫn mở bàn được, nhớ báo khách.')
