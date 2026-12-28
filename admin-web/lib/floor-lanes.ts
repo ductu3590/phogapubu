@@ -2,6 +2,7 @@
 
 import type { AreaPlacedTable } from '@/lib/area-layout'
 import { normalizeTableSearch, type GridGroup, type GridStatus } from '@/lib/pos-floor-grid'
+import { byTableName } from '@/lib/table-layout'
 
 export const TILE_MIN = 104, TILE_MAX = 200, TILE_GAP = 8
 
@@ -14,9 +15,6 @@ export function usesLanes(status: GridStatus, query: string): boolean {
   return status === 'all' && normalizeTableSearch(query) === ''
 }
 
-const byName = (a: AreaPlacedTable, b: AreaPlacedTable) =>
-  a.table_number.localeCompare(b.table_number, 'vi', { numeric: true, sensitivity: 'base' })
-
 /**
  * Nhóm "Chưa phân khu" gộp bàn không khu với bàn của khu đã xoá, mà layoutByArea xếp chỗ riêng theo từng area_id,
  * nên hai bàn có thể chung một ô. Bàn đứng sau theo tên dời sang cột trống kế tiếp bên phải trong cùng làn
@@ -27,7 +25,7 @@ function toLane(y: number, tables: AreaPlacedTable[]): Lane {
   const kept: AreaPlacedTable[] = []
   const clashed: AreaPlacedTable[] = []
   // Giữ chỗ trước cho bàn đầu tiên của mỗi ô, để bàn bị dời không đẩy bàn không trùng.
-  for (const t of [...tables].sort(byName)) {
+  for (const t of [...tables].sort(byTableName)) {
     if (taken.has(t.x)) clashed.push(t)
     else { taken.add(t.x); kept.push(t) }
   }

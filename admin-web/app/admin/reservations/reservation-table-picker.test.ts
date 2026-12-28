@@ -9,6 +9,8 @@ import {
 
 const floor: FloorSnapshot = {
   version: 1,
+  mode: 'areas',
+  lines: [],
   areas: [
     { id: 'inside', name: 'Trong nhà' },
     { id: 'garden', name: 'Sân vườn' },
@@ -44,6 +46,16 @@ describe('reservation table picker model', () => {
       ['Sân vườn', ['Bàn 3']],
       ['Chưa phân khu', ['Bàn 4']],
     ])
+  })
+
+  it('mặt sàn chung: trong khu xếp theo tên bàn, không theo toạ độ cả quán', () => {
+    const at = (name: string, pos_x: number, pos_y: number) => ({ id: name, table_number: name, area_id: 'garden', pos_x, pos_y })
+    const tables = [at('S21', 4, 0), at('S12', 3, 1), at('S11', 3, 0)]
+    const order = (mode: FloorSnapshot['mode']) => buildReservationTableGroups({
+      floor: { ...floor, mode, tables }, sessions: [], selectedTableIds: new Set(), currentReservationTableIds: new Set(), otherReservationTableIds: new Set(),
+    })[0].tables.map((table) => table.tableNumber)
+    expect(order('canvas')).toEqual(['S11', 'S12', 'S21'])
+    expect(order('areas')).toEqual(['S11', 'S21', 'S12'])
   })
 
   it('khóa bàn đang có khách hoặc đã giữ cho booking khác, nhưng giữ bàn của booking này được chọn', () => {

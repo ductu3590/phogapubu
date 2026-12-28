@@ -15,6 +15,10 @@ export type LayoutTable = {
 /** Bàn đã có chỗ đứng chắc chắn trên lưới. */
 export type PlacedTable = LayoutTable & { x: number; y: number }
 
+/** Thứ tự theo tên bàn kiểu số: "Bàn 2" trước "Bàn 10". */
+export const byTableName = (a: { table_number: string }, b: { table_number: string }) =>
+  a.table_number.localeCompare(b.table_number, 'vi', { numeric: true, sensitivity: 'base' })
+
 const key = (x: number, y: number) => `${x},${y}`
 
 function inGrid(x: number | null, y: number | null): boolean {
@@ -46,13 +50,11 @@ function firstFree(taken: Set<string>): { x: number; y: number } {
  * Hai bàn tranh nhau một ô (dữ liệu hỏng) thì bàn xét sau bị đẩy sang ô trống kế tiếp —
  * thà lệch một ô còn hơn vẽ đè mất một bàn.
  */
-export function layoutTables(tables: LayoutTable[]): PlacedTable[] {
-  const theoTen = [...tables].sort((a, b) =>
-    a.table_number.localeCompare(b.table_number, 'vi', { numeric: true, sensitivity: 'base' }),
-  )
+export function layoutTables<T extends LayoutTable>(tables: T[]): (T & { x: number; y: number })[] {
+  const theoTen = [...tables].sort(byTableName)
 
   const taken = new Set<string>()
-  const out: PlacedTable[] = []
+  const out: (T & { x: number; y: number })[] = []
 
   // Vòng 1: bàn đã sắp — giữ chỗ trước để bàn chưa sắp không cướp mất.
   for (const t of theoTen) {
@@ -79,12 +81,12 @@ export function layoutTables(tables: LayoutTable[]): PlacedTable[] {
  * cũng không "đẩy dây chuyền" (khó đoán khi kéo nhanh giữa ca).
  * Toạ độ ngoài lưới hoặc id không tồn tại: trả nguyên danh sách, coi như thao tác không xảy ra.
  */
-export function moveTable(
-  placed: PlacedTable[],
+export function moveTable<T extends PlacedTable>(
+  placed: T[],
   tableId: string,
   x: number,
   y: number,
-): PlacedTable[] {
+): T[] {
   if (!inGrid(x, y)) return placed
   const keo = placed.find((t) => t.id === tableId)
   if (!keo) return placed

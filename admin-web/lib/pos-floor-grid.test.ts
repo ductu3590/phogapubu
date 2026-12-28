@@ -97,6 +97,12 @@ describe('buildGridGroups', () => {
     expect(buildGridGroups({ ...base, query: 'BÀN A2' }).flatMap(x => x.tables.map(t => t.id))).toEqual(['a2'])
     expect(buildGridGroups({ ...base, query: 'b9' })).toEqual([])
   })
+  it('order name: trong khu xếp theo tên bàn (S11, S12…), không theo chỗ đứng', () => {
+    const yard = [mk('s21', 'S21', 1, 0, 'a'), mk('s12', 'S12', 0, 1, 'a'), mk('s11', 'S11', 0, 0, 'a'), mk('s2', 'S2', 5, 5, 'a')]
+    const ids = (order?: 'place' | 'name') => buildGridGroups({ ...base, tables: yard, order })[0].tables.map(t => t.id)
+    expect(ids('name')).toEqual(['s2', 's11', 's12', 's21'])
+    expect(ids()).toEqual(['s11', 's21', 's12', 's2'])
+  })
   it('lọc bàn chưa phân khu', () => {
     const g = buildGridGroups({ ...base, areaFilter: NO_AREA_ID })
     expect(g.map(x => x.name)).toEqual(['Chưa phân khu'])

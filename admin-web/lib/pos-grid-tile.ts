@@ -51,7 +51,7 @@ export type GridTileAction =
   | { kind: 'reservation-pick'; tableId: string }
   | { kind: 'none' }
 
-/** Giữ đúng hành vi onClick của floor-map.tsx: chế độ chọn bàn cho booking tách hẳn chọn/gộp bill. */
+/** Bấm một ô trên Sơ đồ thì làm gì (floor-grid.tsx gọi, mọi kiểu vẽ dùng chung): chế độ chọn bàn cho booking tách hẳn chọn/gộp bill. */
 export function gridTileAction(
   tableId: string,
   input: { ctx: GridContext; mode: 'normal' | 'reservation'; mergeMode: boolean; freeMerge: boolean; modifier: boolean; reservationBlocked: boolean },

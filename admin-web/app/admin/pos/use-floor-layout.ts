@@ -2,15 +2,35 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { saveFloorLayout } from '@/lib/actions/floor-layout'
+import { saveFloorCanvas, type FloorResult } from '@/lib/actions/floor-layout'
 import { readFloorLayout } from '@/lib/pos-browser-reads'
-import { layoutByArea, moveInArea, pickAreaId, transferToArea, type FloorDraft, type FloorSnapshot } from '@/lib/area-layout'
+import { layoutByArea, pickAreaId, type FloorDraft, type FloorLine, type FloorSnapshot } from '@/lib/area-layout'
+import { addLine, arrangeDraft, FLOOR_READ_NETWORK_ERROR, FLOOR_SAVE_UNSURE, LINES_MAX, moveOnCanvas, placeOnCanvas, removeLine } from '@/lib/floor-canvas'
 
-const toDraft = (snapshot: FloorSnapshot): FloorDraft => ({ ...snapshot, tables: layoutByArea(snapshot.tables) })
+const toDraft = (snapshot: FloorSnapshot): FloorDraft => ({
+  ...snapshot, tables: snapshot.mode === 'canvas' ? placeOnCanvas(snapshot.tables) : layoutByArea(snapshot.tables),
+})
 const firstArea = (snapshot: FloorSnapshot | null) => snapshot ? pickAreaId(null, snapshot) : null
 
+const TOO_MANY_LINES = `Tối đa ${LINES_MAX} vạch.`
+const BAD_AREA_NAME = 'Tên khu vực phải có 1–60 ký tự và không trùng nhau.'
+const TOO_MANY_AREAS = 'Tối đa 100 khu vực.'
+/** Sửa tiếp thì chỉ câu báo của chính bản nháp hết đúng; câu của lần lưu ("Chưa xác nhận…") phải ở lại. */
+const withoutDraftError = (error: string | null) =>
+  error === TOO_MANY_LINES || error === BAD_AREA_NAME || error === TOO_MANY_AREAS ? null : error
+
+/** Lời gọi ném (mất mạng, phiên đăng nhập hỏng) thành kết quả có câu báo: đã nói cho người dùng nên chỉ console.warn. */
+async function settle(call: () => Promise<FloorResult>, lost: string): Promise<FloorResult> {
+  try {
+    return await call()
+  } catch (cause) {
+    console.warn('[sơ đồ bàn]', lost, cause)
+    return { ok: false, error: lost }
+  }
+}
+
 export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, initialError: string | null) {
-  const [draft, setDraft] = useState<FloorDraft>(() => initial ? toDraft(initial) : { version: 0, areas: [], tables: [] })
+  const [draft, setDraft] = useState<FloorDraft>(() => initial ? toDraft(initial) : { version: 0, mode: 'areas', lines: [], areas: [], tables: [] })
   const [arrange, setArrange] = useState(false)
   const [saving, setSaving] = useState(false)
   const [areaId, setAreaId] = useState<string | null>(() => firstArea(initial))
@@ -35,9 +55,10 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     const ticket = ++request.current
     // Đọc thẳng từ trình duyệt, không qua server action: server action chặn hàng đợi điều hướng
     // của Next (mở hộp thoại cấu hình trên POS bị chờ). RPC tự xác định quán theo người đăng nhập.
-    const result = await readFloorLayout(browser.current)
+    const result = await settle(() => readFloorLayout(browser.current), FLOOR_READ_NETWORK_ERROR)
     if (ticket !== request.current || locked.current) return
-    if (!result.ok) { setError(result.error); return }
+    // Đang xếp bàn: đọc nền hỏng không được đè câu báo của lần lưu ("Chưa xác nhận…").
+    if (!result.ok) { setError(prev => (editing.current && prev) || result.error); return }
     if (editing.current) {
       if (JSON.stringify(result.snapshot) !== JSON.stringify(saved.current)) {
         setNotice('Sơ đồ hoặc danh sách bàn đã thay đổi trên máy khác. Hủy chỉnh sửa để tải bản mới.')
@@ -74,18 +95,21 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     return () => window.removeEventListener('beforeunload', warn)
   }, [arrange])
 
-  const begin = async () => {
-    if (locked.current) return
+  /** Vào màn Xếp bàn. Hỏng thì màn gọi phải báo (vẫn đang ở màn bán hàng); null = đang bận, không làm gì. */
+  const begin = async (): Promise<FloorResult | null> => {
+    if (locked.current) return null
     locked.current = true
     ++request.current
     setSaving(true)
     try {
-      const result = await readFloorLayout(browser.current)
-      if (!result.ok) { setError(result.error); return }
+      const result = await settle(() => readFloorLayout(browser.current), 'Không mở được màn Xếp bàn. Kiểm tra mạng rồi thử lại.')
+      if (!result.ok) return result
       accept(result.snapshot)
+      setDraft(arrangeDraft(result.snapshot))
       editing.current = true
       setArrange(true)
       setNotice(null)
+      return result
     } finally { locked.current = false; setSaving(false) }
   }
 
@@ -99,24 +123,27 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     void refresh()
   }
 
-  const save = async () => {
-    if (locked.current || !editing.current) return
+  /** Lưu xong thì về màn bán hàng, màn gọi báo thành công. Hỏng thì ở lại, giữ bản nháp, lỗi hiện ngay trong màn xếp. */
+  const save = async (): Promise<FloorResult | null> => {
+    if (locked.current || !editing.current) return null
     locked.current = true
     ++request.current
     setSaving(true)
     setError(null)
     try {
-      const result = await saveFloorLayout({
+      const result = await settle(() => saveFloorCanvas({
         version: draft.version,
         areas: draft.areas,
+        lines: draft.lines,
         tables: draft.tables.map(t => ({ ...t, pos_x: t.x, pos_y: t.y })),
-      })
-      if (!result.ok) { setError(result.error); return }
+      }), FLOOR_SAVE_UNSURE)
+      if (!result.ok) { setError(result.error); return result }
       ++request.current
       accept(result.snapshot)
       editing.current = false
       setArrange(false)
-      setNotice('Đã lưu sơ đồ.')
+      setNotice(null)
+      return result
     } finally { locked.current = false; setSaving(false) }
   }
 
@@ -124,26 +151,43 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     if (locked.current || !editing.current) return false
     const clean = name.trim()
     if (!clean || clean.length > 60 || draft.areas.some(a => a.id !== id && a.name.toLocaleLowerCase('vi') === clean.toLocaleLowerCase('vi'))) {
-      setError('Tên khu vực phải có 1–60 ký tự và không trùng nhau.')
+      setError(BAD_AREA_NAME)
       return false
     }
-    if (!id && draft.areas.length >= 100) { setError('Tối đa 100 khu vực.'); return false }
+    if (!id && draft.areas.length >= 100) { setError(TOO_MANY_AREAS); return false }
     const nextId = id ?? crypto.randomUUID()
     setDraft(prev => ({ ...prev, areas: id ? prev.areas.map(a => a.id === id ? { ...a, name: clean } : a) : [...prev.areas, { id: nextId, name: clean }] }))
     setAreaId(nextId)
-    setError(null)
+    setError(withoutDraftError)
     return true
   }
 
   return {
     draft, arrange, saving, ready, areaId, setAreaId, error, notice, begin, cancel, save, refresh, rename,
     move: (id: string, x: number, y: number) => {
-      if (locked.current || !editing.current || y > 199) return
-      setDraft(prev => ({ ...prev, tables: moveInArea(prev.tables, id, x, y) }))
+      if (locked.current || !editing.current) return
+      setDraft(prev => ({ ...prev, tables: moveOnCanvas(prev.tables, id, x, y) }))
     },
     transfer: (id: string, destination: string | null) => {
       if (locked.current || !editing.current) return
-      setDraft(prev => ({ ...prev, tables: transferToArea(prev.tables, id, destination) }))
+      // Chỉ đổi khu; bàn đứng yên chỗ cũ trên mặt sàn.
+      setDraft(prev => ({ ...prev, tables: prev.tables.map(t => t.id === id ? { ...t, area_id: destination } : t) }))
+    },
+    addLine: (line: FloorLine) => {
+      if (locked.current || !editing.current) return
+      const lines = addLine(draft.lines, line)
+      if (lines.length > LINES_MAX) { setError(TOO_MANY_LINES); return }
+      setDraft(prev => ({ ...prev, lines }))
+    },
+    removeLine: (line: FloorLine) => {
+      if (locked.current || !editing.current) return
+      setError(withoutDraftError)
+      setDraft(prev => ({ ...prev, lines: removeLine(prev.lines, line) }))
+    },
+    clearLines: () => {
+      if (locked.current || !editing.current) return
+      setError(withoutDraftError)
+      setDraft(prev => ({ ...prev, lines: [] }))
     },
   }
 }

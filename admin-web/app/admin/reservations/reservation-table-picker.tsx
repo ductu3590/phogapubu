@@ -1,4 +1,5 @@
 import type { FloorSnapshot } from '@/lib/area-layout'
+import { byTableName } from '@/lib/table-layout'
 import type { OpenTableSession } from '@/lib/actions/table-session'
 
 export type ReservationTableChoice = {
@@ -80,12 +81,14 @@ export function buildReservationTableGroups({
     const tables = floor.tables
       .filter((table) => table.area_id === areaId)
       .sort((left, right) => {
+        // Mặt sàn chung: toạ độ là của cả quán, xếp theo nó thì ra S11, S21, S31.
+        if (floor.mode === 'canvas') return byTableName(left, right)
         const top = (left.pos_y ?? Number.MAX_SAFE_INTEGER) - (right.pos_y ?? Number.MAX_SAFE_INTEGER)
         if (top !== 0) return top
         const leftPosition = left.pos_x ?? Number.MAX_SAFE_INTEGER
         const rightPosition = right.pos_x ?? Number.MAX_SAFE_INTEGER
         if (leftPosition !== rightPosition) return leftPosition - rightPosition
-        return left.table_number.localeCompare(right.table_number, 'vi', { numeric: true, sensitivity: 'base' })
+        return byTableName(left, right)
       })
       .map((table) => {
         const isCurrent = currentReservationTableIds.has(table.id)

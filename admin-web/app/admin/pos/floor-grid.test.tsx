@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import type { FloorLine } from '@/lib/area-layout'
 import type { GridGroup } from '@/lib/pos-floor-grid'
 import { gridAreaCounts } from '@/lib/pos-floor-grid'
 import type { GridTileView } from '@/lib/pos-grid-tile'
@@ -22,12 +23,14 @@ function render(over: {
   selectMode?: boolean
   disabled?: Set<string>
   lanes?: boolean
+  canvasLines?: FloorLine[] | null
 } = {}) {
   const views = over.views ?? {}
   return renderToStaticMarkup(
     <FloorGrid
       groups={over.groups ?? groups}
       lanes={over.lanes ?? false}
+      canvasLines={over.canvasLines}
       tile={id => views[id] ?? FREE}
       selectedSessionId={over.selectedSessionId ?? null}
       pickedSessionIds={over.pickedSessionIds ?? new Set()}
@@ -164,6 +167,56 @@ describe('FloorGrid', () => {
   it('grid dùng repeat(auto-fill, minmax(156px, 1fr)), khe 10px', () => {
     expect(render()).toContain('repeat(auto-fill, minmax(156px, 1fr))')
     expect(render()).toContain('gap:10px')
+  })
+})
+
+describe('FloorGrid trên mặt sàn chung', () => {
+  const at = (id: string, x: number, y: number, area_id: string | null) => ({ ...t(id, id.toUpperCase()), x, y, area_id })
+  // Hai khu cạnh nhau theo chiều ngang: VIP cột 0, Sân cột 2–3 (cột 1 để trống).
+  const floor: GridGroup[] = [
+    { areaId: 'v', name: 'VIP', color: 'violet', tables: [at('v1', 0, 0, 'v'), at('v2', 0, 1, 'v')] },
+    { areaId: 's', name: 'Sân', color: 'pink', tables: [at('s11', 2, 0, 's'), at('s12', 2, 1, 's'), at('s21', 3, 1, 's')] },
+  ]
+  const lines: FloorLine[] = [{ dir: 'v', at: 2, from: 0, to: 5 }, { dir: 'h', at: 1, from: 0, to: 0 }, { dir: 'v', at: 9, from: 0, to: 5 }]
+  const canvas = (over: Parameters<typeof render>[0] = {}) => render({ groups: floor, canvasLines: lines, ...over })
+  const styleOf = (html: string, id: string) => html.match(new RegExp(`style="([^"]*)"[^>]*><button[^>]*data-table-id="${id}"`))![1]
+
+  it('bàn đứng đúng cột, đúng hàng; chỉ vẽ tới cột và hàng cuối có bàn; khe có vạch 20px, hàng có tên khu thêm 20px', () => {
+    const html = canvas()
+    expect(html).toContain('data-floor-canvas="sales"')
+    expect(html).not.toContain('data-lane=')
+    expect(html).toContain('grid-template-columns:0px minmax(104px, 200px) 8px minmax(104px, 200px) 20px minmax(104px, 200px) 8px minmax(104px, 200px)')
+    expect(html).toContain('grid-template-rows:20px 120px 20px 120px')
+    expect(styleOf(html, 'v1')).toBe('grid-column:2;grid-row:2')
+    expect(styleOf(html, 's21')).toBe('grid-column:8;grid-row:4')
+  })
+  it('vạch chỉ để nhìn (aria-hidden), cắt theo phần có bàn; vạch ngoài phần có bàn không vẽ', () => {
+    const html = canvas()
+    expect([...html.matchAll(/data-line="([^"]*)"/g)].map(m => m[1])).toEqual(['v:2:0-1', 'h:1:0-0'])
+    expect(html.match(/aria-hidden="true" data-line="/g)).toHaveLength(2)
+    expect(html).not.toContain('Xoá vạch')
+    expect(html).toContain('bg-slate-400')
+  })
+  it('tên khu ghi trên bàn trên cùng bên trái, dừng trước vạch dọc / khu kế bên; dải ô là tên khách', () => {
+    const html = canvas()
+    const label = (id: string) => html.match(new RegExp(`data-area-label="${id}" title="([^"]*)" style="([^"]*)"`))!
+    expect(label('v').slice(1)).toEqual(['VIP', 'grid-row:1;grid-column:2 / 5;height:20px'])
+    expect(label('s').slice(1)).toEqual(['Sân', 'grid-row:1;grid-column:6 / 9;height:20px'])
+    expect(html.match(/data-band="guest"/g)).toHaveLength(5)
+  })
+  it('chọn bàn cho đặt bàn, ghép bàn và bill đang mở như màn theo làn', () => {
+    const html = canvas({
+      views: { v1: BUSY }, sessionOf: { v1: 'phien' }, selectedSessionId: 'phien',
+      reservationTableIds: new Set(['s11']), selectMode: true, pickedTableIds: new Set(['s12']), disabled: new Set(['s21']),
+    })
+    const open = (id: string) => html.match(new RegExp(`<button[^>]*data-table-id="${id}"[^>]*>`))![0]
+    expect(open('v1')).toContain('ring-foreground')
+    expect(open('s11')).toContain('ring-info-dot')
+    expect(open('s12')).toContain('aria-pressed="true"')
+    expect(open('s21')).toContain('disabled=""')
+  })
+  it('thứ tự phím Tab theo hàng rồi cột, không theo khu', () => {
+    expect([...canvas().matchAll(/data-table-id="([^"]*)"/g)].map(m => m[1])).toEqual(['v1', 's11', 'v2', 's12', 's21'])
   })
 })
 
