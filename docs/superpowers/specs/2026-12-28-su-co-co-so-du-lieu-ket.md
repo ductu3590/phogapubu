@@ -6,7 +6,11 @@ Anh nghi do mã chứ chưa chắc do gói máy chủ. Hai khả năng dưới �
 ## Diễn biến (giờ Việt Nam)
 - Đợt nhỏ: 19:04, 19:15, 19:20, 19:30, 19:40 (mỗi đợt khoảng 1 phút, tự hết).
 - 19:51 kẹt nặng, 12 bàn đang mở. 19:52–20:03 phần lớn lượt hỏi quá 0,8 giây, lâu nhất 104 giây, có lỗi 500/504.
-- 20:05 đang nhẹ dần (lâu nhất 1,5 giây trong 16 giây đầu của phút đó). Chưa theo dõi tiếp.
+- 20:03–20:05 bớt lỗi nhưng CHƯA hồi: 46–73% số lượt còn chậm, lâu nhất 15–38 giây mỗi phút. Kẹt tới tận lúc đổi cỡ máy chủ.
+- 20:06–20:08 anh Tú nâng gói Pro và đổi máy chủ Nano → **Micro (1GB)**: mất kết nối khoảng 2 phút, lên lại 20:08:42.
+- 20:09 bình thường: 373 lượt, 1 lượt quá 0,8 giây, không lỗi, thời gian giữa 91ms. RAM còn trống 537MB, mượn đĩa 116MB (trước ~480MB),
+  40 giây đo không chờ đĩa giây nào. Mới theo dõi 1 phút, cần xem lại cả buổi tối đông.
+- Đơn Yên Garden còn đủ trong hệ thống: 12 bàn mở, 132 đơn trong ngày, không đơn nào trống món.
 - Trang Supabase lúc đó: PostgREST và Auth "Unhealthy", Database "Healthy", CPU 19%, RAM 74%, 24/60 kết nối, **No backups**.
 
 ## Lỗi đỏ gồm những gì (nhật ký Postgres 18:00–20:04, 135 dòng)
@@ -34,10 +38,10 @@ Lưu ý: lúc 19:51–19:52 phiên này có vài lượt đọc chỉ số và m
 
 ## Việc sáng mai, theo thứ tự
 1. Xác nhận quán chưa bán, không còn bàn mở.
-2. **Sao lưu toàn bộ cơ sở dữ liệu về máy anh Tú trước khi đụng bất cứ thứ gì** (gói Free không có bản sao lưu). Mở thử bản sao xem đủ dòng.
-3. Đối chiếu đơn và bill Yên Garden 19:51–20:05 với quán: đơn trùng, đơn thiếu, bill thu dở.
+2. **Sao lưu toàn bộ cơ sở dữ liệu về máy anh Tú trước khi đụng bất cứ thứ gì** (gói Pro có sao lưu hằng ngày nhưng chưa chắc đã có bản đầu tiên). Mở thử bản sao xem đủ dòng.
+3. Đối chiếu đơn và bill Yên Garden từ 19:51 tới lúc hết kẹt với quán: đơn trùng, đơn thiếu, bill thu dở. Nghi trùng: S21 "1x Trà Đá" lúc 19:49 (POS) và 19:59 (nhân viên).
 4. Tìm đúng kênh gây lỗi `store_id` (thử trên Bảo Lương: đăng ký khi chưa có phiên / có phiên), viết bài thử, sửa.
 5. Rà mọi chỗ hỏi định kỳ của POS và `/staff`; khi kênh trực tiếp chạy tốt thì giãn nhịp dự phòng.
 6. So số lượt hỏi và số đợt kẹt trước / sau bản 28/12 (`1124ad0`) xem bản mới có làm nặng thêm không.
-7. Đo lại bộ nhớ và đĩa sau khi sửa. Vẫn mượn đĩa nhiều thì mới trình anh nâng gói, kèm số trước / sau.
+7. Đo lại bộ nhớ và đĩa sau khi sửa, lúc quán đông. Micro vẫn mượn đĩa nhiều thì mới trình anh lên Small, kèm số trước / sau.
 8. Bộ thử trình duyệt trên Bảo Lương, anh test Test 5 trong `TOC-DO.md`, rồi hỏi anh mới đưa lên mevo.vn.

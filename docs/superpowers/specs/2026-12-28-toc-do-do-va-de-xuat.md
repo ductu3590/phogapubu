@@ -41,4 +41,4 @@ Kiểm sau khi sửa: đo lại cùng cách; test proxy cho lượt chuyển tra
 - Máy chủ cơ sở dữ liệu gói Free (Nano): 407MB RAM, mượn khoảng 0,5GB đĩa. Đo 17:03–17:05: phút đầu đứng chờ đĩa 22 giây, đọc lại 219MB
   từ vùng mượn; phút sau 5,6 giây. CPU gần như rảnh. Đây là một trong hai khả năng, chưa kết luận: xem `2026-12-28-su-co-co-so-du-lieu-ket.md`.
 - 19:51 kẹt nặng: 48–90% số lượt quá 0,8 giây mỗi phút, có lượt 91 giây, có lỗi 500/504.
-- Anh Tú hoãn nâng gói: sửa mã trước rồi đo lại. Đã giảm lượt hỏi của màn nhân viên, chưa lên mevo.vn.
+- Tối 28/12 anh Tú đã nâng Pro + Micro 1GB, chạy lại bình thường. Đã giảm lượt hỏi của màn nhân viên, chưa lên mevo.vn.
