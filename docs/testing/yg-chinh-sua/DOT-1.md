@@ -5,8 +5,9 @@
 Cài đặt → Nhân viên.
 
 **Hai lượt test.** Phần mềm MEVO In lấy mẫu phiếu từ mevo.vn, nên trước khi đưa lên mevo.vn thì chữ trên **giấy** vẫn là mẫu cũ.
-- **Lượt A, bây giờ:** xem trên màn hình. Mục có chữ 🖨 thì bỏ qua.
-- **Lượt B, sau khi lên mevo.vn:** test các mục 🖨 và Test 4 bằng giấy thật.
+- **Lượt A, bây giờ:** xem trên màn hình. Mục có dấu 🅱 thì bỏ qua.
+- **Lượt B, sau khi lên mevo.vn:** test các mục 🅱, bằng giấy thật và rút mạng thật. (Rút mạng ở bản `localhost` không giống thật vì web
+  chạy ngay trên máy.)
 
 ## Test 1 — Hai nút ở hộp thêm món
 1. Mở bill một bàn, bấm **Gọi thêm món**.
@@ -22,13 +23,13 @@ Cài đặt → Nhân viên.
    - [ ] Lúc thông báo còn hiện, nút **Thanh toán** và **In tạm tính** vẫn bấm được.
 6. Thêm món khác, bấm **Thêm & in phiếu bếp**.
    - [ ] Ra đúng **một** phiếu bếp, không có phiếu bàn. Phiếu chỉ có món vừa thêm.
-   - [ ] 🖨 Phiếu ghi "Thu ngân: <tên>".
+   - [ ] 🅱 Phiếu ghi "Thu ngân: <tên>".
 7. Vào tab **Lịch sử**, bấm in lại lượt vừa rồi.
    - [ ] Ra một phiếu bếp có chữ **PHIẾU BẾP · IN LẠI**.
 8. Làm lại bước 6 với **Khách lẻ** trên một bàn trống.
    - [ ] Bàn mở, bill hiện món, ra một phiếu bếp.
 
-## Test 2 — Mạng yếu không ghi món hai lần (quan trọng nhất)
+## Test 2 🅱 — Mạng yếu không ghi món hai lần (quan trọng nhất)
 1. Mở hộp thêm món, chọn 2 món. **Rút mạng**, bấm **Thêm & in phiếu bếp**.
    - [ ] Trong hộp hiện "Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng."
    - [ ] Không thêm, bớt được món trong giỏ.
@@ -46,10 +47,10 @@ Cài đặt → Nhân viên.
    - [ ] Để trống thì nút khoá. Gõ rồi lưu được, món ghi "Đã tặng".
 4. Bấm ⋮ → **Khôi phục** món đã bỏ.
    - [ ] Món tính tiền lại.
-5. Mở hộp Bỏ món, rút mạng, bấm Bỏ món.
+5. 🅱 Mở hộp Bỏ món, rút mạng, bấm Bỏ món.
    - [ ] Câu lỗi hiện **ngay trong hộp**, lý do vẫn giữ. Làm tương tự với **Số lượng** và **Giảm giá**.
 
-## Test 4 🖨 — Bill khách không in lý do
+## Test 4 🅱 — Bill khách không in lý do
 1. Trên một bill có: một món bỏ, một món tặng, một món sửa số lượng. Bấm **In tạm tính**.
    - [ ] Dòng ghi `1 × BỎ`, `1 × TẶNG`, và `<món>: 6 → 4`. **Không có lý do nào.**
    - [ ] Tổng tiền khớp màn hình.
@@ -75,9 +76,9 @@ Cài đặt → Nhân viên.
    - [ ] Lượt chờ duyệt ở POS ghi "NV: <tên>" (cả ở Việc cần xử lý và tab Lượt gọi mới).
 2. Duyệt & in.
    - [ ] Tab Lịch sử ghi "<tên> · Lượt #..".
-   - [ ] 🖨 Phiếu bếp ghi "NV: <tên>".
+   - [ ] 🅱 Phiếu bếp ghi "NV: <tên>".
 3. Khách quét QR gọi món.
-   - [ ] Vẫn ghi "QR khách tại bàn"; 🖨 phiếu bếp ghi "Khách tự gọi".
+   - [ ] Vẫn ghi "QR khách tại bàn"; 🅱 phiếu bếp ghi "Khách tự gọi".
 
 ## Test 7 — Chỗ không được đổi
 1. Đặt bàn chưa đến → **Chọn món**.
