@@ -28,9 +28,19 @@ Bấm nhanh vào **Công nợ**, **Thu chi**, rồi các tab trong **Cài đặt
 1. Đăng nhập **thu ngân** Bảo Lương: không có nút Cài đặt; gõ thẳng `/admin/settings` thì về POS.
 2. Đăng xuất rồi gõ `/admin/pos`: về trang đăng nhập.
 
+## Test 5 — Khách gọi nhân viên (mới, 2026-12-28 tối)
+Chỉ test khi quán đóng. Mở http://localhost:3100/staff/order bằng tài khoản nhân viên **Bảo Lương**.
+1. Từ Mini App Bảo Lương (hoặc máy khác), bấm **Gọi nhân viên** ở một bàn.
+2. Trên màn nhân viên: thanh có tên bàn hiện lên và kêu chuông. Thử ở cả tab Đặt món, Đang xử lý, Bàn.
+3. Chạm vào thẻ bàn để tắt.
+
+Đạt: thường hiện trong 1–2 giây, chậm nhất khoảng 5 giây. Chạm vào là thẻ mất.
+
 ## Đã kiểm tự động (2026-12-28)
 - 2.226 test web đạt, trong đó có bài bắt mọi trang `/admin`, `/staff` phải tự chặn vai.
 - Bản dựng thật tại máy: lượt chuyển trang 1.017 → 601ms (7 lần, máy anh xa cơ sở dữ liệu nên chênh nhiều hơn trên mevo.vn).
   Hoá đơn bấm ngay 1.293ms, rê trước 35ms. Cài đặt 690ms, 38ms. Lướt nhanh qua 6 nút: không tải thừa trang nào.
 - Thu ngân gọi thẳng 4 trang của chủ quán và người chưa đăng nhập: đều bị chuyển đi, không lộ số tài khoản.
 - Chưa chạy bộ thử trình duyệt trên Bảo Lương: đang giờ Yên Garden bán, bộ này làm cơ sở dữ liệu chung nặng thêm.
+- Màn nhân viên: mỗi lần hỏi "có khách gọi không" còn 1 lượt vào cơ sở dữ liệu thay vì 3, nhịp dự phòng 5 giây thay vì 2 giây.
+  6 bài thử mới, tổng 2.232 đạt. Chưa mở thử trên trình duyệt: lúc sửa, cơ sở dữ liệu chung đang kẹt.

@@ -36,3 +36,9 @@ các lượt tải sẵn khung chen chỗ (bỏ hẳn cũng không nhanh hơn r�
 | Để sau | Cho lượt chuyển trang bỏ qua hẳn proxy | thêm ~100ms | Vừa: proxy đang lo gia hạn phiên, làm sai có thể bị đăng xuất |
 
 Kiểm sau khi sửa: đo lại cùng cách; test proxy cho lượt chuyển trang, tải cứng, chưa đăng nhập, sai vai, còn cờ đổi mật khẩu.
+
+## Kết quả bước 4 (2026-12-28, tối)
+- Máy chủ cơ sở dữ liệu gói Free (Nano): 407MB RAM, mượn khoảng 0,5GB đĩa. Đo 17:03–17:05: phút đầu đứng chờ đĩa 22 giây, đọc lại 219MB
+  từ vùng mượn; phút sau 5,6 giây. CPU gần như rảnh. Đây là nguyên nhân gần như chắc chắn, chưa đo được đúng lúc đang kẹt.
+- 19:51 kẹt nặng: 48–90% số lượt quá 0,8 giây mỗi phút, có lượt 91 giây, có lỗi 500/504.
+- Cách sửa: nâng Pro + máy chủ Small 2GB (~30 USD/tháng, anh Tú tự thanh toán) và giảm lượt hỏi của màn nhân viên (đã làm).

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { BellRing, CircleCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { listOpenServiceRequests, resolveServiceRequest, type ServiceRequestRow } from '@/lib/actions/service-requests'
+import { resolveServiceRequest, type ServiceRequestRow } from '@/lib/actions/service-requests'
 import { createClient } from '@/lib/supabase/client'
 import { playBell, stopBell, unlockBell } from '@/lib/bell'
-import { watchServiceRequests } from '@/lib/service-request-queue'
+import { watchStaffCalls } from '@/lib/staff-call-watcher'
 
 const gio = (iso: string) =>
   new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
@@ -30,8 +30,8 @@ export default function ServiceCallBar({ storeId, initialRequests, initialError 
   useEffect(() => { if (requests.length === 0) stopBell() }, [requests.length])
 
   useEffect(() => {
-    const watcher = watchServiceRequests({
-      client: createClient(), storeId, load: listOpenServiceRequests,
+    const watcher = watchStaffCalls({
+      client: createClient(), storeId,
       initial: initialError ? null : initialRequests,
       onRows: setRequests, onError: setError,
       onNew: () => {
@@ -39,7 +39,6 @@ export default function ServiceCallBar({ storeId, initialRequests, initialError 
         // Điện thoại nhân viên hay để rung / để trong túi — rung kèm chuông.
         try { navigator.vibrate?.([300, 120, 300]) } catch { /* trình duyệt không hỗ trợ */ }
       },
-      onConnected: () => {},
     })
     refresh.current = watcher.refresh
     window.addEventListener('focus', watcher.refresh)
