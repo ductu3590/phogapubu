@@ -16,6 +16,11 @@ function fakeClient(out: Record<string, RpcOut>) {
 
 describe('readFloorLayout', () => {
   const read = (data: unknown) => readFloorLayout(fakeClient({ pos_get_floor_layout: { data, error: null } }))
+  it('mất mạng (supabase-js trả lỗi mã rỗng): câu tiếng Việt, không lộ "Failed to fetch"', async () => {
+    const read = (error: unknown) => readFloorLayout(fakeClient({ pos_get_floor_layout: { data: null, error } } as never))
+    expect(await read({ message: 'TypeError: Failed to fetch', code: '' })).toEqual({ ok: false, error: 'Không tải được sơ đồ. Kiểm tra mạng rồi thử lại.' })
+    expect(await read({ message: 'Chỉ chủ quán', code: 'P0001' })).toEqual({ ok: false, error: 'Không tải được sơ đồ: Chỉ chủ quán' })
+  })
   it('máy chủ chưa có mode, lines: coi như mỗi khu một lưới, chưa có vạch', async () => {
     expect(await read({ version: 3, areas: [], tables: [] })).toEqual({ ok: true, snapshot: { version: 3, mode: 'areas', lines: [], areas: [], tables: [] } })
   })

@@ -1163,9 +1163,13 @@ export default function PosClient({
       isLoading={floor.saving}
       disabled={!floor.ready || reservationPick !== null}
       onClick={() => {
-        if (arrange) { void floor.save(); return }
+        if (arrange) {
+          // Lưu hỏng thì vẫn ở màn xếp bàn, lỗi hiện trong đó; ở đây chỉ báo khi đã về màn bán hàng.
+          void floor.save().then((r) => { if (r?.ok) toast({ tone: 'success', title: 'Đã lưu sơ đồ' }) })
+          return
+        }
         if (floor.draft.areas.some((a) => a.id === gridAreaFilter)) floor.setAreaId(gridAreaFilter)
-        void floor.begin()
+        void floor.begin().then((r) => { if (r && !r.ok) reportActionError(r.error) })
         dongBill() // cũng tắt Ghép bàn trống + bỏ chọn bàn
         setSelectedReservationId(null)
       }}

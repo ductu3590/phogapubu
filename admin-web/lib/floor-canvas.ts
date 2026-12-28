@@ -19,6 +19,10 @@ export const LINE_GAP = 20
 /** Dòng tên khu nằm trong khe, ngay trên ô bàn. */
 export const LABEL_HEIGHT = 20
 
+/** Lưu mà không nhận được trả lời: có thể đã ghi rồi. Bấm lưu lại vẫn an toàn vì máy chủ so phiên bản sơ đồ. */
+export const FLOOR_SAVE_UNSURE = 'Chưa xác nhận được sơ đồ đã lưu hay chưa. Kiểm tra mạng rồi bấm Lưu sơ đồ lại. Nếu báo máy khác đã thay đổi sơ đồ thì bấm Hủy chỉnh sửa để xem bản mới.'
+export const FLOOR_READ_NETWORK_ERROR = 'Không tải được sơ đồ. Kiểm tra mạng rồi thử lại.'
+
 // ─── Đọc từ máy chủ ─────────────────────────────────────────────────────────
 
 const int = (v: unknown, min: number, max: number): v is number =>

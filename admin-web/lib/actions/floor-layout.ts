@@ -3,7 +3,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { requirePosOperatorStoreId, requireStoreOwnerStoreId } from '@/lib/auth/operator'
 import type { FloorSnapshot } from '@/lib/area-layout'
-import { parseFloorSnapshot } from '@/lib/floor-canvas'
+import { FLOOR_SAVE_UNSURE, parseFloorSnapshot } from '@/lib/floor-canvas'
+import { addItemsRpcFailure } from '@/lib/pos-add-items'
 
 export type FloorResult = { ok: true; snapshot: FloorSnapshot } | { ok: false; error: string }
 
@@ -34,9 +35,10 @@ export async function saveFloorCanvas(snapshot: Omit<FloorSnapshot, 'mode'>): Pr
     })
     // Web mới gặp máy chủ chưa có mig 163: nói rõ thay vì hiện câu tiếng Anh của PostgREST.
     if (error?.code === 'PGRST202') return { ok: false, error: 'Máy chủ chưa được cập nhật để lưu sơ đồ này. Báo MEVO rồi thử lại sau.' }
-    if (error) return { ok: false, error: error.message }
+    // Rớt mạng giữa máy chủ web và cơ sở dữ liệu: supabase-js TRẢ lỗi mã rỗng chứ không ném.
+    if (error) return { ok: false, error: addItemsRpcFailure(error).uncertain ? FLOOR_SAVE_UNSURE : error.message }
     return { ok: true, snapshot: parseFloorSnapshot(data) }
   } catch {
-    return { ok: false, error: 'Chưa xác nhận lưu thành công. Kiểm tra mạng và tải lại sơ đồ trước khi thử lại.' }
+    return { ok: false, error: FLOOR_SAVE_UNSURE }
   }
 }

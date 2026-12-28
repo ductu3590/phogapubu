@@ -269,7 +269,9 @@ export function ArrangeCanvas({ tables, areas, lines, tool, locked = false, occu
           }
         }}
         onPointerCancel={stop}
-        onLostPointerCapture={stop}
+        // Trên màn chạm nút vạch tự giữ con trỏ; mặt sàn giành lấy khi bắt đầu kéo thì sự kiện "mất" của NÚT nổi lên tới đây.
+        // Chỉ dừng khi chính mặt sàn mất con trỏ.
+        onLostPointerCapture={e => { if (e.target === e.currentTarget) stop() }}
         onKeyDown={e => {
           if (locked || tool !== 'move') return
           const delta = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]

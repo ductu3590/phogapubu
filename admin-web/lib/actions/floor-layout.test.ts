@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOOR_SAVE_UNSURE } from '@/lib/floor-canvas'
 
 const mocks = vi.hoisted(() => ({ owner: vi.fn(), rpc: vi.fn() }))
 
@@ -33,6 +34,10 @@ describe('saveFloorCanvas', () => {
   it('lỗi của máy chủ trả nguyên văn', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'Có hai bàn chồng nhau trên sơ đồ', code: 'P0001' } })
     await expect(saveFloorCanvas(draft)).resolves.toEqual({ ok: false, error: 'Có hai bàn chồng nhau trên sơ đồ' })
+  })
+  it('rớt mạng tới cơ sở dữ liệu (supabase-js trả lỗi mã rỗng): chưa xác nhận, không lộ câu tiếng Anh', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'TypeError: fetch failed', code: '' } })
+    await expect(saveFloorCanvas(draft)).resolves.toEqual({ ok: false, error: FLOOR_SAVE_UNSURE })
   })
   it('máy chủ chưa có hàm mới: báo tiếng Việt, không lộ câu của PostgREST', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'Could not find the function public.pos_save_floor_canvas', code: 'PGRST202' } })
