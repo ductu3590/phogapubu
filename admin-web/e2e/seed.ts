@@ -242,6 +242,17 @@ export async function recordReservationByName(customerName: string): Promise<num
   return ids.length
 }
 
+/**
+ * Bàn đang thuộc một phiên mở, gồm cả bàn phụ của mâm. Mâm chưa gọi món thì ô bàn vẫn ghi "Trống", nên chọn bàn trống
+ * theo giao diện phải trừ thêm danh sách này (2026-12-28: bài thử vớ phải Bàn 10 trong mâm của Bàn 11).
+ */
+export async function busyTableIds(admin: Db = serviceClient(), storeId = readRunState().storeId): Promise<Set<string>> {
+  const { data, error } = await admin.from('table_sessions').select('table_id, session_tables(table_id)').eq('store_id', storeId).eq('status', 'open')
+  if (error) throw new Error(`Không đọc được bàn đang có phiên: ${error.message}`)
+  const rows = (data ?? []) as unknown as { table_id: string; session_tables: { table_id: string }[] }[]
+  return new Set(rows.flatMap((r) => [r.table_id, ...r.session_tables.map((t) => t.table_id)]))
+}
+
 async function openSessionIds(admin: Db, storeId: string): Promise<string[]> {
   const { data, error } = await admin.from('table_sessions').select('id').eq('store_id', storeId).eq('status', 'open')
   if (error) throw new Error(`Không đọc được phiên đang mở: ${error.message}`)
@@ -452,10 +463,7 @@ export async function seed(): Promise<RunState> {
     if (countErr) throw new Error(`Không đếm được bàn: ${countErr.message}`)
     state.totalTables = count ?? 0
 
-    const { data: busyRows, error: busyErr } = await admin.from('table_sessions').select('table_id').eq('store_id', store.id).eq('status', 'open')
-    if (busyErr) throw new Error(`Không đọc được phiên đang mở: ${busyErr.message}`)
-    const busy = new Set(((busyRows ?? []) as { table_id: string }[]).map((r) => r.table_id))
-    await seedPendingAndCall(admin, state, busy)
+    await seedPendingAndCall(admin, state, await busyTableIds(admin, store.id))
     writeRunState(state)
     return state
   } catch (e) {

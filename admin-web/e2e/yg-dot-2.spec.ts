@@ -5,7 +5,7 @@
 import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test'
 import type { Session } from '@supabase/supabase-js'
 import {
-  anonClient, E2E_AREA_NAME, E2E_TABLE_COUNT, e2eCustomerName, e2eTableName, openWalkInSession, ownerSession, readRunState,
+  anonClient, busyTableIds, E2E_AREA_NAME, E2E_TABLE_COUNT, e2eCustomerName, e2eTableName, openWalkInSession, ownerSession, readRunState,
   recordOpenSessionOnTable, recordReservationByName, recordTouchedTable, serviceClient, sessionCookies, userClient,
 } from './seed'
 
@@ -77,7 +77,8 @@ async function openE2eArea(page: Page) {
 async function freeRealTables(page: Page, n: number, named = /./): Promise<Table[]> {
   const e2e = new Set(readRunState().tableIds)
   const all = await tiles(page).evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-table-id')!, label: e.getAttribute('aria-label') ?? '' })))
-  const free = all.filter((t) => !e2e.has(t.id) && t.label.endsWith(': Trống')).map((t) => ({ id: t.id, name: t.label.slice(0, -': Trống'.length) })).filter((t) => named.test(t.name))
+  const busy = await busyTableIds()
+  const free = all.filter((t) => !e2e.has(t.id) && !busy.has(t.id) && t.label.endsWith(': Trống')).map((t) => ({ id: t.id, name: t.label.slice(0, -': Trống'.length) })).filter((t) => named.test(t.name))
   expect(free.length, `Cần ${n} bàn thật đang trống ở Bảo Lương`).toBeGreaterThanOrEqual(n)
   return free.slice(0, n)
 }
@@ -260,16 +261,20 @@ test('vừa màn 1920: 6 làn / 4 khu của Yên Garden nằm gọn, không ph�
     const box = el.closest('.overflow-auto') as HTMLElement
     const css = getComputedStyle(box)
     const lanes = [...el.querySelectorAll('[data-lane]')].map((l) => l.getBoundingClientRect())
+    // Quán đang có bàn hết hạn còn nợ thì POS thêm thanh đỏ (~49px) ngay trên sơ đồ: đo như lúc không có thanh đó.
+    const bar = box.previousElementSibling
+    const debtBar = bar?.getAttribute('role') === 'alert' ? bar.getBoundingClientRect().height : 0
     return {
-      clientH: box.clientHeight,
-      room: box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
+      debtBar,
+      clientH: box.clientHeight + debtBar,
+      room: box.clientHeight + debtBar - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
       sixLanes: el.getBoundingClientRect().height,
       laneGap: lanes[1].top - lanes[0].bottom,
-      scrolls: box.scrollHeight > box.clientHeight,
+      scrolls: box.scrollHeight > box.clientHeight + debtBar,
     }
   })
   const need = m.sixLanes + 3 * (areaGap - m.laneGap)
-  const text = `vùng Sơ đồ cao ${m.clientH}px, trừ lề còn ${m.room}px; 6 làn cao ${m.sixLanes}px, ngăn làn ${m.laneGap}px, ngăn khu ${areaGap}px → Yên Garden cần ${need}px, dư ${m.room - need}px`
+  const text = `vùng Sơ đồ cao ${m.clientH}px, trừ lề còn ${m.room}px; 6 làn cao ${m.sixLanes}px, ngăn làn ${m.laneGap}px, ngăn khu ${areaGap}px → Yên Garden cần ${need}px, dư ${m.room - need}px${m.debtBar ? ` (không kể thanh bàn hết hạn ${m.debtBar}px đang hiện)` : ''}`
   report(info, text)
   await page.screenshot({ path: info.outputPath('vua-man.png') })
   expect(m.scrolls, text).toBe(false)

@@ -9,6 +9,7 @@
 
 import { test as base, expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
+  busyTableIds,
   E2E_AREA_NAME,
   E2E_TABLE_COUNT,
   e2eCustomerName,
@@ -88,6 +89,7 @@ function requireReservations() {
 /** Bàn thật (không phải E2E-xx) đang trống hẳn: nhãn "Trống" (không giữ cho khách đặt), chưa có phiên. */
 async function freeRealTables(page: Page, n: number): Promise<{ id: string; name: string }[]> {
   const e2eIds = new Set(readRunState().tableIds)
+  const busy = await busyTableIds()
   const all = await tiles(page).evaluateAll((els) =>
     els.map((el) => ({
       id: el.getAttribute('data-table-id') ?? '',
@@ -96,7 +98,7 @@ async function freeRealTables(page: Page, n: number): Promise<{ id: string; name
     })),
   )
   const free = all
-    .filter((t) => t.visual === 'free' && !e2eIds.has(t.id) && t.label.endsWith(': Trống'))
+    .filter((t) => t.visual === 'free' && !e2eIds.has(t.id) && !busy.has(t.id) && t.label.endsWith(': Trống'))
     .map((t) => ({ id: t.id, name: t.label.slice(0, t.label.length - ': Trống'.length) }))
   expect(free.length, `Cần ${n} bàn thật đang trống ở Bảo Lương`).toBeGreaterThanOrEqual(n)
   return free.slice(0, n)

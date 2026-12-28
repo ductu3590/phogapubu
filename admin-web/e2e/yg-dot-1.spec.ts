@@ -4,7 +4,7 @@
 // thật. Chế độ trình duyệt nạp trang in vào khung ẩn; Chromium chạy ngầm không in, test chỉ bắt địa chỉ trang.
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { anonClient, e2eCustomerName, openWalkInSession, readRunState, recordOpenSessionOnTable, recordReservationByName, serviceClient, simpleMenuItemId, userClient } from './seed'
+import { anonClient, busyTableIds, e2eCustomerName, openWalkInSession, readRunState, recordOpenSessionOnTable, recordReservationByName, serviceClient, simpleMenuItemId, userClient } from './seed'
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/rest/v1/rpc/get_print_mode*', (route) => route.fulfill({ json: 'browser' }))
@@ -25,7 +25,8 @@ async function openBill(page: Page) {
   await floor()
   const free = await page.locator('button[data-table-id][data-visual-state="free"]').evaluateAll((els) =>
     els.map((e) => ({ id: e.getAttribute('data-table-id')!, label: e.getAttribute('aria-label') ?? '' })))
-  const table = free.find((t) => !e2e.has(t.id) && t.label.endsWith(': Trống'))
+  const busy = await busyTableIds()
+  const table = free.find((t) => !e2e.has(t.id) && !busy.has(t.id) && t.label.endsWith(': Trống'))
   expect(table, 'Cần một bàn thật đang trống ở Bảo Lương').toBeTruthy()
   await openWalkInSession(table!.id)
   await floor()
@@ -269,9 +270,8 @@ async function staffOrder(onTable?: string) {
   const { data: account } = await admin.auth.admin.getUserById(op!.user_id)
   const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email: account.user!.email! })
   const { data: login } = await anonClient().auth.verifyOtp({ type: 'magiclink', token_hash: link.properties!.hashed_token })
-  const { data: busy } = await admin.from('table_sessions').select('table_id').eq('store_id', storeId).eq('status', 'open')
   const { data: tables } = await admin.from('tables').select('id, table_number').eq('store_id', storeId).eq('is_active', true).order('table_number')
-  const used = new Set((busy ?? []).map((r) => r.table_id as string))
+  const used = await busyTableIds()
   const items = [{ menu_item_id: await simpleMenuItemId(admin, storeId), quantity: 1, note: null, topping_ids: [], variant_id: null }]
   let error = 'không có bàn trống'
   for (const t of tables ?? []) {
