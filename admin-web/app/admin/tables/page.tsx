@@ -38,7 +38,7 @@ export default async function TablesPage() {
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="flex-shrink-0 border-b border-border bg-surface px-4 py-4 md:px-6">
         <h1 className="text-xl font-bold text-foreground">Sơ đồ bàn &amp; QR</h1>
-        <p className="text-sm text-muted">Nhóm bàn theo khu, in mã QR dán bàn. Vị trí bàn trên sơ đồ chỉnh ở POS → Sắp xếp bàn.</p>
+        <p className="text-sm text-muted">Nhóm bàn theo khu, in mã QR dán bàn. Vị trí bàn trên sơ đồ chỉnh ở POS → Xếp bàn.</p>
       </div>
       <TablesClient
         key={tablesVersion(sortedTables)}

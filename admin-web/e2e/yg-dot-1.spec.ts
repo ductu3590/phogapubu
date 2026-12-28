@@ -348,8 +348,8 @@ test('khách đặt đã đến: ô Sơ đồ, Timeline, hoá đơn cùng hiện
     .find((t) => !e2e.has(t.id) && t.label.endsWith(': Trống'))!
   const name = table.label.slice(0, -': Trống'.length)
 
-  await page.getByRole('button', { name: 'Đặt bàn mới' }).click()
-  const form = dialog(page, 'Đặt bàn mới')
+  await page.getByRole('button', { name: 'Đặt bàn', exact: true }).click()
+  const form = dialog(page, 'Đặt bàn')
   await form.getByRole('button', { name, exact: true }).click()
   await form.getByLabel('Tên khách').fill(customer)
   await form.getByLabel('Số điện thoại').fill('0900000000')

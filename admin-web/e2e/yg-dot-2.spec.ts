@@ -107,8 +107,8 @@ async function openInfo(page: Page, table: Table) {
 const vnInput = (ms: number) => new Date(Math.ceil(ms / 300_000) * 300_000 + 7 * 3_600_000).toISOString().slice(0, 16)
 
 async function createReservation(page: Page, customer: string, table?: Table) {
-  await page.getByRole('button', { name: 'Đặt bàn mới' }).click()
-  const form = dialog(page, 'Đặt bàn mới')
+  await page.getByRole('button', { name: 'Đặt bàn', exact: true }).click()
+  const form = dialog(page, 'Đặt bàn')
   if (table) await form.getByRole('button', { name: table.name, exact: true }).click()
   await form.getByLabel('Tên khách').fill(customer)
   await form.getByLabel('Số điện thoại').fill('0900000000')
@@ -708,7 +708,7 @@ test('vẽ theo làn vẫn ghép bàn trống, gộp bill và chọn bàn cho đ
   await expect(page.locator('[data-lane]').first()).toBeVisible()
 
   // Ghép bàn trống: hai bàn ở hai đầu của làn dài. Không bấm "Ghép thành một mâm" (bàn E2E không nhận phiên).
-  await page.getByRole('button', { name: 'Ghép bàn trống', exact: true }).click()
+  await page.getByRole('button', { name: 'Ghép bàn', exact: true }).click()
   await tileById(page, tableIds[0]).click()
   await tileById(page, tableIds[2]).click()
   const merge = page.locator('aside[aria-label="Ghép bàn trống"]')

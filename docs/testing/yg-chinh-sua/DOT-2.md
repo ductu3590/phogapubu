@@ -8,9 +8,9 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
 
 ## Test 1 — Sơ đồ hiện đúng làn đã sắp xếp
 1. Mở POS → **Sơ đồ**, khu **Tất cả**, bộ lọc **Tất cả**.
-   - [ ] Tên khu viết dọc bên trái. Bàn nằm đúng hàng, đúng cột như trong **Sắp xếp bàn**.
+   - [ ] Tên khu viết dọc bên trái. Bàn nằm đúng hàng, đúng cột như trong **Xếp bàn**.
    - [ ] Vạch đậm giữa hai khu, vạch mảnh giữa hai làn trong cùng khu.
-2. Bấm **Sắp xếp bàn**, kéo một bàn trống sang làn khác, lưu, quay lại Sơ đồ. Xong kéo về chỗ cũ.
+2. Bấm **Xếp bàn**, kéo một bàn trống sang làn khác, lưu, quay lại Sơ đồ. Xong kéo về chỗ cũ.
    - [ ] Bàn đổi chỗ theo đúng vị trí mới.
 3. Bấm lọc **Trống**, rồi **Có khách**.
    - [ ] Các ô xếp liền nhau như trước, đỉnh ô ghi tên khu.
@@ -52,9 +52,9 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
    - [ ] Tên khách giống tên vừa hiện ở POS.
 
 ## Test 6 — Việc cũ không đổi
-- [ ] **Ghép bàn trống**: chọn hai bàn trên Sơ đồ, ghép được.
+- [ ] **Ghép bàn**: chọn hai bàn trên Sơ đồ, ghép được.
 - [ ] **Gộp bill**: chọn hai bàn có ghi chú. Đầu hoá đơn hiện ghi chú **từng bàn** ("Bàn 1: …"). Thu một lần, tiền đúng.
-- [ ] **Đặt bàn mới**: chọn bàn ngay trên Sơ đồ.
+- [ ] **Đặt bàn**: chọn bàn ngay trên Sơ đồ.
 - [ ] Phím **Esc** vẫn đóng các hộp như trước (hộp dùng chung vừa sửa: bấm Esc nhiều lần lúc đang lưu không làm hộp chết nữa).
 
 ## Agent đã đo

@@ -1151,7 +1151,7 @@ export default function PosClient({
   }
 
   const freeMergeButton = view === 'floor' && freeTables.filter((t) => !heldByTable.has(t.id)).length >= 2 && !arrange && !reservationPick && !mergeMode && !freeMerge ? (
-    <Button icon={<Layers />} onClick={beginFreeMerge} className="min-h-9 md:min-h-9">Ghép bàn trống</Button>
+    <Button icon={<Layers />} onClick={beginFreeMerge} className="min-h-9 md:min-h-9">Ghép bàn</Button>
   ) : null
 
   const mergeButton = openSessions.length > 1 && !arrange && !reservationPick && !mergeMode ? (
@@ -1174,7 +1174,7 @@ export default function PosClient({
         setSelectedReservationId(null)
       }}
     >
-      {reservationPick ? 'Đang chọn bàn đặt trước' : arrange ? 'Lưu sơ đồ' : 'Sắp xếp bàn'}
+      {reservationPick ? 'Đang chọn bàn đặt trước' : arrange ? 'Lưu sơ đồ' : 'Xếp bàn'}
     </Button>
   )
 
@@ -1312,7 +1312,7 @@ export default function PosClient({
                 setBookingError(null)
                 setNewBooking({ table: null, arrivalAt: roundedArrival() })
               }}>
-                Đặt bàn mới
+                Đặt bàn
               </Button>
             )}
             {!arrange && !reservationPick && !mergeMode && !freeMerge && (
@@ -1534,7 +1534,7 @@ export default function PosClient({
               <AreaControls floor={floor} />
               <div className="overflow-auto p-4 md:p-5">
                 {floor.ready && !placed.some((t) => t.area_id === floor.areaId) && (
-                  <EmptyState className="py-4 text-left">{canArrange ? 'Khu vực này chưa có bàn. Vào Sắp xếp bàn để phân bàn vào khu vực.' : 'Khu vực này chưa có bàn.'}</EmptyState>
+                  <EmptyState className="py-4 text-left">{canArrange ? 'Khu vực này chưa có bàn. Vào Xếp bàn để phân bàn vào khu vực.' : 'Khu vực này chưa có bàn.'}</EmptyState>
                 )}
                 <FloorMap
                   placed={placed.filter((t) => t.area_id === floor.areaId)}

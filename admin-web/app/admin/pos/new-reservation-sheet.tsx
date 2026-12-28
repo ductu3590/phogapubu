@@ -81,7 +81,7 @@ export default function NewReservationSheet({
       open={open}
       onClose={onClose}
       placement="side"
-      title="Đặt bàn mới"
+      title="Đặt bàn"
       description={'Chọn bàn để giữ luôn; chưa chọn bàn thì đặt bàn vào hàng "Chưa xếp bàn"'}
     >
       <ReservationForm
