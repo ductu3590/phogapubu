@@ -93,7 +93,7 @@ export type PosBillPanelProps = {
   onMergeInto: (sessionId: string, targetSessionId: string) => void
   onReleaseHost: (sessionId: string) => void
   /** Mở hộp sửa tên khách + ghi chú (mig 159). Hộp do trang giữ để bill đóng giữa chừng không mất chữ đang gõ. */
-  onEditInfo?: (s: OpenTableSession) => void
+  onEditInfo: (s: OpenTableSession) => void
   onConfirmOrder: (orderId: string) => void
   onRejectOrder: (orderId: string) => void
   onPrintOrder: (orderId: string) => void
@@ -272,7 +272,11 @@ export default function PosBillPanel(props: PosBillPanelProps) {
         const g = sessionGuest(s)
         return g ? `${name(s)} (${g.name})` : name(s)
       }).join(' + ')
-  const note = list.length === 1 ? sessionNote(list[0]) : null
+  // Gộp bill: mỗi mâm có ghi chú một dòng, kèm tên mâm để biết ghi chú của bàn nào.
+  const notes = list.flatMap((s) => {
+    const note = sessionNote(s)
+    return note ? [{ id: s.session_id, text: list.length > 1 ? `${name(s)}: ${note}` : note }] : []
+  })
   const editInfo = list.length === 1 && list[0].status === 'open' ? props.onEditInfo : undefined
 
   // Đơn đã huỷ (nếu có) không vào hoá đơn — tiền món bị từ chối không được cộng vào dòng gộp.
@@ -301,13 +305,17 @@ export default function PosBillPanel(props: PosBillPanelProps) {
         )}
         <span className={cn('shrink-0 rounded px-1.5 text-[11px] leading-5 font-bold whitespace-nowrap uppercase', STATUS_TONE_CLASSES[TABLE_STATE[visual].tone].solid)}>{BILL_STATE[visual]}</span>
       </>}
-      moTa={meta}
+      moTa={
+        // Tên khách / tên mâm dài và ghi chú hiện đủ chữ. Có trần chiều cao và tự cuộn: đầu bill đứng yên nên cao quá
+        // thì đẩy danh sách món và nút Thanh toán ra khỏi màn điện thoại.
+        <div data-bill-info="" className="mt-0.5 max-h-24 overflow-y-auto overscroll-contain text-[13px] [color-scheme:dark] [scrollbar-width:thin]">
+          <p className="break-words text-slate-300">{meta}</p>
+          {notes.map((n) => <p key={n.id} data-session-note="" className="mt-1 break-words whitespace-pre-line text-amber-100">{n.text}</p>)}
+        </div>
+      }
       onDismiss={props.onDismiss}
       headerExtra={
-        <>
-        {/* Ghi chú hiện đủ chữ ở dòng riêng — dòng moTa của Khung chỉ một dòng, cắt đuôi. */}
-        {note && <p data-session-note="" className="mt-2 text-[13px] break-words whitespace-pre-line text-amber-100">{note}</p>}
-        {/* Hai ô tiền trong đầu bill tối — bản Stitch P03. */}
+        /* Hai ô tiền trong đầu bill tối — bản Stitch P03. */
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2">
             {/* Cùng nền với màn Thanh toán: tiền hàng CHƯA thu của các lượt đã duyệt, trước giảm giá. Lượt đã thu trước
@@ -323,7 +331,6 @@ export default function PosBillPanel(props: PosBillPanelProps) {
             {pending.length > 0 && <p className="text-[12px] text-amber-200/90">{pending.length} lượt</p>}
           </div>
         </div>
-        </>
       }
       top={
         <div role="tablist" aria-label="Nội dung bill" className="grid shrink-0 grid-cols-3 border-b border-slate-200 bg-white">
@@ -1070,7 +1077,8 @@ function Khung({ icon, tieuDe, badge, moTa, lead, right, headerExtra, top, foote
   icon?: ReactNode
   tieuDe: string
   badge?: ReactNode
-  moTa?: string
+  /** Chuỗi: một dòng, dài thì cắt đuôi. Phần tử: nơi dùng tự lo kiểu chữ và chiều cao. */
+  moTa?: ReactNode
   lead?: ReactNode
   right?: ReactNode
   headerExtra?: ReactNode
@@ -1103,7 +1111,7 @@ function Khung({ icon, tieuDe, badge, moTa, lead, right, headerExtra, top, foote
                 <h2 className="truncate text-base font-bold text-white">{tieuDe}</h2>
                 {badge}
               </div>
-              {moTa ? <p className="mt-0.5 truncate text-[13px] text-slate-300">{moTa}</p> : null}
+              {typeof moTa === 'string' ? <p className="mt-0.5 truncate text-[13px] text-slate-300">{moTa}</p> : moTa}
             </div>
             {right}
             <IconButton icon={<X />} label={closeLabel} onClick={onDismiss} className="shrink-0 text-slate-300 hover:bg-white/10 hover:text-white" />

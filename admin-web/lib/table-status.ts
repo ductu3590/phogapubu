@@ -3,11 +3,12 @@
 // nhìn hai màu khác nhau về cùng một cái bàn.
 //
 // Quy ước màu (chốt 2026-10-02, THAY quy ước đỏ-có-khách / xanh-trống của 2026-09-04):
-//   serving (xanh lá)   = đang có khách: đã gọi món và chưa thu xong, HOẶC khách đặt trước đã đến (anh Tú 2026-12-28).
+//   serving (xanh lá)   = đang có khách: đã gọi món và chưa thu xong, HOẶC chưa gọi món nhưng đã có khách: khách đặt
+//                         trước đã đến, hay tên khách gõ tay trên bàn (anh Tú 2026-12-28).
 //   pending (vàng)      = có đơn thu ngân chưa bấm Xác nhận — việc phải làm NGAY, thắng mọi trạng thái khác.
 //   late    (đỏ)        = phiên quá hạn (tự đóng sau thời gian chờ) mà còn tiền chưa thu.
 //   booked  (xanh dương)= bàn trống nhưng đã giữ cho khách đặt trước sắp đến.
-//   free    (xám)       = bàn trống, HOẶC mâm mở tay / đã ghép nhưng chưa ai gọi món.
+//   free    (xám)       = bàn trống, HOẶC mâm mở tay / đã ghép nhưng chưa ai gọi món và chưa có tên khách.
 // Bảng nhãn + màu nằm ở components/ui/status.ts (TABLE_STATE). Màu luôn đi kèm chữ.
 // Cố tình KHÔNG dùng màu để báo "món chưa nấu xong": Bảo Lương không có màn hình bếp nên
 // không ai cập nhật trạng thái đó — màu sẽ đứng im và nói dối.

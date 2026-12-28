@@ -5,7 +5,7 @@
 import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test'
 import type { Session } from '@supabase/supabase-js'
 import {
-  anonClient, E2E_AREA_NAME, E2E_TABLE_COUNT, e2eCustomerName, openWalkInSession, ownerSession, readRunState,
+  anonClient, E2E_AREA_NAME, E2E_TABLE_COUNT, e2eCustomerName, e2eTableName, openWalkInSession, ownerSession, readRunState,
   recordOpenSessionOnTable, recordReservationByName, recordTouchedTable, serviceClient, sessionCookies, userClient,
 } from './seed'
 
@@ -181,6 +181,26 @@ async function expectLockedWhileSaving(page: Page, box: Locator, name: string, n
   await expect(box.getByLabel('Tên khách')).toBeDisabled()
   await expect(box.getByLabel('Tên khách')).toHaveValue(name)
   await expect(box.getByLabel('Ghi chú')).toHaveValue(note)
+}
+
+/** Mở Sơ đồ khu E2E với phiên GIẢ thêm vào phản hồi máy chủ, chỉ trong trình duyệt này: không ghi gì xuống quán. */
+async function fakeSessions(page: Page, patches: Record<string, unknown>[]) {
+  const { tableIds } = readRunState()
+  const now = new Date().toISOString()
+  const fakes = patches.map((patch, i) => ({
+    session_id: `00000000-0000-4000-8000-00000000000${i}`, table_id: tableIds[i], table_number: e2eTableName(i + 1),
+    tables: [{ id: tableIds[i], table_number: e2eTableName(i + 1) }], is_open_ordering: false, status: 'open', close_reason: null,
+    opened_at: now, opened_by: 'staff', last_activity_at: now, has_host: false, needs_review: false, order_count: 0, cooking_count: 0,
+    total: 100_000, unpaid_total: 100_000, idle_timeout_minutes: 420, orders: [], ...patch,
+  }))
+  await page.route('**/rest/v1/rpc/list_open_table_sessions*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: [...(await response.json()) as unknown[], ...fakes] })
+  })
+  await openE2eArea(page)
+  // Lần vẽ đầu là dữ liệu máy chủ thật (chưa có phiên giả): đợi lượt đọc từ trình duyệt rồi mới bấm.
+  for (const f of fakes) await expect(tileById(page, f.table_id)).not.toHaveAttribute('data-visual-state', 'free')
+  return fakes
 }
 
 function report(info: TestInfo, text: string) {
@@ -437,6 +457,49 @@ test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sá
   await expect(page.getByRole('button', { name: new RegExp(customer) }).first()).toBeVisible()
   await tab(page, 'Danh sách').click()
   await expect(page.getByRole('row').filter({ hasText: customer })).toContainText(table.name)
+})
+
+test('đầu bill: tên dài và ghi chú 20 dòng, gộp 6 mâm → tự cuộn trong trần, ô món và nút Thanh toán vẫn bấm được trên điện thoại', async ({ page }, info) => {
+  const { tableIds } = readRunState()
+  const name = 'Công ty Trách nhiệm hữu hạn Dịch vụ Thương mại Tây Bắc Lào C'
+  const note = `${Array.from({ length: 20 }, (_, i) => `dòng ${i + 1}`).join('\n')}\n`.padEnd(196, 'x') + 'HẾT.'
+  expect([name.length, note.length]).toEqual([60, 200])
+  await fakeSessions(page, [{ guest_name: name, party_size: 24, note }, ...Array.from({ length: 5 }, (_, i) => ({ guest_name: name, note: `Ghi chú mâm ${i + 2}` }))])
+
+  const check = async (shot: string) => {
+    for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 812 }]) {
+      await page.setViewportSize(viewport)
+      const area = bill(page).locator('[data-bill-info]')
+      const m = await area.evaluate((el) => {
+        el.scrollTop = 0
+        const list = [...el.closest('aside')!.children].find((c) => c.tagName === 'DIV' && getComputedStyle(c).overflowY === 'auto')!
+        return { height: el.getBoundingClientRect().height, scroll: el.scrollHeight, wide: el.scrollWidth - el.clientWidth, list: list.getBoundingClientRect().height }
+      })
+      report(info, `${shot} ${viewport.width}px: tên + ghi chú cao ${m.height}px (nội dung ${m.scroll}px), phần món còn ${m.list}px`)
+      await page.screenshot({ path: info.outputPath(`${shot}-${viewport.width}.png`) })
+      expect(m.height).toBeLessThanOrEqual(96)
+      expect(m.scroll).toBeGreaterThan(96)
+      expect(m.wide, 'Không cuộn ngang').toBe(0)
+      expect(m.list, 'Phần món còn chỗ').toBeGreaterThan(150)
+      await expect(bill(page).getByText('chưa thu', { exact: false }).first()).toBeInViewport({ ratio: 1 })
+      await bill(page).getByRole('button', { name: /^Thanh toán · / }).click({ trial: true })
+      await area.locator('[data-session-note]').last().evaluate((el) => el.scrollIntoView({ block: 'end' }))
+      await expect(area.locator('[data-session-note]').last()).toBeInViewport()
+    }
+    await page.setViewportSize({ width: 1366, height: 768 })
+  }
+
+  await tileById(page, tableIds[0]).click()
+  await expect(bill(page).locator('[data-bill-info]')).toContainText(`${name} · 24 khách · Mở lúc `)
+  await expect(bill(page).locator('[data-session-note]')).toContainText('HẾT.')
+  await check('dau-bill-ghi-chu-dai')
+  await bill(page).getByRole('button', { name: 'Đóng bill' }).click()
+
+  for (const id of tableIds.slice(0, 6)) await tileById(page, id).click({ modifiers: ['ControlOrMeta'] })
+  await expect(bill(page).getByRole('heading', { level: 2 })).toHaveText('Gộp bill 6 mâm')
+  await expect(bill(page).locator('[data-session-note]')).toHaveCount(6)
+  await expect(bill(page).locator('[data-session-note]').nth(1)).toHaveText(`${e2eTableName(2)}: Ghi chú mâm 2`)
+  await check('dau-bill-gop-6')
 })
 
 test('thu ngân sửa tên, nhân viên sửa ghi chú cùng lúc → giữ cả hai, POS tự cập nhật', async ({ page, browser, consoleErrors }, info) => {

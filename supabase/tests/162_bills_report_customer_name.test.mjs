@@ -132,6 +132,19 @@ test('nhập hai mâm đã đặt bàn: POS, bàn chờ thu và bill đã thu c�
   assert.deepEqual([bill.customer_name, bill.party_size], ['Anh Nam', 10])
 })
 
+test('gộp bill hai bàn, chỉ bàn mở sau có tên gõ tay: báo cáo hiện tên đó', async () => {
+  const first = await openSession()
+  const later = await openSession()
+  await h.db.query(`UPDATE table_sessions SET opened_at = now() - interval '2 hours' WHERE id = $1`, [first.session])
+  await h.db.query(`UPDATE table_sessions SET opened_at = now() - interval '1 hour' WHERE id = $1`, [later.session])
+  await typed(later.session, 'Gõ bàn sau')
+  const r = await h.collectDebtBill([first.session, later.session], [{ instrument: 'cash', amount: 40000 }], 40000, h.rid(), {}, ids.owner)
+  assert.equal(r.ok, true)
+  const bill = await paid(today, later.session)
+  assert.deepEqual([...bill.session_ids].sort(), [first.session, later.session].sort())
+  assert.equal(bill.customer_name, 'Gõ bàn sau')
+})
+
 test('chạy 162 lần hai thì lỗi và hàm không đổi', async () => {
   await h.db.exec('RESET ROLE')
   const patched = await definition()
