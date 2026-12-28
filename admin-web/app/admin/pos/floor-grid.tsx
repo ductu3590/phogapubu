@@ -1,17 +1,20 @@
 'use client'
 
-// Lưới ô bàn dày cho tab "Sơ đồ" của POS (thay cho FloorMap ở chế độ xem; FloorMap vẫn dùng cho Sắp xếp bàn).
+// Lưới ô bàn dày cho tab "Sơ đồ" của POS (màn Xếp bàn là floor-arrange.tsx).
 // Thuần trình bày: nội dung ô do cha tính (gridTileView), hành động bấm do cha quyết (gridTileAction).
-// Xem "Tất cả": vẽ theo khu và làn (FloorLanes), dải đỉnh ô là tên khách. Đang lọc trạng thái hoặc tìm bàn: lưới xếp
+// Xem "Tất cả": đúng chỗ trên mặt sàn chung (FloorCanvas) nếu quán đã xếp kiểu đó, không thì theo khu và làn (FloorLanes);
+// dải đỉnh ô là tên khách. Đang lọc trạng thái hoặc tìm bàn, hay mặt sàn chung trên điện thoại: lưới xếp
 // liền không tiêu đề khu, ô 156×120 với dải tên khu ở đỉnh ô (bố cục B, spec 2026-11-17 §5.2). Màn đích 1920×1080.
 
+import { useSyncExternalStore } from 'react'
 import { Search } from 'lucide-react'
 import { areaColorClasses, NO_AREA_MARK } from '@/lib/area-colors'
-import type { AreaPlacedTable } from '@/lib/area-layout'
+import type { AreaPlacedTable, FloorLine } from '@/lib/area-layout'
 import { GRID_STATUS_LABEL, type GridGroup, type GridStatus, type gridAreaCounts } from '@/lib/pos-floor-grid'
 import type { GridTileView } from '@/lib/pos-grid-tile'
 import type { TrayAssignment } from '@/lib/tray-colors'
 import { cn } from '@/lib/utils'
+import FloorCanvas from './floor-canvas'
 import FloorLanes from './floor-lanes'
 import GridTile from './grid-tile'
 
@@ -81,9 +84,21 @@ export function FloorGridFilters({
   )
 }
 
+const PHONE_QUERY = '(max-width: 767px)'
+function subscribePhone(onChange: () => void) {
+  const query = window.matchMedia(PHONE_QUERY)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+/** Server render coi như desktop; trình duyệt đọc matchMedia thật ngay lần vẽ đầu. */
+function useIsPhone() {
+  return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false)
+}
+
 export default function FloorGrid({
   groups,
   lanes,
+  canvasLines = null,
   tile,
   trayColor,
   selectedSessionId,
@@ -99,6 +114,8 @@ export default function FloorGrid({
   groups: GridGroup[]
   /** true = vẽ theo khu và làn, giữ chỗ từng bàn; false = lưới xếp liền (đang lọc / tìm). */
   lanes: boolean
+  /** Có giá trị = vẽ đúng chỗ trên mặt sàn chung, kèm các vạch này; điện thoại thì vẫn lưới xếp liền. */
+  canvasLines?: FloorLine[] | null
   tile: (tableId: string) => GridTileView
   /** Màu vạch mâm (tray.color.bar). Không truyền thì ô mâm chỉ có chữ "Mâm N". */
   trayColor?: (tableId: string) => TrayAssignment | undefined
@@ -113,6 +130,8 @@ export default function FloorGrid({
   disabledReason: (tableId: string) => string | null
   onTile: (tableId: string, modifier: boolean) => void
 }) {
+  const isPhone = useIsPhone()
+  const canvas = isPhone ? null : canvasLines
   if (groups.length === 0) {
     return <p className="py-10 text-center text-sm text-muted">Không có bàn nào khớp bộ lọc.</p>
   }
@@ -123,7 +142,7 @@ export default function FloorGrid({
         key={table.id}
         tableId={table.id}
         name={table.table_number}
-        band={lanes ? 'guest' : 'area'}
+        band={lanes || canvas ? 'guest' : 'area'}
         // Nhóm areaId null (chưa gán hoặc trỏ tới khu không còn, xem buildGridGroups) → chấm + chữ xám "Chưa phân khu".
         areaName={area.areaId !== null ? area.name : 'Chưa phân khu'}
         areaMark={area.areaId !== null ? areaColorClasses(area.color) : NO_AREA_MARK}
@@ -138,6 +157,7 @@ export default function FloorGrid({
       />
     )
   }
+  if (canvas) return <FloorCanvas groups={groups} lines={canvas} renderTile={renderTile} />
   if (lanes) return <FloorLanes groups={groups} renderTile={renderTile} />
   // Làm phẳng các nhóm (thứ tự khu như buildGridGroups, Chưa phân khu cuối).
   return (

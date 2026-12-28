@@ -2,15 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { saveFloorLayout } from '@/lib/actions/floor-layout'
+import { saveFloorCanvas } from '@/lib/actions/floor-layout'
 import { readFloorLayout } from '@/lib/pos-browser-reads'
-import { layoutByArea, moveInArea, pickAreaId, transferToArea, type FloorDraft, type FloorSnapshot } from '@/lib/area-layout'
+import { layoutByArea, pickAreaId, type FloorDraft, type FloorLine, type FloorSnapshot } from '@/lib/area-layout'
+import { addLine, arrangeDraft, LINES_MAX, moveOnCanvas, placeOnCanvas, removeLine } from '@/lib/floor-canvas'
 
-const toDraft = (snapshot: FloorSnapshot): FloorDraft => ({ ...snapshot, tables: layoutByArea(snapshot.tables) })
+const toDraft = (snapshot: FloorSnapshot): FloorDraft => ({
+  ...snapshot, tables: snapshot.mode === 'canvas' ? placeOnCanvas(snapshot.tables) : layoutByArea(snapshot.tables),
+})
 const firstArea = (snapshot: FloorSnapshot | null) => snapshot ? pickAreaId(null, snapshot) : null
 
 export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, initialError: string | null) {
-  const [draft, setDraft] = useState<FloorDraft>(() => initial ? toDraft(initial) : { version: 0, areas: [], tables: [] })
+  const [draft, setDraft] = useState<FloorDraft>(() => initial ? toDraft(initial) : { version: 0, mode: 'areas', lines: [], areas: [], tables: [] })
   const [arrange, setArrange] = useState(false)
   const [saving, setSaving] = useState(false)
   const [areaId, setAreaId] = useState<string | null>(() => firstArea(initial))
@@ -83,6 +86,7 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
       const result = await readFloorLayout(browser.current)
       if (!result.ok) { setError(result.error); return }
       accept(result.snapshot)
+      setDraft(arrangeDraft(result.snapshot))
       editing.current = true
       setArrange(true)
       setNotice(null)
@@ -106,9 +110,10 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     setSaving(true)
     setError(null)
     try {
-      const result = await saveFloorLayout({
+      const result = await saveFloorCanvas({
         version: draft.version,
         areas: draft.areas,
+        lines: draft.lines,
         tables: draft.tables.map(t => ({ ...t, pos_x: t.x, pos_y: t.y })),
       })
       if (!result.ok) { setError(result.error); return }
@@ -138,12 +143,29 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
   return {
     draft, arrange, saving, ready, areaId, setAreaId, error, notice, begin, cancel, save, refresh, rename,
     move: (id: string, x: number, y: number) => {
-      if (locked.current || !editing.current || y > 199) return
-      setDraft(prev => ({ ...prev, tables: moveInArea(prev.tables, id, x, y) }))
+      if (locked.current || !editing.current) return
+      setDraft(prev => ({ ...prev, tables: moveOnCanvas(prev.tables, id, x, y) }))
     },
     transfer: (id: string, destination: string | null) => {
       if (locked.current || !editing.current) return
-      setDraft(prev => ({ ...prev, tables: transferToArea(prev.tables, id, destination) }))
+      // Chỉ đổi khu; bàn đứng yên chỗ cũ trên mặt sàn.
+      setDraft(prev => ({ ...prev, tables: prev.tables.map(t => t.id === id ? { ...t, area_id: destination } : t) }))
+    },
+    addLine: (line: FloorLine) => {
+      if (locked.current || !editing.current) return
+      const lines = addLine(draft.lines, line)
+      if (lines.length > LINES_MAX) { setError(`Tối đa ${LINES_MAX} vạch.`); return }
+      setDraft(prev => ({ ...prev, lines }))
+    },
+    removeLine: (line: FloorLine) => {
+      if (locked.current || !editing.current) return
+      setError(null)
+      setDraft(prev => ({ ...prev, lines: removeLine(prev.lines, line) }))
+    },
+    clearLines: () => {
+      if (locked.current || !editing.current) return
+      setError(null)
+      setDraft(prev => ({ ...prev, lines: [] }))
     },
   }
 }

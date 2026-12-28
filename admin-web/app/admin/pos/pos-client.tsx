@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowLeftRight, Bell, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check, Layers, ListTodo, TriangleAlert, UserPlus, UserRound, Volume2, X, Zap } from 'lucide-react'
 import { TableStateLegend } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
-import { Banner, EmptyState, Skeleton, SkeletonList } from '@/components/ui/feedback'
+import { Banner, Skeleton, SkeletonList } from '@/components/ui/feedback'
 import { useToast } from '@/components/ui/toast'
 import type { StatusTone } from '@/components/ui/status'
 import { createClient } from '@/lib/supabase/client'
@@ -45,7 +45,7 @@ import { playBell, ringBellOnce, stopBell, unlockBell } from '@/lib/bell'
 import BellVolumeControl from '@/components/bell-volume-control'
 import { PosLockButton } from '@/components/pos-lock'
 import type { FloorSnapshot } from '@/lib/area-layout'
-import { assignTrayColors } from '@/lib/tray-colors'
+import { assignTrayColors, type TrayAssignment } from '@/lib/tray-colors'
 import { laterReservationDialog, moveTargets as buildMoveTargets } from '@/lib/table-move'
 import type { ServiceRequestRow } from '@/lib/actions/service-requests'
 import { serviceRequestSession } from '@/lib/service-request-queue'
@@ -83,8 +83,7 @@ import { tableDot } from '@/lib/table-status'
 import { cn } from '@/lib/utils'
 import { heldTableIdsForReservationWindow } from '../reservations/reservation-table-picker'
 import { useFloorLayout } from './use-floor-layout'
-import AreaControls from './area-controls'
-import FloorMap, { type TableState } from './floor-map'
+import FloorArrange from './floor-arrange'
 import FloorGrid, { FloorGridFilters } from './floor-grid'
 import {
   ALL_AREAS,
@@ -99,6 +98,7 @@ import {
   type GridStatus,
 } from '@/lib/pos-floor-grid'
 import { usesLanes } from '@/lib/floor-lanes'
+import { byTableName } from '@/lib/table-layout'
 import { gridTileAction, gridTileView } from '@/lib/pos-grid-tile'
 import { POS_VIEW_LABEL, type PinnableView, type PosView } from '@/lib/pos-view-pref'
 import { usePosView } from './use-pos-view'
@@ -233,7 +233,9 @@ export default function PosClient({
   const confirmFiredRef = useRef(false)
   useEffect(() => { confirmFiredRef.current = false }, [pendingConfirm])
   const floor = useFloorLayout(storeId, initialFloor, initialFloorError)
-  const placed = floor.draft.tables
+  // Mặt sàn chung: toạ độ là của cả quán nên mọi danh sách (Timeline, bàn trống, chuyển bàn…) xếp theo tên bàn.
+  const onCanvas = floor.draft.mode === 'canvas'
+  const placed = useMemo(() => onCanvas ? [...floor.draft.tables].sort(byTableName) : floor.draft.tables, [onCanvas, floor.draft.tables])
   const arrange = floor.arrange
   // Tab đang xem + màn mặc định của máy (localStorage, spec 2026-11-17 §5.1). null = chưa hydrate → khung chờ,
   // không vẽ Timeline rồi mới nhảy sang Sơ đồ. Bấm tab chỉ đổi tạm; chọn bàn cho đặt bàn ép tab rồi trả lại.
@@ -445,7 +447,7 @@ export default function PosClient({
   // ─── Dữ liệu dẫn xuất ────────────────────────────────────────────────────
   const trayColors = useMemo(() => assignTrayColors(sessions), [sessions])
   const stateByTable = useMemo(() => {
-    const m = new Map<string, TableState>()
+    const m = new Map<string, { session: OpenTableSession; tray: TrayAssignment | undefined }>()
     for (const s of sessions) {
       if (s.status !== 'open') continue
       for (const t of s.tables) m.set(t.id, { session: s, tray: trayColors.get(s.session_id) })
@@ -469,7 +471,6 @@ export default function PosClient({
   const heldByTable = useMemo(() => heldReservationByTable(reservations, now), [reservations, now])
   // Đã đặt cho hôm nay: chỉ để tô màu + ghi giờ, tên khách trên ô; luật giữ bàn vẫn là heldByTable.
   const bookedByTable = useMemo(() => bookedReservationByTable(reservations, now), [reservations, now])
-  const prearrivalReservedTableIds = useMemo(() => new Set(heldByTable.keys()), [heldByTable])
   // Bàn trống đang chọn CÒN hiệu lực (vẫn trống, không bị giữ cho khách đặt). Mọi chỗ đọc lựa chọn bàn trống
   // (bảng bàn trống, ghép mâm, viền ô) dùng tập này — pickedTableIds thô có thể còn bàn vừa có khách qua QR.
   const effectivePicked = useMemo(() => effectivePickedTables(pickedTableIds, freeTableIds, heldByTable), [pickedTableIds, freeTableIds, heldByTable])
@@ -525,7 +526,10 @@ export default function PosClient({
   const gridAreaFilter = gridAreaItems.some((a) => a.value === gridArea) ? gridArea : ALL_AREAS
   const gridGroups = useMemo(() => buildGridGroups({
     tables: placed, areas: floor.draft.areas, areaFilter: gridAreaFilter, status: gridStatus, query: gridQuery, ctx: gridCtx,
-  }), [placed, floor.draft.areas, gridAreaFilter, gridStatus, gridQuery, gridCtx])
+    order: onCanvas ? 'name' : 'place',
+  }), [placed, floor.draft.areas, gridAreaFilter, gridStatus, gridQuery, gridCtx, onCanvas])
+  // Xem "Tất cả" thì giữ chỗ từng bàn. Mặt sàn chung chỉ vẽ khi xem mọi khu; lọc một khu là lưới xếp liền.
+  const keepsPlaces = usesLanes(gridStatus, gridQuery)
   const gridCounts = useMemo(() => gridStatusCounts(placed, floor.draft.areas, gridAreaFilter, gridCtx), [placed, floor.draft.areas, gridAreaFilter, gridCtx])
 
   const servingCount = openSessions.filter((s) => tableDot(s) === 'busy').length
@@ -794,14 +798,6 @@ export default function PosClient({
       setBusy(false)
     }
   }
-
-  const togglePickTable = (id: string) =>
-    setPickedTableIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
 
   // Chọn bàn cho đặt bàn chỉ làm được trên Sơ đồ (bấm ô bàn) — hệ thống ép sang tab đó (không ghi màn mặc định),
   // xong / huỷ chọn bàn thì restore() về đúng tab đang đứng trước đó.
@@ -1529,32 +1525,7 @@ export default function PosClient({
             />
           )}
           {view === 'floor' && arrange && (
-            <div className="min-h-0 flex-1 overflow-auto">
-              {/* Sắp xếp bàn: giữ nguyên màn theo toạ độ, một khu một lúc (spec 2026-11-17 §5.6). */}
-              <AreaControls floor={floor} />
-              <div className="overflow-auto p-4 md:p-5">
-                {floor.ready && !placed.some((t) => t.area_id === floor.areaId) && (
-                  <EmptyState className="py-4 text-left">{canArrange ? 'Khu vực này chưa có bàn. Vào Xếp bàn để phân bàn vào khu vực.' : 'Khu vực này chưa có bàn.'}</EmptyState>
-                )}
-                <FloorMap
-                  placed={placed.filter((t) => t.area_id === floor.areaId)}
-                  stateByTable={stateByTable}
-                  arrange={arrange}
-                  locked={floor.saving}
-                  selectedSessionId={selectedSessionId}
-                  pickedSessionIds={pickedSessionIds}
-                  pickedTableIds={pickedTableIds}
-                  onPickTable={togglePickTable}
-                  onSelectSession={selectSession}
-                  onMove={floor.move}
-                  mode={reservationPick ? 'reservation' : 'normal'}
-                  reservationTableIds={reservationPick?.tableIds ?? new Set()}
-                  reservationBlockedTableIds={reservationBlockedTableIds}
-                  prearrivalReservedTableIds={prearrivalReservedTableIds}
-                  onReservationPick={toggleReservationPickTable}
-                />
-              </div>
-            </div>
+            <FloorArrange floor={floor} occupied={stateByTable} />
           )}
           {/* Bố cục B: Việc cần xử lý là cột phải cố định (từ xl); dải đỏ nợ phiên hết hạn vẫn giữ riêng trên lưới
               để thu ngân thấy ngay (POS là lối thu DUY NHẤT của phiên hết hạn). Không có thì không vẽ. */}
@@ -1566,7 +1537,8 @@ export default function PosClient({
             <div className={cn('min-h-0 flex-1 overflow-auto px-4 py-3 md:px-5', panel === 'freeMerge' && 'pb-[45dvh] xl:pb-3')}>
               <FloorGrid
                 groups={gridGroups}
-                lanes={usesLanes(gridStatus, gridQuery)}
+                lanes={!onCanvas && keepsPlaces}
+                canvasLines={onCanvas && keepsPlaces && gridAreaFilter === ALL_AREAS ? floor.draft.lines : null}
                 tile={(tableId) => gridTileView(tableId, { ...gridCtx, trays: trayColors, callingSessionIds, now })}
                 trayColor={(tableId) => stateByTable.get(tableId)?.tray}
                 selectedSessionId={selectedSessionId}
@@ -1576,7 +1548,7 @@ export default function PosClient({
                 reservationMode={reservationPick !== null}
                 selectMode={freeMerge}
                 reservationTableIds={reservationPick?.tableIds ?? new Set()}
-                // Chọn bàn cho đặt bàn: đúng lý do khoá của floor-map.tsx (bàn có khách / đã giữ cho booking khác).
+                // Chọn bàn cho đặt bàn: bàn có khách / đã giữ cho booking khác thì khoá.
                 // Ngoài chế độ đó không khoá ô nào: bàn đang giữ cho khách đặt bấm vào mở chi tiết đặt bàn (§5.4).
                 disabledReason={(tableId) => reservationPick
                   ? stateByTable.has(tableId)
