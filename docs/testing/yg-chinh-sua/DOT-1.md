@@ -9,6 +9,8 @@ Cài đặt → Nhân viên.
 - **Lượt B, sau khi lên mevo.vn:** test các mục 🅱, bằng giấy thật và rút mạng thật. (Rút mạng ở bản `localhost` không giống thật vì web
   chạy ngay trên máy.)
 
+**Kết quả 2026-12-28:** anh Tú báo PASS Test 1, 3, 5, 6, 7 (lượt A). Test 2 và Test 4 đã sửa theo góp ý, test lại; thêm **Test 8**.
+
 ## Test 1 — Hai nút ở hộp thêm món
 1. Mở bill một bàn, bấm **Gọi thêm món**.
    - [ ] Cuối hộp có hai nút: **Thêm, không in** và **Thêm & in phiếu bếp**. Chưa chọn món thì cả hai khoá.
@@ -29,8 +31,10 @@ Cài đặt → Nhân viên.
 8. Làm lại bước 6 với **Khách lẻ** trên một bàn trống.
    - [ ] Bàn mở, bill hiện món, ra một phiếu bếp.
 
-## Test 2 🅱 — Mạng yếu không ghi món hai lần (quan trọng nhất)
-1. Mở hộp thêm món, chọn 2 món. **Rút mạng**, bấm **Thêm & in phiếu bếp**.
+## Test 2 (test lại) — Mạng yếu không ghi món hai lần (quan trọng nhất)
+Ở `localhost`: bấm F12 → tab **Network** → chỗ "No throttling" chọn **Offline** thay cho rút dây. 🅱 Làm lại bằng rút mạng thật trên mevo.vn.
+1. Mở hộp thêm món, chọn 2 món. **Tắt mạng**, bấm **Thêm & in phiếu bếp**.
+   - [ ] KHÔNG hiện bảng lỗi "Console TypeError: Failed to fetch" đè lên màn hình.
    - [ ] Trong hộp hiện "Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng."
    - [ ] Không thêm, bớt được món trong giỏ.
 2. Cắm lại mạng, bấm nút **kia** (Thêm, không in).
@@ -50,9 +54,11 @@ Cài đặt → Nhân viên.
 5. 🅱 Mở hộp Bỏ món, rút mạng, bấm Bỏ món.
    - [ ] Câu lỗi hiện **ngay trong hộp**, lý do vẫn giữ. Làm tương tự với **Số lượng** và **Giảm giá**.
 
-## Test 4 🅱 — Bill khách không in lý do
+## Test 4 🅱 (đã sửa) — Bill khách không in món đã bỏ, không in lý do
+Máy Bảo Lương in qua MEVO In nên giấy vẫn ra **mẫu cũ** tới khi lên mevo.vn. Trước
+đó anh duyệt mẫu mới qua ảnh agent gửi; bill giấy test ở lượt B (🅱).
 1. Trên một bill có: một món bỏ, một món tặng, một món sửa số lượng. Bấm **In tạm tính**.
-   - [ ] Dòng ghi `1 × BỎ`, `1 × TẶNG`, và `<món>: 6 → 4`. **Không có lý do nào.**
+   - [ ] Món đã bỏ **không có** trên bill. Món tặng ghi `1 × TẶNG`, 0đ. Món sửa số lượng ghi `<món>: 6 → 4`. **Không có lý do nào.**
    - [ ] Tổng tiền khớp màn hình.
 2. Thu tiền, rồi vào Hoá đơn & Báo cáo in lại bill đó.
    - [ ] Cũng không có lý do. Lý do vẫn xem được trong báo cáo.
@@ -86,7 +92,21 @@ Cài đặt → Nhân viên.
 2. Mở POS trên điện thoại, mở bill và hộp thêm món.
    - [ ] Hai nút xếp dọc, số lượng, tiền và ⋮ không bị che.
 
+## Test 8 — Bàn đã đặt hiện trên Sơ đồ
+1. Bấm **Đặt bàn mới**, chọn một bàn trống, giờ đến **còn hơn 1 tiếng** trong hôm nay, gõ tên khách, tạo.
+   - [ ] Ô bàn đổi sang màu cam ngay, có biểu tượng đồng hồ + "Đặt HH:mm" và **tên khách**.
+   - [ ] Nút lọc **Sắp có khách đặt** đếm cả bàn này.
+2. Bấm vào ô đó.
+   - [ ] Mở hộp gọi món, có dòng nhắc "Bàn này có khách đặt lúc HH:mm" (còn hơn 1 tiếng nên vẫn xếp khách khác được).
+3. Đặt một bàn khác, giờ đến **trong 1 tiếng tới**. Bấm vào ô.
+   - [ ] Cũng màu cam như trên, nhưng bấm vào mở chi tiết đặt bàn, có nút **Khách đã đến · mở mâm**.
+4. Đặt một bàn cho **ngày mai**.
+   - [ ] Ô hôm nay vẫn trắng "Trống". Xem ở Timeline / Đặt bàn.
+5. Huỷ các đặt bàn thử.
+   - [ ] Ô về "Trống".
+
 ## Biết trước
+- Bàn đang có khách mà tối nay có người đặt: ô vẫn hiện màu đang phục vụ, không hiện giờ đặt.
 - Món chỉ gọi một lượt không còn ghi số lượt và giờ ngay trên dòng; xem ở tab Lịch sử.
 - Hộp **Từ chối đơn** vẫn hiện lỗi phía sau hộp như trước (làm riêng, phiên khác đang sửa phần này).
 - Chế độ phần mềm in: phiếu in bằng nút "In bằng trình duyệt" sau khi thử lại chưa có chữ IN LẠI.

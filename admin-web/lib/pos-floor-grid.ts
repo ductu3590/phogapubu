@@ -4,7 +4,8 @@
 import type { AreaPlacedTable, TableArea } from '@/lib/area-layout'
 import type { OpenTableSession } from '@/lib/actions/table-session'
 import type { ReservationRow } from '@/lib/actions/reservations'
-import { clock } from '@/lib/pos-timeline'
+import { clock, vnDayStart } from '@/lib/pos-timeline'
+import { keepsTable } from '@/lib/table-move'
 import { pendingCount } from '@/lib/table-status'
 
 export type GridStatus = 'all' | 'busy' | 'free' | 'pending' | 'booked'
@@ -29,11 +30,26 @@ const MIN = 60_000
  * Một bàn có nhiều đặt bàn thì lấy đặt bàn đến sớm nhất.
  */
 export function heldReservationByTable(reservations: ReservationRow[], now: number): Map<string, ReservationRow> {
+  return earliestByTable(reservations, now, (arrival) => arrival - 60 * MIN <= now)
+}
+
+/**
+ * Bàn đã có khách đặt cho HÔM NAY (ngày giờ VN) — chỉ để tô màu, ghi giờ và tên khách trên ô, hiện ngay khi đặt xong
+ * (anh Tú 2026-12-28). KHÔNG phải luật giữ bàn: trước giờ đến 60' vẫn mở bàn cho khách khác được (heldReservationByTable).
+ * Đặt cho ngày mai thì không tô, kẻo tối nay tưởng bàn đã có người giữ.
+ */
+export function bookedReservationByTable(reservations: ReservationRow[], now: number): Map<string, ReservationRow> {
+  const dayEnd = vnDayStart(now) + 24 * 60 * MIN
+  return earliestByTable(reservations, now, (arrival) => arrival < dayEnd || arrival - 60 * MIN <= now)
+}
+
+/** Bàn → đặt bàn đến sớm nhất, trong các lượt còn giữ bàn, chưa hết giờ giữ và thoả `when`. */
+function earliestByTable(reservations: ReservationRow[], now: number, when: (arrival: number) => boolean): Map<string, ReservationRow> {
   const out = new Map<string, ReservationRow>()
   for (const r of reservations) {
-    if (r.status !== 'confirmed' || r.sessionId !== null) continue
+    if (!keepsTable(r)) continue
     const arrival = new Date(r.arrivalAt).getTime()
-    if (!(arrival - 60 * MIN <= now && arrival + r.planningHoldMinutes * MIN > now)) continue
+    if (!(when(arrival) && arrival + r.planningHoldMinutes * MIN > now)) continue
     for (const tableId of r.tableIds) {
       const cur = out.get(tableId)
       if (!cur || arrival < new Date(cur.arrivalAt).getTime()) out.set(tableId, r)
@@ -44,7 +60,10 @@ export function heldReservationByTable(reservations: ReservationRow[], now: numb
 
 export type GridContext = {
   sessionByTable: Map<string, OpenTableSession>
+  /** Đang trong khung giữ: bấm ô mở đặt bàn, không cho ghép / gọi món. */
   heldByTable: Map<string, ReservationRow>
+  /** Đã đặt trong hôm nay (gồm cả đang giữ): màu, giờ, tên khách và nút lọc. */
+  bookedByTable: Map<string, ReservationRow>
 }
 
 export function matchesGridStatus(tableId: string, status: GridStatus, ctx: GridContext): boolean {
@@ -54,7 +73,7 @@ export function matchesGridStatus(tableId: string, status: GridStatus, ctx: Grid
     case 'busy': return !!session
     case 'free': return !session
     case 'pending': return pendingCount(session) > 0
-    case 'booked': return !session && ctx.heldByTable.has(tableId)
+    case 'booked': return !session && ctx.bookedByTable.has(tableId)
   }
 }
 

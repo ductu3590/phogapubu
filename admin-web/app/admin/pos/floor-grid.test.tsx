@@ -6,7 +6,7 @@ import type { GridTileView } from '@/lib/pos-grid-tile'
 import FloorGrid, { FloorGridFilters } from './floor-grid'
 
 const t = (id: string, name: string) => ({ id, table_number: name, x: 0, y: 0, pos_x: 0, pos_y: 0, area_id: 'a1' })
-const FREE: GridTileView = { visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, calling: false }
+const FREE: GridTileView = { visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, guest: null, calling: false }
 const BUSY: GridTileView = { ...FREE, visual: 'serving', money: 485000, seated: '1g12' }
 
 const groups: GridGroup[] = [{ areaId: 'a1', name: 'A', color: 'violet', tables: [t('t1', 'Bàn A1'), t('t2', 'Bàn A2')] }]
@@ -92,9 +92,14 @@ describe('FloorGrid', () => {
     expect(html).toContain('1g12')
     expect(html).toContain('Mâm 2')
   })
-  it('ô đang giữ hiện "Đặt 19:30"; ô trống hiện "Trống"', () => {
-    const html = render({ views: { t1: { ...FREE, visual: 'booked', heldAt: '19:30' } } })
-    expect(html).toContain('Đặt 19:30')
+  it('ô đã đặt: đồng hồ + "Đặt 19:30" + tên khách, đọc được bằng aria-label; ô trống hiện "Trống"', () => {
+    const html = render({ views: { t1: { ...FREE, visual: 'booked', heldAt: '19:30', guest: 'Anh Nam' } } })
+    const tile = html.match(/<button[^>]*data-table-id="t1"[\s\S]*?<\/button>/)![0]
+    expect(tile).toContain('Đặt 19:30')
+    expect(tile).toContain('>Anh Nam</span>')
+    expect(tile).toContain('lucide-clock')
+    expect(tile).toContain('aria-label="Bàn A1: Đặt 19:30, Anh Nam"')
+    expect(html.match(/lucide-clock/g)).toHaveLength(1)
     expect(html).toContain('Trống')
   })
   it('ô chờ duyệt có nhãn "Chờ duyệt · 2"; ô gọi NV có "Gọi NV"', () => {

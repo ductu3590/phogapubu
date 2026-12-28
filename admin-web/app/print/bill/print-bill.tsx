@@ -76,6 +76,12 @@ export default function PrintBill({
   }
 
   const nhieuMam = bill.sessions.length > 1
+  // Món đã bỏ không in cho khách, kẻo nhầm là vẫn tính (anh Tú 2026-12-28); số món / tổng tiền vốn không tính nó.
+  // Món tặng vẫn in 0đ. Dòng "Điều chỉnh số lượng" của món không còn trên bill cũng bỏ (tên dòng = tên món + " + topping").
+  const phien = bill.sessions.map((ss) => {
+    const items = ss.items.filter((it) => it.void_type !== 'cancelled')
+    return { ...ss, items, qty_changes: ss.qty_changes?.filter((c) => items.some((it) => it.name === c.name || it.name.startsWith(`${c.name} + `))) }
+  })
   // Dòng Bỏ/Tặng (0đ) không tính vào số món khách phải trả.
   const soMon = bill.sessions.reduce((n, ss) => n + ss.items.filter((it) => !it.void_type && !it.is_gift).reduce((m, it) => m + it.quantity, 0), 0)
 
@@ -145,7 +151,7 @@ export default function PrintBill({
           <span className="num">{gio(bill.printed_at)}</span>
         </div>
 
-        {bill.sessions.map((s) => (
+        {phien.map((s) => (
           <div key={s.session_id}>
             <hr />
             <div style={{ fontWeight: 700 }}>
@@ -165,8 +171,8 @@ export default function PrintBill({
                   </div>
                   <div style={{ fontSize: 11, paddingLeft: 8 }}>
                     {it.void_type ? (
-                      // Dòng 0đ: ghi rõ Tặng hay Bỏ (mig 098). Lý do chỉ để báo cáo, không in cho khách.
-                      <>{it.quantity} × {it.void_type === 'gift' ? 'TẶNG' : 'BỎ'}</>
+                      // Chỉ còn món tặng (0đ). Lý do chỉ để báo cáo, không in cho khách.
+                      <>{it.quantity} × TẶNG</>
                     ) : (
                       <>{it.quantity} × {dong(it.price)}{it.is_gift && ' · Tặng'}</>
                     )}

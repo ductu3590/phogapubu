@@ -12,18 +12,24 @@ const sess = (o: Record<string, unknown> = {}) => ({
   ...o,
 }) as unknown as OpenTableSession
 const held = (id: string, arrival: string) => ({
-  reservationId: id, status: 'confirmed', sessionId: null, arrivalAt: arrival, planningHoldMinutes: 120, tableIds: ['t1'],
+  reservationId: id, status: 'confirmed', sessionId: null, arrivalAt: arrival, planningHoldMinutes: 120, tableIds: ['t1'], customerName: 'Anh Nam',
 }) as unknown as ReservationRow
-const empty: GridContext = { sessionByTable: new Map(), heldByTable: new Map() }
+const empty: GridContext = { sessionByTable: new Map(), heldByTable: new Map(), bookedByTable: new Map() }
 const base = { trays: new Map<string, TrayAssignment>(), callingSessionIds: new Set<string>(), now: NOW }
 
 describe('gridTileView', () => {
   it('bàn trống: visual free, không tiền, không giờ', () => {
     const v = gridTileView('t1', { ...empty, ...base })
-    expect(v).toEqual({ visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, calling: false })
+    expect(v).toEqual({ visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, guest: null, calling: false })
+  })
+  it('bàn đã đặt cho tối nay, chưa tới khung giữ: đã đổi màu, có giờ + tên khách; bấm vẫn gọi món được', () => {
+    const later = { ...empty, bookedByTable: new Map([['t1', held('r1', '2026-11-17T15:00:00Z')]]) }
+    expect(gridTileView('t1', { ...later, ...base })).toMatchObject({ visual: 'booked', heldAt: '22:00', guest: 'Anh Nam' })
+    expect(gridTileAction('t1', { ctx: later, mode: 'normal', mergeMode: false, freeMerge: false, modifier: false, reservationBlocked: false }))
+      .toEqual({ kind: 'order-free', tableId: 't1' })
   })
   it('bàn đang giữ: visual booked, heldAt "19:30"', () => {
-    const v = gridTileView('t1', { ...empty, ...base, heldByTable: new Map([['t1', held('r1', '2026-11-17T12:30:00Z')]]) })
+    const v = gridTileView('t1', { ...empty, ...base, bookedByTable: new Map([['t1', held('r1', '2026-11-17T12:30:00Z')]]) })
     expect(v.visual).toBe('booked')
     expect(v.heldAt).toBe('19:30')
     expect(v.money).toBeNull()
@@ -32,15 +38,15 @@ describe('gridTileView', () => {
     const s = sess()
     const trays = new Map([['s1', { color: {}, index: 2 } as unknown as TrayAssignment]])
     const v = gridTileView('t1', {
-      sessionByTable: new Map([['t1', s]]), heldByTable: new Map(),
+      sessionByTable: new Map([['t1', s]]), heldByTable: new Map(), bookedByTable: new Map([['t1', held('r1', '2026-11-17T12:30:00Z')]]),
       trays, callingSessionIds: new Set(['s1']), now: NOW,
     })
-    expect(v).toMatchObject({ visual: 'serving', money: 450000, seated: "30'", trayIndex: 2, calling: true, heldAt: null })
+    expect(v).toMatchObject({ visual: 'serving', money: 450000, seated: "30'", trayIndex: 2, calling: true, heldAt: null, guest: null })
   })
   it('mâm hai bàn: cả hai ô cùng money/seated/trayIndex', () => {
     const s = sess()
     const trays = new Map([['s1', { color: {}, index: 1 } as unknown as TrayAssignment]])
-    const c = { sessionByTable: new Map([['t1', s], ['t2', s]]), heldByTable: new Map(), trays, callingSessionIds: new Set<string>(), now: NOW }
+    const c = { sessionByTable: new Map([['t1', s], ['t2', s]]), heldByTable: new Map(), bookedByTable: new Map(), trays, callingSessionIds: new Set<string>(), now: NOW }
     const a = gridTileView('t1', c), b = gridTileView('t2', c)
     expect(a).toEqual(b)
     expect(a.money).toBe(450000)

@@ -91,6 +91,7 @@ import {
   effectivePickedTables,
   gridAreaCounts,
   gridStatusCounts,
+  bookedReservationByTable,
   heldReservationByTable,
   tableInAreaFilter,
   type GridContext,
@@ -461,6 +462,8 @@ export default function PosClient({
   // Bàn đang giữ cho khách đặt (đến − 60' ≤ now < đến + planningHoldMinutes): Map bàn → đặt bàn đến sớm nhất,
   // để ô bàn hiện giờ đặt và bấm ô mở đúng đặt bàn đó.
   const heldByTable = useMemo(() => heldReservationByTable(reservations, now), [reservations, now])
+  // Đã đặt cho hôm nay: chỉ để tô màu + ghi giờ, tên khách trên ô; luật giữ bàn vẫn là heldByTable.
+  const bookedByTable = useMemo(() => bookedReservationByTable(reservations, now), [reservations, now])
   const prearrivalReservedTableIds = useMemo(() => new Set(heldByTable.keys()), [heldByTable])
   // Bàn trống đang chọn CÒN hiệu lực (vẫn trống, không bị giữ cho khách đặt). Mọi chỗ đọc lựa chọn bàn trống
   // (bảng bàn trống, ghép mâm, viền ô) dùng tập này — pickedTableIds thô có thể còn bàn vừa có khách qua QR.
@@ -501,8 +504,8 @@ export default function PosClient({
   const gridCtx = useMemo<GridContext>(() => {
     const sessionByTable = new Map<string, OpenTableSession>()
     for (const [tableId, st] of stateByTable) sessionByTable.set(tableId, st.session)
-    return { sessionByTable, heldByTable }
-  }, [stateByTable, heldByTable])
+    return { sessionByTable, heldByTable, bookedByTable }
+  }, [stateByTable, heldByTable, bookedByTable])
   // Phiên đang có yêu cầu gọi nhân viên — cùng cách khớp phiên/bàn với hàng Việc cần xử lý.
   const callingSessionIds = useMemo(() => {
     const ids = new Set<string>()
@@ -674,7 +677,7 @@ export default function PosClient({
     void printDocument({ kind: 'bill', sessionIds: list.map((s) => s.session_id) }).then((r) => { if (!r.ok) reportActionError(r.error) })
   }
 
-  const reloadAfterItems = () => reload().catch((e) => console.error(e))
+  const reloadAfterItems = () => reload().catch((e) => console.warn(e))
 
   // Món đã lưu: in (nếu chọn), báo kết quả, rồi tải lại bill. Chạy nền SAU khi hộp đã đóng, không ném: lỗi ở đây
   // không được trông như thêm món thất bại. In trước để tải chậm không làm chậm phiếu.

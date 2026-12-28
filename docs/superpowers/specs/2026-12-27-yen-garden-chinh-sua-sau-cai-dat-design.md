@@ -70,7 +70,8 @@ Tạm tính                                   15.000đ
 - Cột mới `table_sessions.customer_name` (≤ 60 ký tự, null được).
 - Tên hiện = tên gõ tay ở phiên, không có thì tên trong đặt bàn đã gắn phiên (`reservations.session_id`). Không chép lúc khách đến.
 - **[Đề xuất]** Khách vãng lai: thu ngân bấm bút chì ở đầu hoá đơn để gõ; không bắt buộc.
-- **[Đề xuất]** Bàn đang giữ cho khách đặt cũng hiện tên người đặt trên ô.
+- **[Quán, anh Tú 2026-12-28, làm luôn ở Đợt 1]** Bàn đã có khách đặt cho hôm nay đổi màu ngay khi đặt xong, hiện đồng hồ + giờ đặt + tên khách.
+  Chỉ là hiển thị: luật giữ bàn vẫn từ 60 phút trước giờ đến.
 
 ### 4.3 Ghi chú bàn (gạch 2) [Quán: bàn đang ngồi]
 
@@ -97,7 +98,7 @@ Bỏ món: Lạc rang ×1
 - **[Đề xuất]** Tặng món dùng cùng hộp với lý do riêng: "Khách quen", "Món ra chậm", "Món lỗi", "Sinh nhật", "Lý do khác…"; không có nút in.
 - Nút "Bỏ & in phiếu huỷ" có từ Đợt 3 (cần phiếu ở 4.5); Đợt 1 chỉ có "Bỏ món".
 - **[Đề xuất]** Thu ngân giảm số lượng (5 → 3) ở hộp Số lượng cũng có nút "Lưu & in phiếu huỷ" từ Đợt 3. Tăng số lượng thì không.
-- **[Quán, anh Tú chốt 2026-12-27]** Bill khách KHÔNG in lý do: món bỏ / tặng chỉ ghi "BỎ" / "TẶNG", điều chỉnh số lượng chỉ ghi cũ → mới.
+- **[Quán, anh Tú chốt 2026-12-27, sửa 2026-12-28]** Bill khách KHÔNG in lý do, KHÔNG in món đã bỏ; món tặng ghi "TẶNG" 0đ, điều chỉnh số lượng chỉ ghi cũ → mới.
   Lý do vẫn có ở POS và báo cáo. Đây là khác biệt DUY NHẤT so với bill hôm nay; làm trong Đợt 1, cùng lúc lý do thành bắt buộc.
 
 ### 4.5 Nhân viên xin huỷ món (gạch 4) [Quán: NV xin; thu ngân, quản lý, chủ quán duyệt]

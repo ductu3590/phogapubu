@@ -11,7 +11,9 @@ export type GridTileView = {
   seated: string | null
   trayIndex: number | null
   pending: number
+  /** Giờ khách đặt đến + tên khách, chỉ ở bàn chưa có phiên. */
   heldAt: string | null
+  guest: string | null
   calling: boolean
 }
 
@@ -20,8 +22,8 @@ export function gridTileView(
   ctx: GridContext & { trays: Map<string, TrayAssignment>; callingSessionIds: Set<string>; now: number },
 ): GridTileView {
   const session = ctx.sessionByTable.get(tableId)
-  const held = ctx.heldByTable.get(tableId)
-  const visual = tableVisualState(session, { prearrivalReserved: ctx.heldByTable.has(tableId) })
+  const booked = session ? undefined : ctx.bookedByTable.get(tableId)
+  const visual = tableVisualState(session, { prearrivalReserved: booked !== undefined })
   // Mâm nhiều bàn: mọi bàn cùng trỏ về một phiên nên cùng tiền / giờ / số mâm.
   return {
     visual,
@@ -29,7 +31,8 @@ export function gridTileView(
     seated: session ? seatedLabel(session.opened_at, ctx.now) : null,
     trayIndex: session ? (ctx.trays.get(session.session_id)?.index ?? null) : null,
     pending: pendingCount(session),
-    heldAt: !session && held ? clockHHmm(held.arrivalAt) : null,
+    heldAt: booked ? clockHHmm(booked.arrivalAt) : null,
+    guest: booked?.customerName.trim() || null,
     calling: !!session && ctx.callingSessionIds.has(session.session_id),
   }
 }

@@ -5,7 +5,7 @@
 // Bố cục B "Màn quầy" (spec 2026-11-17 §5.2): màn đích 1920×1080, lưới xếp liền không tiêu đề khu, ô To 156×120
 // với dải tên khu ở đỉnh ô (thay chấm màu khu).
 
-import { BellRing, Search } from 'lucide-react'
+import { BellRing, Clock, Search } from 'lucide-react'
 import { STATUS_TONE_CLASSES, TABLE_STATE } from '@/components/ui/status'
 import { areaColorClasses, NO_AREA_MARK } from '@/lib/area-colors'
 import { GRID_STATUS_LABEL, type GridGroup, type GridStatus, type gridAreaCounts } from '@/lib/pos-floor-grid'
@@ -194,6 +194,7 @@ function GridTile({
     : !hasSession && view.heldAt
       ? `Đặt ${view.heldAt}`
       : label
+  const guest = hasSession ? null : view.guest
 
   return (
     <button
@@ -205,9 +206,9 @@ function GridTile({
       aria-label={
         disabledReason
           ? `${name}: ${disabledReason}`
-          : `${name}: ${statusText}${view.calling ? ', đang gọi nhân viên' : ''}`
+          : `${name}: ${statusText}${guest ? `, ${guest}` : ''}${view.calling ? ', đang gọi nhân viên' : ''}`
       }
-      title={disabledReason ?? name}
+      title={disabledReason ?? (guest ? `${name} · ${statusText} · ${guest}` : name)}
       onClick={onClick}
       className={cn(
         // 120px = viền 2 + pt 26 (dải khu 22 nằm trong) + 4 dòng 78 (tên 22 · tiền 20 · giờ ngồi 18 · nhãn 18) + pb 6 = 112,
@@ -253,6 +254,8 @@ function GridTile({
         </span>
         {hasSession ? (
           <span className="block truncate text-[17px] leading-5 font-bold text-slate-900 tabular">{dong(view.money ?? 0)}</span>
+        ) : guest ? (
+          <span className="block truncate text-[15px] leading-5 font-semibold text-slate-900">{guest}</span>
         ) : null}
       </span>
       <span className="min-w-0">
@@ -265,7 +268,8 @@ function GridTile({
           </span>
         ) : null}
         <span className="flex items-center gap-1">
-          <span className={cn('inline-flex min-w-0 items-center rounded-md border px-1 text-[14px] leading-[18px] font-bold', STATUS_TONE_CLASSES[tone].solid)}>
+          <span className={cn('inline-flex min-w-0 items-center gap-1 rounded-md border px-1 text-[14px] leading-[18px] font-bold', STATUS_TONE_CLASSES[tone].solid)}>
+            {view.visual === 'booked' && <Clock className="size-3.5 shrink-0" aria-hidden />}
             <span className="truncate">{statusText}</span>
           </span>
           {view.calling && !callingIconOnly && (

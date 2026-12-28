@@ -3,7 +3,7 @@ import type { AreaPlacedTable, TableArea } from './area-layout'
 import type { OpenTableSession } from './actions/table-session'
 import type { ReservationRow } from './actions/reservations'
 import {
-  ALL_AREAS, NO_AREA_ID, buildGridGroups, effectivePickedTables, gridAreaCounts, gridStatusCounts, heldReservationByTable,
+  ALL_AREAS, NO_AREA_ID, bookedReservationByTable, buildGridGroups, effectivePickedTables, gridAreaCounts, gridStatusCounts, heldReservationByTable,
   matchesGridStatus, normalizeTableSearch, seatedLabel, tableInAreaFilter, type GridContext,
 } from './pos-floor-grid'
 
@@ -28,6 +28,7 @@ const res = (o: Partial<ReservationRow>): ReservationRow => ({
 const ctx: GridContext = {
   sessionByTable: new Map([['a2', session]]),
   heldByTable: new Map([['b1', res({})]]),
+  bookedByTable: new Map([['b1', res({})]]),
 }
 
 describe('heldReservationByTable', () => {
@@ -44,6 +45,39 @@ describe('heldReservationByTable', () => {
     const early = res({ reservationId: 'r0', arrivalAt: '2026-11-17T12:00:00Z' })
     const m = heldReservationByTable([res({}), early], at(0))
     expect(m.get('b1')?.reservationId).toBe('r0')
+  })
+})
+
+describe('bookedReservationByTable — bàn đã có khách đặt trong hôm nay (để tô màu ô)', () => {
+  // 12:00 giờ VN ngày 17/11.
+  const noon = T('2026-11-17T05:00:00Z')
+  const booked = (r: ReservationRow, now = noon) => bookedReservationByTable([r], now).get('b1')?.reservationId
+  it('đặt cho tối nay là hiện ngay, không chờ tới 60 phút trước giờ đến', () => {
+    expect(booked(res({}))).toBe('r1')
+    expect(heldReservationByTable([res({})], noon).has('b1')).toBe(false)
+  })
+  it('đặt cho ngày mai chưa hiện; sang ngày mai mới hiện', () => {
+    const tomorrow = res({ arrivalAt: '2026-11-18T12:30:00Z' })
+    expect(booked(tomorrow)).toBeUndefined()
+    expect(booked(tomorrow, T('2026-11-17T17:01:00Z'))).toBe('r1')
+  })
+  it('đặt 00:30 mà đã vào khung giữ từ 23:30 đêm trước thì vẫn hiện', () => {
+    expect(booked(res({ arrivalAt: '2026-11-17T17:30:00Z' }), T('2026-11-17T16:40:00Z'))).toBe('r1')
+  })
+  it('khách xin đổi giờ: bàn vẫn giữ (máy chủ còn giữ) nên vẫn hiện', () => {
+    expect(booked(res({ status: 'change_requested' }))).toBe('r1')
+    expect(heldReservationByTable([res({ status: 'change_requested' })], T('2026-11-17T12:30:00Z')).has('b1')).toBe(true)
+  })
+  it('hết giờ giữ, đã nhận khách, đã huỷ, chưa duyệt: không hiện', () => {
+    expect(booked(res({}), T('2026-11-17T14:30:00Z'))).toBeUndefined()
+    expect(booked(res({ sessionId: 'x' }))).toBeUndefined()
+    expect(booked(res({ status: 'cancelled' as ReservationRow['status'] }))).toBeUndefined()
+    expect(booked(res({ status: 'pending' }))).toBeUndefined()
+  })
+  it('hai lượt đặt trong ngày: hiện lượt đến sớm nhất còn hiệu lực', () => {
+    const late = res({ reservationId: 'r9', arrivalAt: '2026-11-17T14:00:00Z' })
+    expect(bookedReservationByTable([late, res({})], noon).get('b1')?.reservationId).toBe('r1')
+    expect(bookedReservationByTable([late, res({ planningHoldMinutes: 60 })], T('2026-11-17T13:45:00Z')).get('b1')?.reservationId).toBe('r9')
   })
 })
 

@@ -17,6 +17,14 @@ export type ReservationLike = {
   tableIds: string[]
 }
 
+/**
+ * Đặt bàn còn giữ bàn: đã xác nhận, khách chưa đến. Khách xin đổi giờ thì UI ghi 'change_requested' (lib/reservation-rows.ts)
+ * nhưng trong DB vẫn là 'confirmed' và server vẫn giữ bàn → phải tính cả hai.
+ */
+export function keepsTable(r: Pick<ReservationLike, 'status' | 'sessionId'>): boolean {
+  return (r.status === 'confirmed' || r.status === 'change_requested') && r.sessionId === null
+}
+
 export type MoveTarget = {
   id: string
   table_number: string
@@ -30,8 +38,7 @@ export function moveTargets(
   reservations: ReservationLike[],
   nowMs: number,
 ): MoveTarget[] {
-  // Chỉ đặt bàn đã xác nhận mà khách chưa đến mới giữ bàn.
-  const waiting = reservations.filter((r) => r.status === 'confirmed' && r.sessionId === null)
+  const waiting = reservations.filter(keepsTable)
   const holdLead = PREARRIVAL_HOLD_MINUTES * MIN
   const dayStart = vnDayStart(nowMs)
   const dayEnd = dayStart + DAY

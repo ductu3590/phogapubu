@@ -431,7 +431,7 @@ export type BillLine = {
   price: number
   line_total: number
   is_gift?: boolean | null
-  /** Mig 098: dòng Bỏ/Tặng vẫn in (0đ) kèm lý do để khách biết vì sao tổng thấp hơn. */
+  /** Mig 098: server trả cả dòng Bỏ/Tặng (0đ). Bill khách chỉ in món tặng, không in món bỏ và lý do (print-bill.tsx). */
   void_type?: 'cancelled' | 'gift' | null
   void_reason?: string | null
 }

@@ -46,9 +46,10 @@ describe('PrintBill (PA-5)', () => {
     expect(html).not.toMatch(/class="diachi"/)
   })
 
-  it('mig 098: dòng Bỏ/Tặng in 0đ + mục Điều chỉnh số lượng, bill khách KHÔNG in lý do', () => {
+  it('bill khách: món bỏ KHÔNG in, món tặng in 0đ, mục Điều chỉnh số lượng còn, không in lý do nào', () => {
     const bill = buildTestBill(store, now)
     bill.sessions[0].items.push(
+      { name: 'Bia hơi (Cốc) + Đá', quantity: 4, price: 10000, line_total: 40000 },
       { name: 'Nem chua', quantity: 1, price: 0, line_total: 0, is_gift: false, void_type: 'cancelled', void_reason: 'Bếp báo hết món' },
       { name: 'Lạc rang', quantity: 2, price: 0, line_total: 0, is_gift: true, void_type: 'gift', void_reason: 'Khách quen' },
     )
@@ -56,7 +57,13 @@ describe('PrintBill (PA-5)', () => {
       { name: 'Bia hơi (Cốc)', old_quantity: 6, new_quantity: 4, reason: 'Nhân viên bấm nhầm', changed_at: now.toISOString() },
     ]
     const html = renderToStaticMarkup(<PrintBill bill={bill} />)
-    expect(html).toContain('1 × BỎ')
+    expect(html).not.toContain('Nem chua')
+    expect(html).not.toContain('BỎ')
+    // Món đã bị bỏ hẳn thì dòng điều chỉnh số lượng cũ của nó cũng không in.
+    bill.sessions[0].qty_changes!.push({ name: 'Nem chua', old_quantity: 3, new_quantity: 1, reason: 'x', changed_at: now.toISOString() })
+    const again = renderToStaticMarkup(<PrintBill bill={bill} />)
+    expect(again).not.toContain('Nem chua')
+    expect(again).toContain('Bia hơi (Cốc): 6 → 4')
     expect(html).toContain('2 × TẶNG')
     expect(html).toContain('Điều chỉnh số lượng:')
     expect(html).toContain('Bia hơi (Cốc): 6 → 4')

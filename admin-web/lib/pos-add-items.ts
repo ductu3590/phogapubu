@@ -28,7 +28,8 @@ export async function sendAddItems(send: () => Promise<AddItemsResult>): Promise
   try {
     return await send()
   } catch (e) {
-    console.error(e)
+    // warn, không error: đã báo ngay trong hộp; error làm bản chạy thử bật bảng lỗi đè lên màn hình.
+    console.warn(e)
     return { ok: false, error: UNSURE_MESSAGE, uncertain: true }
   }
 }

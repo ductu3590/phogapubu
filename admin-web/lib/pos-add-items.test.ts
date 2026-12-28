@@ -22,7 +22,7 @@ describe('addItemsRpcFailure — lỗi RPC có cho biết món đã lưu hay ch�
 
 describe('sendAddItems', () => {
   it('lệnh gọi ném lỗi (mất mạng): chưa rõ, có ghi log', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await expect(sendAddItems(async () => { throw new Error('net') })).resolves.toMatchObject({ ok: false, uncertain: true })
     expect(log).toHaveBeenCalledTimes(1)
     log.mockRestore()

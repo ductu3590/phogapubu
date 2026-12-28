@@ -134,6 +134,29 @@ test('đóng hộp lúc chưa rõ đã lưu → POS nhắc xem lại bill', asyn
   await expect(page.getByText('Chưa rõ món vừa gửi đã lưu hay chưa. Xem lại bill trước khi thêm tiếp.')).toBeVisible()
 })
 
+// Đúng cảnh anh Tú gặp ở Test 2: tắt mạng cả trình duyệt. Bản chạy thử bật bảng lỗi mỗi khi có console.error.
+test('rút mạng thật: câu báo hiện trong hộp, không bật bảng lỗi; có mạng lại bấm lần nữa thì món vào đúng một lần', async ({ page, context }, info) => {
+  const errors: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error' && /TypeError|Failed to fetch/.test(m.text())) errors.push(m.text()) })
+  page.on('pageerror', (e) => errors.push(`pageerror ${e.message}`))
+  await openBill(page)
+  const sheet = await openAdd(page)
+  const seeded = (await bill(page).locator('li').first().innerText()).split('\n')[0].trim()
+  const name = await pick(page, sheet, 2, [seeded])
+  await context.setOffline(true)
+  await sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.')
+  await page.waitForTimeout(3_000)
+  await page.screenshot({ path: info.outputPath('rut-mang.png') })
+  await context.setOffline(false)
+  await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
+  await expect(sheet).toHaveCount(0, { timeout: 30_000 })
+  const row = bill(page).locator('li').filter({ hasText: name })
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('x2')
+  expect(errors).toEqual([])
+})
+
 test('gộp hai lượt, ô tìm, bỏ đúng một lượt, lỗi hiện trong hộp, bill không in lý do, khôi phục', async ({ page }, info) => {
   const prints = watchPrints(page)
   await openBill(page)
@@ -186,12 +209,13 @@ test('gộp hai lượt, ô tìm, bỏ đúng một lượt, lỗi hiện trong 
   const after = num(await pay.innerText())
   expect(after).toBeLessThan(before)
 
-  // Bill khách: ghi BỎ, không ghi lý do.
+  // Bill khách: món đã bỏ không in (còn đúng lượt x2), không ghi lý do.
   await bill(page).getByRole('button', { name: 'In tạm tính' }).click()
   await expect.poll(() => prints.length).toBe(1)
   const other = await page.context().newPage()
   await other.goto(prints[0])
-  await expect(other.locator('body')).toContainText('3 × BỎ')
+  await expect(other.locator('.bill .row .name').filter({ hasText: name })).toHaveCount(1)
+  await expect(other.locator('body')).not.toContainText('BỎ')
   await expect(other.locator('body')).not.toContainText('Hết đồ')
   await other.screenshot({ path: info.outputPath('bill-khach.png'), fullPage: true })
   await other.close()

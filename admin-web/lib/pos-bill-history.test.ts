@@ -54,14 +54,14 @@ describe('saveBillEdit — kết quả sửa bill', () => {
   })
 
   it('mất mạng lúc gửi: trả câu lỗi kết nối', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await expect(saveBillEdit(async () => { throw new Error('net') })).resolves.toEqual({ ok: false, error: BILL_EDIT_CONNECTION_ERROR })
     expect(BILL_EDIT_CONNECTION_ERROR).toBe('Lỗi kết nối. Kiểm tra lại bill trước khi thao tác tiếp.')
     log.mockRestore()
   })
 
   it('đã lưu mà tải lại lỗi: vẫn là đã lưu, lỗi được ghi log', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const err = new Error('reload')
     await expect(saveBillEdit(async () => ({ ok: true }), async () => { throw err })).resolves.toEqual({ ok: true })
     expect(log).toHaveBeenCalledWith(err)

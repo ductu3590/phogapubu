@@ -36,13 +36,13 @@ export async function saveBillEdit(send: () => Promise<BillEditResult>, reload?:
     const res = await send()
     if (!res.ok) return { ok: false, error: res.error }
   } catch (e) {
-    console.error(e)
+    console.warn(e)
     return { ok: false, error: BILL_EDIT_CONNECTION_ERROR }
   }
   try {
     await reload?.()
   } catch (e) {
-    console.error(e)
+    console.warn(e)
   }
   return { ok: true }
 }
