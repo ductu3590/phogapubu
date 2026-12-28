@@ -3,6 +3,8 @@
 **Trước khi test:** migration 159–164 đã áp lên DB (2026-12-28). Test trên **Bảo Lương** bằng bản web của nhánh
 (`http://localhost:3000`), xong thì đóng bàn test. mevo.vn vẫn là bản cũ tới khi anh cho lên.
 
+**Kết quả:** anh Tú PASS Test 1–6 (2026-12-28). Còn **Test 7**.
+
 **Agent đã chạy:** unit test, test DB, test đua trên Postgres thật và bài trình duyệt trên Bảo Lương (số liệu ở cuối trang).
 Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác có thuận tay không**.
 
@@ -57,8 +59,7 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
 - [ ] Phím **Esc** vẫn đóng các hộp như trước (hộp dùng chung vừa sửa: bấm Esc nhiều lần lúc đang lưu không làm hộp chết nữa).
 
 ## Test 7 — Xếp bàn trên một mặt sàn chung, tự kẻ vạch
-> Phần này làm sau, **chưa có trên trang anh đang test**. Khi ghép xong tôi báo thì hãy test.
-> Test trên Bảo Lương sẽ đổi sơ đồ của Bảo Lương; quán khác không ảnh hưởng.
+> Đã ghép vào nhánh (2026-12-28 chiều). Test trên Bảo Lương sẽ đổi sơ đồ của Bảo Lương; quán khác không ảnh hưởng.
 
 1. Bấm **Xếp bàn**.
    - [ ] Thấy toàn bộ bàn của mọi khu cùng lúc, có hai nút **Kéo bàn** và **Kẻ vạch**.
