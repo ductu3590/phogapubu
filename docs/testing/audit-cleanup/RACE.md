@@ -17,13 +17,13 @@ cd admin-web && npm run test:race          # hoặc từ gốc repo: node script
 
 | Lệnh | Việc |
 |---|---|
-| `node scripts/test-race.mjs` | Dựng container tạm → nạp toàn bộ `supabase/migrations/*` → chạy 4 file test → **xoá container** (kể cả khi đỏ / Ctrl+C) |
+| `node scripts/test-race.mjs` | Dựng container tạm → nạp toàn bộ `supabase/migrations/*` → chạy mọi file test trong `supabase/tests/race/` → **xoá container** (kể cả khi đỏ / Ctrl+C) |
 | `node scripts/test-race.mjs --keep` | Như trên nhưng giữ container, in tên + chuỗi kết nối để soi tay |
 | `node scripts/test-race.mjs --reuse <tên>` | Chạy lại test trên container đã giữ (tên phải bắt đầu `mevo-race-`), không nạp lại migration |
 | `node scripts/test-race.mjs -- --test-name-pattern="2b"` | Truyền tham số cho `node --test` |
 | `RACE_ITERATIONS=100 node scripts/test-race.mjs` | Số vòng lặp mỗi kịch bản "tự nhiên" (mặc định 25) |
 
-`node --test "supabase/tests/race/*.test.mjs"` chạy trực tiếp thì cả 40 test **tự bỏ qua** (thiếu biến môi trường
+`node --test "supabase/tests/race/*.test.mjs"` chạy trực tiếp thì mọi test **tự bỏ qua** (thiếu biến môi trường
 do script cấp) — cố ý, để ai quét cả thư mục `supabase/tests` không bị đỏ.
 
 ### Cách dựng schema (và các chỗ phải lách trong harness)
@@ -82,6 +82,7 @@ Sau mỗi test, `assertClean` kiểm ba thứ cho cả quán của test đó (m�
 | 3c | | Thu nợ **tiền mặt** ‖ kết ca; huỷ lần trả nợ tiền mặt ‖ kết ca (quán bật ca) | `debt_cash` trong két đã lưu khớp đúng trạng thái lần trả |
 | 4a | `04-inventory` | Bốn `inventory_post_document` cùng lúc (4 phiếu nhập; rồi nhập / nhập đã trả / xuất huỷ / kiểm kho) trên cùng một hàng | Số phiếu khác nhau và **liền nhau** từ `PN-0001`; không `unique_violation` nào lọt ra |
 | 4b | | Cùng mã yêu cầu gửi 3 lần; cùng mã cho hai **loại** phiếu; xen kẽ | Một phiếu (và một phiếu chi), các lần kia `replayed: true` đúng phiếu đó; khác loại → "Mã yêu cầu đã dùng cho phiếu khác" |
+| 6 | `06-merge-tray` | Nhập mâm (mig 161) cùng lúc với sửa tên / ghi chú, và với duyệt món đặt trước | Tên, ghi chú không mất im lặng; thứ tự khoá PHIÊN → ĐẶT BÀN → ĐƠN nên không deadlock |
 
 ## Kết quả lần chạy gần nhất — 2026-11-12 (sau mig 132)
 
@@ -131,3 +132,5 @@ bấm gửi lại sẽ mở phiên mới cho bàn.
 đơn; đơn bị dời sang mâm khác giữa hai bước thì báo "Bill vừa thay đổi ở máy khác, tải lại rồi thử lại".
 
 Hai nhóm test này giờ là test **hồi quy**: đỏ lại tức là một lần sửa sau đã làm hỏng thứ tự khoá.
+
+**2026-12-28 (Yên Garden Đợt 2):** nạp tới mig 162, cả 6 file, **48/48 xanh**.

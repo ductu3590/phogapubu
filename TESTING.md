@@ -6,6 +6,7 @@
 
 ## Chờ test
 
+- ⏳ [Yên Garden chỉnh sửa Đợt 2 — sơ đồ theo làn, tên khách, ghi chú bàn](docs/testing/yg-chinh-sua/DOT-2.md) — agent ✓ unit test, test đua, bài trình duyệt; mig 159–162 đã áp; chờ anh Tú Test 1–6 (chưa merge)
 - ✅ [Yên Garden chỉnh sửa Đợt 1 — hai nút thêm món, lý do bỏ món, gộp món, tên người gọi](docs/testing/yg-chinh-sua/DOT-1.md) — agent ✓ unit test + 44 bài trình duyệt trên Bảo Lương; mig 156–158 đã áp; đã lên mevo.vn; anh Tú PASS hết cả lượt giấy 2026-12-28
 - ⏳ [POS báo "Điều chỉnh" khi khách sửa lịch đặt bàn](docs/testing/dat-ban/POS-BAO-XIN-DOI.md) — agent ✓ unit test + RPC thật; chờ anh Tú Test 1–3 (Test 1 trước 17:00 19/11)
 
@@ -22,7 +23,7 @@
 - ⏳ [Yên Garden — Đóng/mở lại bàn + khoá cấu hình quy trình cho chủ quán](docs/testing/yen-garden/FIX-BAN-CAU-HINH.md) — ⏳ agent ✓ 6/23 bài (B1–B3, B6, C1, C5; DB 138/139 15/15), chờ anh Tú 17 bài (A1–A11, B4–B5, B7, C2–C4); mig 138 + 139 đã áp prod
 - ⏳ [Dọn codebase sau audit](docs/testing/audit-cleanup/AUDIT-1.md) — ⏳ agent ✓ A6, A9, C3 (+ A7/A8 phần "ô đã bỏ"), chờ anh Tú A1–A5, A7–A8, A10, B1–B5, C2, C3 (xoá function trên Dashboard); mig 130 đã áp prod 2026-11-11
 - ✅ [Thay đổi theo 14 câu trả lời + nhân viên chỉ thêm bàn vào mâm](docs/testing/audit-cleanup/AUDIT-2.md) — PASS 2026-11-12 (anh Tú); mig 133 đã áp prod
-- ✅ [Test đua nhiều kết nối cho RPC tiền](docs/testing/audit-cleanup/RACE.md) — 40/40 xanh (2026-11-12, 25 vòng) sau khi mig 132 vá 2 lỗi; chạy lại: `cd admin-web && npm run test:race`
+- ✅ [Test đua nhiều kết nối cho RPC tiền](docs/testing/audit-cleanup/RACE.md) — 48/48 xanh (2026-12-28; 40/40 ngày 2026-11-12 sau khi mig 132 vá 2 lỗi); chạy lại: `cd admin-web && npm run test:race`
 - ✅ [In bếp do máy chủ tự xếp](docs/testing/audit-cleanup/IN-BEP-SERVER.md) — PASS 2026-11-12 (anh Tú); mig 131 đã áp prod
 - ✅ [Bản cài phần mềm in (MEVO In 0.2.0)](docs/testing/dot1/C-cai-dat-phan-mem-in.md) — PASS 2026-11-12 (anh Tú)
 - [Đợt 1 C-0 — Máy in thật](docs/testing/dot1/C-0-may-in-that.md) — anh Tú báo in được (Canon 2900 + 2 trạm PDF, 2026-11-11); chưa điền số đo, chưa thử máy nhiệt 80mm — ⏳ agent không làm được phần nào (đo máy thật), chờ anh Tú khi lắp 24–25/11
