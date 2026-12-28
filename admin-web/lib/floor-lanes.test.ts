@@ -81,6 +81,11 @@ describe('laneAreas', () => {
     expect(input).toEqual(before)
   })
 
+  it('bàn bị dời không chiếm chỗ bàn khác', () => {
+    const [area] = laneAreas([group([placed('B1', 0, 0), placed('B2', 0, 0), placed('B3', 1, 0)])])
+    expect(area.lanes[0].tables.map(t => [t.id, t.x])).toEqual([['B1', 0], ['B3', 1], ['B2', 2]])
+  })
+
   it('thiếu toạ độ, trùng toạ độ, khu đã xoá: mỗi bàn đúng một lần, không chung ô, khu đã xoá ở cuối', () => {
     const t = (id: string, area_id: string | null, pos_x: number | null, pos_y: number | null): AreaTable =>
       ({ id, table_number: id, area_id, pos_x, pos_y })
@@ -126,6 +131,7 @@ describe('laneColumns', () => {
 describe('laneKeepsPlaces', () => {
   it('giữ chỗ khi làn vừa số cột', () => {
     expect(laneKeepsPlaces({ y: 0, span: 5, tables: [] }, 6)).toBe(true)
+    expect(laneKeepsPlaces({ y: 0, span: 6, tables: [] }, 6)).toBe(true)
     expect(laneKeepsPlaces({ y: 0, span: 11, tables: [] }, 6)).toBe(false)
   })
 })
