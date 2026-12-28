@@ -55,7 +55,11 @@ export function laneAreas(groups: GridGroup[]): LaneArea[] {
 
 /** Số cột chung cho mọi làn để bàn thẳng hàng nhau. width = null khi chưa đo được bề rộng. */
 export function laneColumns(areas: LaneArea[], width: number | null): number {
-  const widest = Math.max(1, ...areas.flatMap(a => a.lanes.map(l => l.span)))
+  return fitColumns(Math.max(1, ...areas.flatMap(a => a.lanes.map(l => l.span))), width)
+}
+
+/** Phần tính của laneColumns khi đã biết làn dài nhất. */
+export function fitColumns(widest: number, width: number | null): number {
   if (width === null) return widest
   return Math.min(widest, Math.max(1, Math.floor((width + TILE_GAP) / (TILE_MIN + TILE_GAP))))
 }

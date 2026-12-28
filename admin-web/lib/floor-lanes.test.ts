@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { layoutByArea, type AreaPlacedTable, type AreaTable, type TableArea } from './area-layout'
-import { laneAreas, laneColumns, laneKeepsPlaces, TILE_GAP, TILE_MAX, TILE_MIN, usesLanes, type LaneArea } from './floor-lanes'
+import { fitColumns, laneAreas, laneColumns, laneKeepsPlaces, TILE_GAP, TILE_MAX, TILE_MIN, usesLanes, type LaneArea } from './floor-lanes'
 import { ALL_AREAS, buildGridGroups, type GridGroup } from './pos-floor-grid'
 
 const placed = (name: string, x: number, y: number): AreaPlacedTable =>
@@ -120,6 +120,11 @@ describe('laneColumns', () => {
     expect(laneColumns(areasWithSpans(12), 1364)).toBe(12)
     expect(laneColumns(areasWithSpans(11), 770)).toBe(6)
     expect(laneColumns(areasWithSpans(11), 100)).toBe(1)
+  })
+
+  it('fitColumns chỉ cần làn dài nhất, cho cùng kết quả', () => {
+    for (const width of [null, 100, 770, 1364, 2400])
+      expect(fitColumns(11, width)).toBe(laneColumns(areasWithSpans(3, 11, 5), width))
   })
 
   it('không có khu nào thì 1', () => {

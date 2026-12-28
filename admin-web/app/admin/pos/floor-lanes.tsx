@@ -6,7 +6,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { areaColorClasses, NO_AREA_MARK } from '@/lib/area-colors'
 import type { AreaPlacedTable } from '@/lib/area-layout'
-import { laneAreas, laneColumns, laneKeepsPlaces, TILE_GAP, TILE_MAX, type LaneArea } from '@/lib/floor-lanes'
+import { fitColumns, laneAreas, laneColumns, laneKeepsPlaces, TILE_GAP, TILE_MAX, type LaneArea } from '@/lib/floor-lanes'
 import type { GridGroup } from '@/lib/pos-floor-grid'
 import { cn } from '@/lib/utils'
 
@@ -21,20 +21,22 @@ export default function FloorLanes({
   renderTile: (table: AreaPlacedTable, area: LaneArea) => React.ReactNode
 }) {
   const areas = useMemo(() => laneAreas(groups), [groups])
+  const widest = laneColumns(areas, null)
   const root = useRef<HTMLDivElement>(null)
   // Giữ SỐ CỘT chứ không giữ bề ngang: kéo cửa sổ mà số cột không đổi thì không vẽ lại.
   const [measured, setMeasured] = useState<number | null>(null)
-  // Layout effect: đo xong trước khi màn hình vẽ lần đầu, bàn không nhảy chỗ.
+  // Layout effect: đo xong trước khi màn hình vẽ lần đầu, bàn không nhảy chỗ. Chỉ phụ thuộc làn dài nhất: `areas` đổi
+  // theo mỗi nhịp đồng hồ của POS, phụ thuộc vào nó là dựng lại bộ đo 30 giây một lần.
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
-    const measure = () => setMeasured(laneColumns(areas, el.clientWidth - LABEL_WIDTH - TILE_GAP))
+    const measure = () => setMeasured(fitColumns(widest, el.clientWidth - LABEL_WIDTH - TILE_GAP))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [areas])
-  const columns = measured ?? laneColumns(areas, null)
+  }, [widest])
+  const columns = measured ?? widest
 
   // Chiều cao 6 làn / 4 khu của Yên Garden: 6×120 + 2×11 + 3×13 = 781px, vừa khít màn quầy 1920×1080.
   // Đừng thêm margin / padding giữa các khu, các làn.

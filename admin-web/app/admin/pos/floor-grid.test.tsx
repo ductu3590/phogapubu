@@ -245,11 +245,48 @@ describe('FloorGrid theo làn', () => {
     expect(busy).toMatch(/class="@max-\[122px\]:hidden">Gọi NV</)
     const money = busy.match(/<span class="([^"]*)">485\.000đ</)![1]
     expect(money).toContain('@max-[122px]:text-[15px]')
+    expect(money.split(' ')).toContain('leading-5')
     expect(money).not.toContain('truncate')
     expect(lanes({ views: { s1: { ...BUSY, money: 12_500_000 } } })).toMatch(/@max-\[122px\]:text-\[13px\][^>]*>12\.500\.000đ</)
     const count = tileOf(html, 's2').match(/<span class="([^"]*)"> · 12</)![1]
     expect(count).toContain('shrink-0')
     expect(count).not.toContain('truncate')
+  })
+  it('dòng tiền cao đúng 20px ở lưới xếp liền', () => {
+    expect(render({ views: { t1: BUSY } }).match(/<span class="([^"]*)">485\.000đ</)![1].split(' ')).toContain('leading-5')
+  })
+  it('ô hẹp: chữ trạng thái viết ngắn, aria-label giữ chữ đủ', () => {
+    const html = lanes({
+      views: {
+        v1: { ...FREE, visual: 'booked', heldAt: '22:00' },
+        s1: { ...BUSY, visual: 'pending', pending: 2 },
+        s2: { ...BUSY, visual: 'late' },
+        s11: { ...BUSY, visual: 'late', pending: 3 },
+      },
+    })
+    const narrow = (id: string) => tileOf(html, id).match(/class="hidden @max-\[122px\]:inline">([^<]*)</)![1]
+    const wide = (id: string) => tileOf(html, id).match(/class="@max-\[122px\]:hidden">([^<]*)</)![1]
+    expect(['v1', 's1', 's2', 's11'].map(narrow)).toEqual(['22:00', 'Duyệt', 'Trễ', 'Trễ'])
+    expect(['v1', 's1', 's2', 's11'].map(wide)).toEqual(['Đặt 22:00', 'Chờ duyệt', 'Trễ / xung đột', 'Trễ / xung đột'])
+    expect(openTag(html, 'v1')).toContain('aria-label="V1: Đặt 22:00"')
+    expect(openTag(html, 's1')).toContain('aria-label="S1: Chờ duyệt · 2"')
+    expect(openTag(html, 's2')).toContain('aria-label="S2: Trễ / xung đột"')
+  })
+  it('đồng hồ giờ đặt không bị ẩn ở ô hẹp', () => {
+    const clock = lanes({ views: { v1: { ...FREE, visual: 'booked', heldAt: '22:00' } } }).match(/<svg[^>]*lucide-clock[^>]*>/)![0]
+    expect(clock).not.toContain('hidden"')
+    expect(clock).not.toContain('@max-')
+  })
+  it('ô hẹp vừa chờ duyệt vừa gọi NV: ẩn chấm nháy nhường chỗ tên bàn; chỉ chờ duyệt thì còn chấm', () => {
+    const html = lanes({ views: { s1: { ...BUSY, visual: 'pending', pending: 12, calling: true }, s2: { ...BUSY, visual: 'pending', pending: 2 } } })
+    const dot = (id: string) => tileOf(html, id).match(/<span class="([^"]*)" aria-hidden="true"><span class="[^"]*animate-ping/)![1]
+    expect(dot('s1')).toContain('@max-[122px]:hidden')
+    expect(dot('s2')).not.toContain('@max-[122px]:hidden')
+  })
+  it('số mâm không bị cắt đuôi', () => {
+    const tray = lanes({ views: { s1: { ...BUSY, trayIndex: 12 } } }).match(/<span class="([^"]*)">Mâm 12</)![1]
+    expect(tray).toContain('shrink-0')
+    expect(tray).not.toContain('truncate')
   })
   it.each([true, false])('lanes=%s: ghi chú có biểu tượng, nằm trong title và cuối aria-label; không ghi chú thì giữ nguyên', (on) => {
     const html = lanes({ lanes: on, views: { s1: { ...GUEST, note: 'Sinh nhật' }, s2: GUEST } })
