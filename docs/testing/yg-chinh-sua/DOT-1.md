@@ -10,7 +10,7 @@ Cài đặt → Nhân viên.
   chạy ngay trên máy.)
 
 **Kết quả 2026-12-28:** anh Tú báo PASS Test 1, 3, 5, 6, 7 (lượt A). Test 2 và Test 8: PASS sau khi sửa. Test 4 chờ giấy (lượt B).
-Theo góp ý cùng ngày làm thêm **Test 9, 10, 11**: cần test ba bài này.
+Theo góp ý cùng ngày làm thêm **Test 9, 10, 11**: PASS. **Lượt A xong**; còn lượt B (mục 🅱, Test 4) sau khi lên mevo.vn.
 
 ## Test 1 — Hai nút ở hộp thêm món
 1. Mở bill một bàn, bấm **Gọi thêm món**.
@@ -106,7 +106,7 @@ Máy Bảo Lương in qua MEVO In nên giấy vẫn ra **mẫu cũ** tới khi l
 5. Huỷ các đặt bàn thử.
    - [ ] Ô về "Trống".
 
-## Test 9 — Khách đặt đã đến thì bàn chuyển sang đang phục vụ
+## Test 9 (PASS) — Khách đặt đã đến thì bàn chuyển sang đang phục vụ
 1. Đặt một bàn trống, giờ đến **trong 1 tiếng tới**, tên và số khách, vd "Anh Long", 6 khách.
    - [ ] Ô màu cam ghi cả tên và số khách: "Anh Long · 6 khách".
 2. Bấm ô đó → **Khách đã đến · mở mâm**. Chưa gọi món.
@@ -118,13 +118,13 @@ Máy Bảo Lương in qua MEVO In nên giấy vẫn ra **mẫu cũ** tới khi l
 4. Mở một bàn khách lẻ (không đặt trước).
    - [ ] Ô như cũ, không có tên khách.
 
-## Test 10 — Câu báo khi mất mạng lúc thêm món
+## Test 10 (PASS) — Câu báo khi mất mạng lúc thêm món
 1. F12 → Network → **Offline**, thêm món rồi bấm một trong hai nút.
    - [ ] Hiện "Thêm món không thành công, kiểm tra lại mạng!"
 2. Bật mạng lại, bấm lại nút **ngay trong hộp đó** (đừng đóng hộp gọi lại từ đầu).
    - [ ] Món vào bill đúng một lần.
 
-## Test 11 — Tab "Lượt gọi" có lịch sử duyệt
+## Test 11 (PASS) — Tab "Lượt gọi" có lịch sử duyệt
 1. Mở bill một bàn.
    - [ ] Tab giữa tên là **Lượt gọi**. Số đỏ trên tab chỉ đếm lượt chờ duyệt.
 2. Cho nhân viên hoặc khách gọi một lượt, duyệt nó.
