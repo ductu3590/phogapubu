@@ -1,4 +1,5 @@
 import type { OrderRejectReason } from '@/lib/actions/pos-order'
+import { isReviewableOrder } from '@/lib/table-status'
 
 /** Lý do từ chối đơn trên POS — MỘT nguồn chữ cho hộp chọn lý do, tab Lịch sử và Mini App. */
 export const REJECT_REASONS: { code: OrderRejectReason; label: string }[] = [
@@ -60,4 +61,46 @@ export function billHistory<S extends SessionLike>(list: S[]): { s: S; o: S['ord
     for (const o of (s.rejected_orders ?? []) as O[]) rows.push({ s, o, rejected: true })
   }
   return rows.sort((a, b) => b.o.created_at.localeCompare(a.o.created_at))
+}
+
+type CallLike = OrderLike & {
+  order_source: string
+  needs_pos_confirmation?: boolean
+  confirmed_at?: string | null
+  confirmed_by_name?: string | null
+  rejected_at?: string | null
+  rejected_by_name?: string | null
+}
+type CallSessionLike = { session_id: string; orders: CallLike[]; rejected_orders?: CallLike[] }
+
+/** approved = thu ngân đã duyệt · rejected = đã từ chối · auto = kênh "tự vào bếp", không ai phải duyệt. */
+export type CallDecision = { kind: 'approved' | 'rejected' | 'auto'; at: string | null; by: string | null }
+
+const time = (iso: string) => new Date(iso).getTime()
+
+/** Tab "Lượt gọi": lượt chờ duyệt (đứng trên) và lịch sử lượt đã xử lý, cả hai mới nhất trên cùng.
+ *  Chỉ lượt KHÁCH / NHÂN VIÊN gọi; món thu ngân ghi tay và món đặt trước không qua bước duyệt này (xem tab Lịch sử). */
+export function tableCalls<S extends CallSessionLike>(list: S[]): {
+  pending: { s: S; o: S['orders'][number] }[]
+  decided: { s: S; o: S['orders'][number]; decision: CallDecision }[]
+} {
+  type O = S['orders'][number]
+  const isCall = (o: O) => o.order_source !== 'pos' && o.order_source !== 'reservation_preorder'
+  const pending: { s: S; o: O }[] = []
+  const decided: { s: S; o: O; decision: CallDecision }[] = []
+  for (const s of list) {
+    for (const o of s.orders as O[]) {
+      if (isReviewableOrder(o)) pending.push({ s, o })
+      else if (isCall(o)) {
+        const auto = !o.confirmed_at && o.status === 'pending'
+        decided.push({ s, o, decision: { kind: auto ? 'auto' : 'approved', at: o.confirmed_at ?? null, by: o.confirmed_by_name ?? null } })
+      }
+    }
+    for (const o of (s.rejected_orders ?? []) as O[]) {
+      if (isCall(o)) decided.push({ s, o, decision: { kind: 'rejected', at: o.rejected_at ?? null, by: o.rejected_by_name ?? null } })
+    }
+  }
+  pending.sort((a, b) => time(b.o.created_at) - time(a.o.created_at))
+  decided.sort((a, b) => time(b.decision.at ?? b.o.created_at) - time(a.decision.at ?? a.o.created_at))
+  return { pending, decided }
 }

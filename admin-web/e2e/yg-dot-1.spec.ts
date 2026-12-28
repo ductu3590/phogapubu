@@ -4,7 +4,7 @@
 // thật. Chế độ trình duyệt nạp trang in vào khung ẩn; Chromium chạy ngầm không in, test chỉ bắt địa chỉ trang.
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { anonClient, openWalkInSession, readRunState, recordOpenSessionOnTable, serviceClient, simpleMenuItemId, userClient } from './seed'
+import { anonClient, e2eCustomerName, openWalkInSession, readRunState, recordOpenSessionOnTable, recordReservationByName, serviceClient, simpleMenuItemId, userClient } from './seed'
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/rest/v1/rpc/get_print_mode*', (route) => route.fulfill({ json: 'browser' }))
@@ -108,7 +108,7 @@ test('mất phản hồi sau khi máy chủ đã lưu → khoá giỏ → bấm 
     else await route.continue()
   })
   await sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' }).click()
-  await expect(sheet.getByRole('alert')).toHaveText('Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.')
+  await expect(sheet.getByRole('alert')).toHaveText('Thêm món không thành công, kiểm tra lại mạng!')
   expect(dropped).toBe(1)
   await expect(sheet.locator('div.grid button').first()).toBeDisabled()
   await expect(sheet.getByRole('button', { name: `Thêm ${name}` })).toBeDisabled()
@@ -127,7 +127,7 @@ test('đóng hộp lúc chưa rõ đã lưu → POS nhắc xem lại bill', asyn
   let on = true
   await page.route('**/admin/pos**', (route) => on && route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue())
   await sheet.getByRole('button', { name: 'Thêm, không in' }).click()
-  await expect(sheet.getByRole('alert')).toContainText('Chưa rõ món đã lưu hay chưa')
+  await expect(sheet.getByRole('alert')).toContainText('Thêm món không thành công, kiểm tra lại mạng!')
   on = false
   await sheet.getByRole('button', { name: 'Đóng' }).first().click()
   await expect(sheet).toHaveCount(0)
@@ -145,7 +145,7 @@ test('rút mạng thật: câu báo hiện trong hộp, không bật bảng lỗ
   const name = await pick(page, sheet, 2, [seeded])
   await context.setOffline(true)
   await sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' }).click()
-  await expect(sheet.getByRole('alert')).toHaveText('Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.')
+  await expect(sheet.getByRole('alert')).toHaveText('Thêm món không thành công, kiểm tra lại mạng!')
   await page.waitForTimeout(3_000)
   await page.screenshot({ path: info.outputPath('rut-mang.png') })
   await context.setOffline(false)
@@ -261,8 +261,8 @@ test('bố cục: hộp thêm món và dòng gộp vừa màn hình, không bị
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Trang bị tràn ngang').toBe(true)
 })
 
-/** Tài khoản nhân viên phục vụ của Bảo Lương gọi món cho một bàn trống, đúng RPC màn /staff dùng. */
-async function staffOrder() {
+/** Tài khoản nhân viên phục vụ của Bảo Lương gọi món cho một bàn trống (hoặc gọi thêm ở `onTable`), đúng RPC màn /staff dùng. */
+async function staffOrder(onTable?: string) {
   const admin = serviceClient()
   const { storeId, tableIds } = readRunState()
   const { data: op } = await admin.from('mevo_operators').select('user_id, display_name').eq('store_id', storeId).eq('role', 'store_staff').eq('is_active', true).limit(1).single()
@@ -275,7 +275,7 @@ async function staffOrder() {
   const items = [{ menu_item_id: await simpleMenuItemId(admin, storeId), quantity: 1, note: null, topping_ids: [], variant_id: null }]
   let error = 'không có bàn trống'
   for (const t of tables ?? []) {
-    if (used.has(t.id) || tableIds.includes(t.id)) continue
+    if (onTable ? t.id !== onTable : used.has(t.id) || tableIds.includes(t.id)) continue
     const res = await userClient(login.session!).rpc('staff_create_order', { p_table_id: t.id, p_items: items, p_payment_method: 'cash', p_client_request_id: randomUUID(), p_note: null })
     if (res.error) { error = res.error.message; continue }
     await recordOpenSessionOnTable(t.id)
@@ -295,11 +295,28 @@ test('tên người gọi: lượt chờ duyệt, phiếu bếp, lịch sử, m�
   await page.screenshot({ path: info.outputPath('ten-viec-can-xu-ly.png') })
 
   await page.locator(`button[data-table-id="${tableId}"]`).click()
-  await bill(page).getByRole('tab', { name: /^Lượt gọi mới/ }).click()
+  await bill(page).getByRole('tab', { name: /^Lượt gọi/ }).click()
   await expect(bill(page).getByText(`NV: ${name}`)).toBeVisible()
   await page.screenshot({ path: info.outputPath('ten-luot-goi-moi.png') })
   await bill(page).getByRole('button', { name: 'Duyệt & in bếp' }).click()
   await expect.poll(() => prints.length).toBe(1)
+
+  // Lịch sử duyệt nằm cùng tab: lượt vừa duyệt, rồi một lượt mới (đứng trên), rồi từ chối nó.
+  const decided = bill(page).getByRole('region', { name: 'Lịch sử duyệt' })
+  await expect(decided.locator('li')).toHaveCount(1)
+  await expect(decided.locator('li').first()).toContainText(/Đã duyệt lúc \d\d:\d\d · /)
+  await staffOrder(tableId)
+  const waiting = bill(page).getByRole('list', { name: 'Lượt chờ duyệt' })
+  await expect(waiting).toBeVisible({ timeout: 60_000 })
+  expect((await waiting.boundingBox())!.y).toBeLessThan((await decided.boundingBox())!.y)
+  await page.screenshot({ path: info.outputPath('luot-goi-moi-tren-lich-su.png') })
+  await waiting.getByRole('button', { name: 'Từ chối lượt' }).click()
+  const reject = page.locator('dialog[open]')
+  await reject.getByText('Hết đồ', { exact: true }).click()
+  await reject.locator('button').last().click()
+  await expect(decided.locator('li')).toHaveCount(2)
+  await expect(decided.locator('li').first()).toContainText(/Đã từ chối lúc \d\d:\d\d · .*Hết đồ/)
+  await page.screenshot({ path: info.outputPath('luot-goi-lich-su.png') })
 
   const slip = await page.context().newPage()
   await slip.goto(prints[0])
@@ -316,6 +333,49 @@ test('tên người gọi: lượt chờ duyệt, phiếu bếp, lịch sử, m�
   await expect(slip.locator('.lien')).toContainText('Thu ngân: Chủ quán')
 
   await bill(page).getByRole('tab', { name: 'Lịch sử' }).click()
-  await expect(bill(page).getByText(name)).toBeVisible()
+  await expect(bill(page).getByText(name).first()).toBeVisible()
   await page.screenshot({ path: info.outputPath('ten-lich-su.png') })
+})
+
+test('khách đặt đã đến: ô Sơ đồ, Timeline, hoá đơn cùng hiện đang phục vụ + tên + số khách, dù chưa gọi món', async ({ page }, info) => {
+  const e2e = new Set(readRunState().tableIds)
+  const customer = e2eCustomerName('đã đến')
+  await page.goto('/admin/pos')
+  await page.getByRole('tab', { name: 'Sơ đồ', exact: true }).click()
+  const free = page.locator('button[data-table-id][data-visual-state="free"]')
+  await expect(free.first()).toBeVisible({ timeout: 60_000 })
+  const table = (await free.evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-table-id')!, label: e.getAttribute('aria-label') ?? '' }))))
+    .find((t) => !e2e.has(t.id) && t.label.endsWith(': Trống'))!
+  const name = table.label.slice(0, -': Trống'.length)
+
+  await page.getByRole('button', { name: 'Đặt bàn mới' }).click()
+  const form = dialog(page, 'Đặt bàn mới')
+  await form.getByRole('button', { name, exact: true }).click()
+  await form.getByLabel('Tên khách').fill(customer)
+  await form.getByLabel('Số điện thoại').fill('0900000000')
+  await form.getByLabel('Số khách').fill('6')
+  const at = new Date(Math.ceil((Date.now() + 30 * 60_000) / 300_000) * 300_000 + 7 * 3_600_000).toISOString().slice(0, 16)
+  await form.getByLabel('Giờ đến').fill(at)
+  await form.getByRole('button', { name: 'Tạo đặt bàn' }).click()
+  await expect(form).toHaveCount(0)
+  expect(await recordReservationByName(customer)).toBe(1)
+
+  await page.locator('aside[aria-label="Tiếp nhận khách"]').getByRole('button', { name: 'Khách đã đến · mở mâm' }).click()
+  const tile = page.locator(`button[data-table-id="${table.id}"]`)
+  await expect(tile).toHaveAttribute('data-visual-state', 'serving', { timeout: 30_000 })
+  await recordOpenSessionOnTable(table.id)
+  await expect(tile).toHaveAttribute('aria-label', `${name}: Đang phục vụ, ${customer} · 6 khách`)
+  await expect(tile).toContainText('· 6 khách')
+  await page.screenshot({ path: info.outputPath('da-den-so-do.png') })
+  if (!await bill(page).isVisible()) await tile.click()
+  await expect(bill(page)).toContainText(`${customer} · 6 khách`)
+  await page.screenshot({ path: info.outputPath('da-den-hoa-don.png') })
+
+  await page.getByRole('tab', { name: 'Timeline', exact: true }).click()
+  const bar = page.getByRole('button', { name: new RegExp(`${customer} \\(6K\\)`) })
+  await expect(bar).toBeVisible()
+  await bar.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('da-den-timeline.png') })
+  await page.getByRole('tab', { name: 'Danh sách', exact: true }).click()
+  await expect(page.getByRole('row').filter({ hasText: customer })).toContainText('Đang phục vụ')
 })

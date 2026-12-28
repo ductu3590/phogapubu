@@ -45,7 +45,7 @@ describe('trạng thái gửi của hộp thêm món', () => {
 
   it('chưa rõ: giỏ vẫn khoá, cả lúc gửi lại; câu trả lời chắc chắn mới mở', () => {
     const unsure = sendFailed(sendStarted(SEND_IDLE), lost)
-    expect(unsure).toEqual({ sending: false, unsure: true, error: 'Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.' })
+    expect(unsure).toEqual({ sending: false, unsure: true, error: 'Thêm món không thành công, kiểm tra lại mạng!' })
     expect(cartLocked(unsure)).toBe(true)
     const again = sendStarted(unsure)
     expect(again).toEqual({ sending: true, unsure: true, error: null })

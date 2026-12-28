@@ -89,3 +89,17 @@ describe('tableVisualState (quy ước màu 2026-10-02)', () => {
     expect(tableVisualState(phien(['confirmed']), { prearrivalReserved: true })).toBe('serving')
   })
 })
+
+describe('khách đặt trước đã đến (anh Tú 2026-12-28)', () => {
+  const den = { ...phien([]), guest_name: 'Anh Long', party_size: 6 }
+  it('chưa gọi món vẫn là đang phục vụ', () => {
+    expect(tableVisualState(den)).toBe('serving')
+  })
+  it('có lượt chờ duyệt thì chờ duyệt vẫn thắng', () => {
+    expect(tableVisualState({ ...phien(['pending']), guest_name: 'Anh Long', party_size: 6 })).toBe('pending')
+  })
+  it('phiên đã đóng thì không còn đang phục vụ; mâm mở tay chưa gọi món vẫn trống', () => {
+    expect(tableVisualState({ ...phien([], 'closed'), guest_name: 'Anh Long' })).toBe('free')
+    expect(tableVisualState({ ...phien([]), guest_name: null })).toBe('free')
+  })
+})

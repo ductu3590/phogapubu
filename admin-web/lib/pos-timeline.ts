@@ -3,6 +3,7 @@
 // Màu thanh đọc cùng bảng TABLE_STATE với sơ đồ bàn (components/ui/status.ts).
 
 import type { TableVisualState } from '@/components/ui/status'
+import type { SessionGuestFields } from '@/lib/session-guest'
 import { tableVisualState } from '@/lib/table-status'
 
 const MIN = 60_000
@@ -32,7 +33,7 @@ const FALLBACK_HOLD_MINUTES = 120
 export type ServingPeriod = { open: string; close: string }
 export type TimelineWindow = { start: number; end: number }
 
-export type TimelineSession = {
+export type TimelineSession = SessionGuestFields & {
   session_id: string
   status: string
   opened_at: string

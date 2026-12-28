@@ -72,6 +72,10 @@ Tạm tính                                   15.000đ
 - **[Đề xuất]** Khách vãng lai: thu ngân bấm bút chì ở đầu hoá đơn để gõ; không bắt buộc.
 - **[Quán, anh Tú 2026-12-28, làm luôn ở Đợt 1]** Bàn đã có khách đặt cho hôm nay đổi màu ngay khi đặt xong, hiện đồng hồ + giờ đặt + tên khách.
   Chỉ là hiển thị: luật giữ bàn vẫn từ 60 phút trước giờ đến.
+- **[Quán, anh Tú 2026-12-28, làm luôn ở Đợt 1]** Khách đặt đã đến: bàn là "Đang phục vụ" dù chưa gọi món; tên + số khách hiện ở ô Sơ đồ,
+  Timeline, Danh sách, đầu hoá đơn. Nguồn: `guest_name`, `party_size` của `list_open_table_sessions` (mig 158), giao diện đọc qua
+  `lib/session-guest.ts`. Đợt 2 chỉ còn thêm tên gõ tay: trong hàm đó đổi thành `COALESCE(tên gõ tay, tên đặt bàn)`; giao diện không phải sửa.
+  Nhập mâm (`close_reason = 'merged'`) hiện làm mất tên đặt bàn của mâm nguồn, Đợt 2 xử lý luôn.
 
 ### 4.3 Ghi chú bàn (gạch 2) [Quán: bàn đang ngồi]
 

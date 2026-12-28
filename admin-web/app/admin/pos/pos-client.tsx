@@ -79,6 +79,7 @@ import {
   type ReservationPreorderRow,
 } from '@/lib/actions/reservation-preorders'
 import { buildTimeline, clock, timelineWindow, type ServingPeriod, type TimelineBar } from '@/lib/pos-timeline'
+import { tableDot } from '@/lib/table-status'
 import { cn } from '@/lib/utils'
 import { heldTableIdsForReservationWindow } from '../reservations/reservation-table-picker'
 import { useFloorLayout } from './use-floor-layout'
@@ -523,7 +524,7 @@ export default function PosClient({
   }), [placed, floor.draft.areas, gridAreaFilter, gridStatus, gridQuery, gridCtx])
   const gridCounts = useMemo(() => gridStatusCounts(placed, floor.draft.areas, gridAreaFilter, gridCtx), [placed, floor.draft.areas, gridAreaFilter, gridCtx])
 
-  const servingCount = openSessions.filter((s) => s.order_count > 0).length
+  const servingCount = openSessions.filter((s) => tableDot(s) === 'busy').length
   const bookedSoon = [...reservationBars.values()].filter((b) => b.state === 'booked').length
 
   // ─── Thao tác ────────────────────────────────────────────────────────────

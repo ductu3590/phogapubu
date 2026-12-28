@@ -1,6 +1,6 @@
 # Yên Garden chỉnh sửa sau cài đặt — Đợt 1: hoá đơn và thêm món
 
-**Trước khi test:** migration 156, 157 đã áp lên DB (2026-12-28). Test trên **Bảo Lương** bằng bản web của nhánh
+**Trước khi test:** migration 156, 157, 158 đã áp lên DB (2026-12-28). Test trên **Bảo Lương** bằng bản web của nhánh
 (`http://localhost:3000`), xong thì đóng bàn test. Muốn phiếu ghi tên thật thay vì "Nhân viên phục vụ", đặt tên hiển thị ở
 Cài đặt → Nhân viên.
 
@@ -9,7 +9,8 @@ Cài đặt → Nhân viên.
 - **Lượt B, sau khi lên mevo.vn:** test các mục 🅱, bằng giấy thật và rút mạng thật. (Rút mạng ở bản `localhost` không giống thật vì web
   chạy ngay trên máy.)
 
-**Kết quả 2026-12-28:** anh Tú báo PASS Test 1, 3, 5, 6, 7 (lượt A). Test 2 và Test 4 đã sửa theo góp ý, test lại; thêm **Test 8**.
+**Kết quả 2026-12-28:** anh Tú báo PASS Test 1, 3, 5, 6, 7 (lượt A). Test 2 và Test 8: PASS sau khi sửa. Test 4 chờ giấy (lượt B).
+Theo góp ý cùng ngày làm thêm **Test 9, 10, 11**: cần test ba bài này.
 
 ## Test 1 — Hai nút ở hộp thêm món
 1. Mở bill một bàn, bấm **Gọi thêm món**.
@@ -31,11 +32,11 @@ Cài đặt → Nhân viên.
 8. Làm lại bước 6 với **Khách lẻ** trên một bàn trống.
    - [ ] Bàn mở, bill hiện món, ra một phiếu bếp.
 
-## Test 2 (test lại) — Mạng yếu không ghi món hai lần (quan trọng nhất)
+## Test 2 (PASS) — Mạng yếu không ghi món hai lần (quan trọng nhất)
 Ở `localhost`: bấm F12 → tab **Network** → chỗ "No throttling" chọn **Offline** thay cho rút dây. 🅱 Làm lại bằng rút mạng thật trên mevo.vn.
 1. Mở hộp thêm món, chọn 2 món. **Tắt mạng**, bấm **Thêm & in phiếu bếp**.
    - [ ] KHÔNG hiện bảng lỗi "Console TypeError: Failed to fetch" đè lên màn hình.
-   - [ ] Trong hộp hiện "Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng."
+   - [ ] Trong hộp hiện "Thêm món không thành công, kiểm tra lại mạng!" (câu mới, xem Test 10).
    - [ ] Không thêm, bớt được món trong giỏ.
 2. Cắm lại mạng, bấm nút **kia** (Thêm, không in).
    - [ ] Hộp đóng. Bill chỉ có 2 món đó **một lần**.
@@ -79,7 +80,7 @@ Máy Bảo Lương in qua MEVO In nên giấy vẫn ra **mẫu cũ** tới khi l
 
 ## Test 6 — Tên người gọi
 1. Nhân viên có tên gọi món từ điện thoại.
-   - [ ] Lượt chờ duyệt ở POS ghi "NV: <tên>" (cả ở Việc cần xử lý và tab Lượt gọi mới).
+   - [ ] Lượt chờ duyệt ở POS ghi "NV: <tên>" (cả ở Việc cần xử lý và tab Lượt gọi).
 2. Duyệt & in.
    - [ ] Tab Lịch sử ghi "<tên> · Lượt #..".
    - [ ] 🅱 Phiếu bếp ghi "NV: <tên>".
@@ -105,7 +106,37 @@ Máy Bảo Lương in qua MEVO In nên giấy vẫn ra **mẫu cũ** tới khi l
 5. Huỷ các đặt bàn thử.
    - [ ] Ô về "Trống".
 
+## Test 9 — Khách đặt đã đến thì bàn chuyển sang đang phục vụ
+1. Đặt một bàn trống, giờ đến **trong 1 tiếng tới**, tên và số khách, vd "Anh Long", 6 khách.
+   - [ ] Ô màu cam ghi cả tên và số khách: "Anh Long · 6 khách".
+2. Bấm ô đó → **Khách đã đến · mở mâm**. Chưa gọi món.
+   - [ ] **Sơ đồ:** ô chuyển màu xanh lá "Đang phục vụ", vẫn có "Anh Long · 6 khách", tiền 0đ.
+   - [ ] **Timeline:** cột bàn ghi "Anh Long · 6 khách" và "Phục vụ"; thanh xanh ghi "Anh Long (6K)".
+   - [ ] **Danh sách** và đầu hoá đơn cũng có tên, số khách.
+3. Gọi vài món.
+   - [ ] Tiền hiện trong ô, tên và số khách còn nguyên.
+4. Mở một bàn khách lẻ (không đặt trước).
+   - [ ] Ô như cũ, không có tên khách.
+
+## Test 10 — Câu báo khi mất mạng lúc thêm món
+1. F12 → Network → **Offline**, thêm món rồi bấm một trong hai nút.
+   - [ ] Hiện "Thêm món không thành công, kiểm tra lại mạng!"
+2. Bật mạng lại, bấm lại nút **ngay trong hộp đó** (đừng đóng hộp gọi lại từ đầu).
+   - [ ] Món vào bill đúng một lần.
+
+## Test 11 — Tab "Lượt gọi" có lịch sử duyệt
+1. Mở bill một bàn.
+   - [ ] Tab giữa tên là **Lượt gọi**. Số đỏ trên tab chỉ đếm lượt chờ duyệt.
+2. Cho nhân viên hoặc khách gọi một lượt, duyệt nó.
+   - [ ] Lượt xuống mục **Lịch sử duyệt**: món, tiền, ai gọi, "Đã duyệt lúc HH:mm · <người duyệt>".
+3. Gọi thêm một lượt nữa.
+   - [ ] Lượt mới nằm **trên cùng**, có nút Duyệt / Từ chối; lịch sử ở dưới.
+4. Từ chối lượt đó, chọn lý do.
+   - [ ] Vào Lịch sử duyệt: tiền gạch ngang, "Đã từ chối lúc HH:mm · <người> · <lý do>". Hoá đơn không tính tiền lượt này.
+
 ## Biết trước
+- Món thu ngân tự thêm và món đặt trước không qua bước duyệt nên không nằm ở tab Lượt gọi; xem ở tab Lịch sử.
+- Nhập bàn có khách đặt vào một mâm khác thì tên khách không đi theo sang mâm đích (Đợt 2 cho gõ tên tay).
 - Bàn đang có khách mà tối nay có người đặt: ô vẫn hiện màu đang phục vụ, không hiện giờ đặt.
 - Món chỉ gọi một lượt không còn ghi số lượt và giờ ngay trên dòng; xem ở tab Lịch sử.
 - Hộp **Từ chối đơn** vẫn hiện lỗi phía sau hộp như trước (làm riêng, phiên khác đang sửa phần này).

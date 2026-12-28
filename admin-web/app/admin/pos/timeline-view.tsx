@@ -9,6 +9,7 @@ import type { OpenTableSession } from '@/lib/actions/table-session'
 import type { ReservationRow } from '@/lib/actions/reservations'
 import type { AreaPlacedTable, TableArea } from '@/lib/area-layout'
 import { clock, hourTicks, percentOf, type TimelineBar, type TimelineWindow } from '@/lib/pos-timeline'
+import { guestLabel, guestShortLabel, sessionGuest } from '@/lib/session-guest'
 import type { TrayAssignment } from '@/lib/tray-colors'
 import { cn } from '@/lib/utils'
 import { areaColorClasses } from '@/lib/area-colors'
@@ -28,9 +29,12 @@ const HATCH = 'bg-[repeating-linear-gradient(135deg,rgb(255_247_237)_0,rgb(255_2
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
-// Nhãn ngắn ở cột bàn (bản Stitch: "Đang ăn", "Đã đặt", "Trống"…).
+/** Bề rộng nút "+ Mở bàn" (~92px) quy ra thời gian trên thước. */
+const OPEN_BUTTON_MS = (92 / HOUR_PX) * 3_600_000
+
+// Nhãn ngắn ở cột bàn ("Phục vụ", "Đã đặt", "Trống"…).
 const SHORT_STATE: Record<TableVisualState, string> = {
-  serving: 'Đang ăn',
+  serving: 'Phục vụ',
   booked: 'Đã đặt',
   pending: 'Chờ duyệt',
   late: 'Trễ',
@@ -143,6 +147,7 @@ export default function TimelineView({
       const title = bar.state === 'pending' ? `Chờ duyệt · ${pending}` : bar.state === 'late' ? 'Quá hạn · còn tiền' : s.order_count > 0 ? `${s.order_count} đơn` : 'Chưa gọi món'
       // Tên trước, trạng thái sau: thanh hẹp thì vẫn còn đọc được đây là bàn / mâm nào.
       const name = tray ? `Mâm ${tray.index}` : s.table_number
+      const guest = sessionGuest(s)
       const picked = pickedSessionIds.has(s.session_id)
       const selected = selectedSessionId === s.session_id || picked
       return (
@@ -150,7 +155,7 @@ export default function TimelineView({
           key={bar.key}
           type="button"
           style={style}
-          title={`${tray ? `Mâm ${tray.index} · ` : ''}${s.table_number} · mở ${clock(new Date(s.opened_at).getTime())} · ${title} · ${dong(s.unpaid_total)}`}
+          title={`${tray ? `Mâm ${tray.index} · ` : ''}${s.table_number}${guest ? ` · ${guestLabel(guest)}` : ''} · mở ${clock(new Date(s.opened_at).getTime())} · ${title} · ${dong(s.unpaid_total)}`}
           onClick={(e) => onSelectSession(s.session_id, e.ctrlKey || e.metaKey)}
           className={cn(
             '@container absolute flex min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-md border px-2.5 text-left text-[13px] leading-tight shadow-sm transition-[box-shadow,filter] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900',
@@ -167,8 +172,9 @@ export default function TimelineView({
           {tray && <Link2 className="size-3.5 shrink-0 opacity-90" aria-hidden />}
           <span className="shrink-0 font-bold">{name}</span>
           <span className="hidden shrink-0 rounded bg-black/20 px-1.5 text-[12px] font-semibold tabular @[13rem]:inline">{clock(new Date(s.opened_at).getTime())}</span>
-          <span className="min-w-0 flex-1 truncate font-semibold opacity-95">{title}</span>
-          <span className="hidden shrink-0 font-bold tabular @[10rem]:inline">{dong(s.unpaid_total)}</span>
+          <span className="min-w-0 flex-1 truncate font-semibold opacity-95">{guest ? `${guestShortLabel(guest)} · ${title}` : title}</span>
+          {/* Có tên khách thì nhường chỗ cho tên: tiền chỉ hiện khi thanh đủ dài. */}
+          <span className={cn('hidden shrink-0 font-bold tabular', guest ? '@[18rem]:inline' : '@[10rem]:inline')}>{dong(s.unpaid_total)}</span>
         </button>
       )
     }
@@ -217,10 +223,11 @@ export default function TimelineView({
   const laneCount = (bars: TimelineBar[]) => Math.max(1, ...bars.map((b) => b.lane + 1))
 
   // "+ Mở bàn" (anh Tú 2026-11-16, thay "+ Đặt lúc"): bàn trống thì một nút ở vạch "bây giờ" → mở khách lẻ
-  // trên đúng bàn đó. Có thanh đặt bàn đang phủ "bây giờ" (khách hẹn trễ) thì nút lùi ra sau thanh cho khỏi đè.
+  // trên đúng bàn đó. Có thanh đặt bàn phủ "bây giờ" hoặc bắt đầu ngay sau đó (trong bề rộng nút) thì nút lùi ra sau
+  // thanh, kẻo đè mất tên khách.
   const openButton = (tableId: string, bars: TimelineBar[]) => {
     if (!onOpenTable || !openableTableIds.has(tableId)) return null
-    const covering = bars.filter((b) => b.lane === 0 && b.start <= now && b.end > now)
+    const covering = bars.filter((b) => b.lane === 0 && b.start <= now + OPEN_BUTTON_MS && b.end > now)
     const at = Math.max(now, ...covering.map((b) => b.end))
     if (at >= window.end) return null
     return (
@@ -332,8 +339,9 @@ export default function TimelineView({
                   const state: TableVisualState = sessionBar ? sessionBar.state : nextBooking ? nextBooking.state : 'free'
                   const session = sessionBar?.sessionId ? sessionsById.get(sessionBar.sessionId) : undefined
                   const booking = nextBooking?.reservationId ? reservationsById.get(nextBooking.reservationId) : undefined
+                  const guest = sessionGuest(session)
                   const sub = session
-                    ? `Mở ${clock(new Date(session.opened_at).getTime())}`
+                    ? guest ? guestLabel(guest) : `Mở ${clock(new Date(session.opened_at).getTime())}`
                     : booking ? `Hẹn ${clock(new Date(booking.arrivalAt).getTime())} · ${booking.partySize} khách` : 'Sẵn sàng đón khách'
                   return row(t.id, t.table_number, sub, bars, t.id, state)
                 })}

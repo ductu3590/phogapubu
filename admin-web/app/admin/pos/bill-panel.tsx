@@ -16,6 +16,7 @@ import { isReviewableOrder, orderRound } from '@/lib/pos-work-queue'
 import { clock } from '@/lib/pos-timeline'
 import { callerName, orderCallerLabel } from '@/lib/order-caller'
 import { staleOrderLabel } from '@/lib/pos-offline-watch'
+import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { tableVisualState } from '@/lib/table-status'
 import type { TrayAssignment } from '@/lib/tray-colors'
 import { Button, IconButton } from '@/components/ui/button'
@@ -25,7 +26,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import { cn } from '@/lib/utils'
 import { filterBillLines, groupBillLines, lineAmount, type BillLot } from '@/lib/bill-lines'
-import { billHistory, rejectReasonLabel, type BillEditResult } from '@/lib/pos-bill-history'
+import { billHistory, rejectReasonLabel, tableCalls, type BillEditResult, type CallDecision } from '@/lib/pos-bill-history'
 import type { MoveTarget } from '@/lib/table-move'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import DiscountDialog from './discount-dialog'
@@ -56,9 +57,9 @@ const gio = (iso: string) => clock(new Date(iso).getTime())
 
 type Tab = 'bill' | 'new' | 'prints'
 
-// Nhãn ngắn trên đầu bill (bản Stitch: "ĐANG ĂN") — nhãn dài đè mất tên mâm.
+// Nhãn ngắn trên đầu bill — nhãn dài đè mất tên mâm.
 const BILL_STATE: Record<TableVisualState, string> = {
-  serving: 'Đang ăn',
+  serving: 'Phục vụ',
   booked: 'Đã đặt',
   pending: 'Chờ duyệt',
   late: 'Quá hạn',
@@ -158,7 +159,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
     : list.length === 1
       ? 'Phiên hết hạn không giảm giá được'
       : `Phiên hết hạn không giảm giá được: ${expired.map((s) => name(s)).join(', ')}`
-  const pending = list.flatMap((s) => s.orders.filter(isReviewableOrder).map((o) => ({ s, o })))
+  const { pending, decided } = tableCalls(list)
   // Nhãn của lượt chờ lâu nhất (nếu đã chờ đủ lâu) — hiện ở hộp cảnh báo của tab Hoá đơn.
   const oldestPendingMs = pending.reduce((m, p) => Math.min(m, new Date(p.o.created_at).getTime()), Infinity)
   const oldestPendingLabel = pending.length > 0 ? staleOrderLabel(oldestPendingMs, props.now) : null
@@ -261,13 +262,13 @@ export default function PosBillPanel(props: PosBillPanelProps) {
   }
 
   const visual = list.length === 1 ? tableVisualState(list[0]) : 'serving'
+  const guest = list.length === 1 ? sessionGuest(list[0]) : null
   const meta = list.length === 1
-    ? `Mở lúc ${gio(list[0].opened_at)} · ${list[0].opened_by === 'staff' ? 'nhân viên mở' : 'khách quét QR'}`
+    ? `${guest ? `${guestLabel(guest)} · ` : ''}Mở lúc ${gio(list[0].opened_at)} · ${list[0].opened_by === 'staff' ? 'nhân viên mở' : 'khách quét QR'}`
     : list.map((s) => name(s)).join(' + ')
 
   // Đơn đã huỷ (nếu có) không vào hoá đơn — tiền món bị từ chối không được cộng vào dòng gộp.
   const settled = list.flatMap((s) => s.orders.filter((o) => !isReviewableOrder(o) && o.status !== 'cancelled').map((o) => ({ s, o })))
-  // list_open_table_sessions KHÔNG trả confirmed_at (kiểu SessionOrderRow khai thừa) → không lọc theo nó.
   // Lượt khách / nhân viên gọi đã qua bước duyệt (không còn 'pending') = đã in 2 liên lúc duyệt.
   // Tab Lịch sử = MỌI lượt gọi của bàn (mới nhất trên cùng), ghi rõ ai gọi.
   // Gồm cả lượt bị từ chối (mig 089) — Lịch sử phải đầy đủ để đối chứng; tab Hoá đơn không có chúng.
@@ -310,7 +311,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
         <div role="tablist" aria-label="Nội dung bill" className="grid shrink-0 grid-cols-3 border-b border-slate-200 bg-white">
           {([
             ['bill', `Hoá đơn (${lines.length})`, 0],
-            ['new', 'Lượt gọi mới', pending.length],
+            ['new', 'Lượt gọi', pending.length],
             ['prints', 'Lịch sử', 0],
           ] as const).map(([value, label, count]) => (
             <button
@@ -420,10 +421,12 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       )}
 
       {tab === 'new' && (
-        pending.length === 0 ? (
-          <EmptyState>Không có lượt nào chờ duyệt.</EmptyState>
+        pending.length === 0 && decided.length === 0 ? (
+          <EmptyState>Bàn này chưa có lượt gọi nào.</EmptyState>
         ) : (
-          <ul className="space-y-3">
+          <>
+          {pending.length === 0 && <p className="text-[13px] text-slate-500">Không có lượt nào chờ duyệt.</p>}
+          {pending.length > 0 && <ul aria-label="Lượt chờ duyệt" className="space-y-3">
             {pending.map(({ s, o }) => {
               const staff = o.order_source === 'staff'
               const stale = staleOrderLabel(new Date(o.created_at).getTime(), props.now)
@@ -462,7 +465,18 @@ export default function PosBillPanel(props: PosBillPanelProps) {
               )
             })}
             <li className="text-[13px] text-slate-500">Duyệt xong in 2 liên: phiếu bếp + phiếu đặt ở bàn khách.</li>
-          </ul>
+          </ul>}
+          {decided.length > 0 && (
+            <section aria-label="Lịch sử duyệt" className="mt-4">
+              <h3 className="text-[11px] font-bold tracking-wide text-slate-500 uppercase">Lịch sử duyệt ({decided.length})</h3>
+              <ul className="mt-2 space-y-2">
+                {decided.map(({ s, o, decision }) => (
+                  <DecidedCall key={o.id} order={o} decision={decision} label={orderLabel(s, o)} sessionName={list.length > 1 ? name(s) : undefined} />
+                ))}
+              </ul>
+            </section>
+          )}
+          </>
         )
       )}
 
@@ -509,6 +523,38 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       )}
     </Khung>
     </>
+  )
+}
+
+const DECISION: Record<CallDecision['kind'], { label: string; className: string }> = {
+  approved: { label: 'Đã duyệt', className: 'text-emerald-700' },
+  rejected: { label: 'Đã từ chối', className: 'text-red-700' },
+  auto: { label: 'Tự vào bếp, không cần duyệt', className: 'text-slate-600' },
+}
+
+/** Một lượt đã xử lý ở tab Lượt gọi: ai gọi, gọi món gì, ai duyệt / từ chối lúc nào. */
+export function DecidedCall({ order: o, decision, label, sessionName }: {
+  order: SessionOrderRow
+  decision: CallDecision
+  label: string
+  sessionName?: string
+}) {
+  const rejected = decision.kind === 'rejected'
+  const { label: verdict, className } = DECISION[decision.kind]
+  const reason = rejected ? rejectReasonLabel(o.rejection_reason_code, o.rejection_reason_note) : null
+  const detail = [decision.at ? `lúc ${gio(decision.at)}` : null, callerName(decision.by)].filter(Boolean).join(' · ')
+  return (
+    <li className={cn('rounded-lg border px-3 py-2.5 text-sm', rejected ? 'border-red-200 bg-red-50/60' : 'border-slate-200 bg-white')}>
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="min-w-0"><b className="font-semibold text-slate-900">{label}</b><span className="text-slate-500"> · {gio(o.created_at)}{sessionName ? ` · ${sessionName}` : ''}</span></span>
+        <span className={cn('shrink-0 font-semibold tabular', rejected ? 'text-slate-500 line-through' : 'text-slate-900')}>{dong(o.total_amount)}</span>
+      </p>
+      <p className="text-[13px] text-slate-500">{orderCallerLabel(o.order_source, o.created_by_name)}</p>
+      <p className="mt-0.5 text-slate-700">{o.items.map((i) => `${i.quantity}x ${i.name}${i.void_type === 'cancelled' ? ' (đã bỏ)' : ''}`).join(', ')}</p>
+      <p className={cn('mt-1 text-[13px]', className)}>
+        <b className="font-semibold">{verdict}</b>{detail ? ` ${detail}` : ''}{reason ? ` · ${reason}` : ''}
+      </p>
+    </li>
   )
 }
 

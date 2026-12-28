@@ -72,7 +72,7 @@ describe('ManualOrderSheet — gửi món', () => {
   it('câu lỗi nằm ở chân hộp (role="alert"), hai nút vẫn bấm được', () => {
     const html = renderToStaticMarkup(<AddItemsFooter {...footer({ error: UNSURE_MESSAGE })} />)
     expect(html).toContain('role="alert"')
-    expect(html).toContain('Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.')
+    expect(html).toContain('Thêm món không thành công, kiểm tra lại mạng!')
     expect(html).not.toContain('disabled=""')
     expect(renderToStaticMarkup(<AddItemsFooter {...footer()} />)).not.toContain('role="alert"')
   })

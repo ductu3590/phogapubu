@@ -11,7 +11,7 @@ export type AddItemsFailure = {
 }
 export type AddItemsResult = { ok: true } | AddItemsFailure
 
-export const UNSURE_MESSAGE = 'Chưa rõ món đã lưu hay chưa. Bấm lại để kiểm tra, không tạo trùng.'
+export const UNSURE_MESSAGE = 'Thêm món không thành công, kiểm tra lại mạng!'
 export const UNSURE_CLOSED_BANNER = 'Chưa rõ món vừa gửi đã lưu hay chưa. Xem lại bill trước khi thêm tiếp.'
 
 /** Lỗi của RPC thêm món. Không có mã Postgres / PostgREST = không tới được DB hoặc mất phản hồi giữa đường. */

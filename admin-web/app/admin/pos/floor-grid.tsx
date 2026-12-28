@@ -10,6 +10,7 @@ import { STATUS_TONE_CLASSES, TABLE_STATE } from '@/components/ui/status'
 import { areaColorClasses, NO_AREA_MARK } from '@/lib/area-colors'
 import { GRID_STATUS_LABEL, type GridGroup, type GridStatus, type gridAreaCounts } from '@/lib/pos-floor-grid'
 import type { GridTileView } from '@/lib/pos-grid-tile'
+import { guestLabel } from '@/lib/session-guest'
 import type { TrayAssignment } from '@/lib/tray-colors'
 import { cn } from '@/lib/utils'
 
@@ -194,7 +195,8 @@ function GridTile({
     : !hasSession && view.heldAt
       ? `Đặt ${view.heldAt}`
       : label
-  const guest = hasSession ? null : view.guest
+  const { guest } = view
+  const guestText = guest ? guestLabel(guest) : null
 
   return (
     <button
@@ -206,13 +208,13 @@ function GridTile({
       aria-label={
         disabledReason
           ? `${name}: ${disabledReason}`
-          : `${name}: ${statusText}${guest ? `, ${guest}` : ''}${view.calling ? ', đang gọi nhân viên' : ''}`
+          : `${name}: ${statusText}${guestText ? `, ${guestText}` : ''}${view.calling ? ', đang gọi nhân viên' : ''}`
       }
-      title={disabledReason ?? (guest ? `${name} · ${statusText} · ${guest}` : name)}
+      title={disabledReason ?? (guestText ? `${name} · ${statusText} · ${guestText}` : name)}
       onClick={onClick}
       className={cn(
         // 120px = viền 2 + pt 26 (dải khu 22 nằm trong) + 4 dòng 78 (tên 22 · tiền 20 · giờ ngồi 18 · nhãn 18) + pb 6 = 112,
-        // dư 8px. Không cao hơn: 1920×1080 có cột phải thì 6 hàng × 120 vừa khít 43 bàn (128px hụt ~32px, Playwright đo).
+        // dư 8px. Bàn có tên khách: dòng 2 = tên + số khách, giờ ngồi lên cạnh tên bàn, tiền xuống dòng 3. Không cao hơn: 1920×1080 có cột phải thì 6 hàng × 120 vừa khít 43 bàn (128px hụt ~32px, Playwright đo).
         // Dải nằm tuyệt đối ở đỉnh (ô overflow-hidden nên dải ăn sát mép bo); nội dung chừa pt-[26px] bên dưới dải.
         'relative flex h-[120px] w-full flex-col justify-between overflow-hidden rounded-xl border px-2 pt-[26px] pb-1.5 text-left transition-colors',
         nen,
@@ -251,17 +253,24 @@ function GridTile({
               <BellRing className="size-3" aria-hidden />
             </span>
           )}
+          {hasSession && guest && <span className="shrink-0 text-[14px] text-muted tabular">{view.seated}</span>}
         </span>
-        {hasSession ? (
+        {guest ? (
+          // Khách đặt giữ nguyên chỗ từ lúc "Đã đặt" sang "Đang phục vụ". Tên dài thì cắt tên, số khách luôn còn.
+          <span className="flex min-w-0 items-baseline gap-1 text-[15px] leading-5 font-semibold text-slate-900">
+            <span className="truncate">{guest.name}</span>
+            {guest.count && <span className="shrink-0 text-[14px] font-medium tabular">· {guest.count} khách</span>}
+          </span>
+        ) : hasSession ? (
           <span className="block truncate text-[17px] leading-5 font-bold text-slate-900 tabular">{dong(view.money ?? 0)}</span>
-        ) : guest ? (
-          <span className="block truncate text-[15px] leading-5 font-semibold text-slate-900">{guest}</span>
         ) : null}
       </span>
       <span className="min-w-0">
         {hasSession ? (
           <span className="flex items-center justify-between gap-1 text-[14px] leading-[18px] text-muted tabular">
-            <span className="truncate">{view.seated}</span>
+            {guest
+              ? <span className="truncate text-[17px] font-bold text-slate-900">{dong(view.money ?? 0)}</span>
+              : <span className="truncate">{view.seated}</span>}
             {view.trayIndex !== null && (
               <span className={cn('truncate font-medium', tray ? tray.color.label : '')}>{`Mâm ${view.trayIndex}`}</span>
             )}

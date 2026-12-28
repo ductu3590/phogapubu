@@ -12,7 +12,7 @@ const sess = (o: Record<string, unknown> = {}) => ({
   ...o,
 }) as unknown as OpenTableSession
 const held = (id: string, arrival: string) => ({
-  reservationId: id, status: 'confirmed', sessionId: null, arrivalAt: arrival, planningHoldMinutes: 120, tableIds: ['t1'], customerName: 'Anh Nam',
+  reservationId: id, status: 'confirmed', sessionId: null, arrivalAt: arrival, planningHoldMinutes: 120, tableIds: ['t1'], customerName: 'Anh Nam', partySize: 6,
 }) as unknown as ReservationRow
 const empty: GridContext = { sessionByTable: new Map(), heldByTable: new Map(), bookedByTable: new Map() }
 const base = { trays: new Map<string, TrayAssignment>(), callingSessionIds: new Set<string>(), now: NOW }
@@ -24,7 +24,7 @@ describe('gridTileView', () => {
   })
   it('bàn đã đặt cho tối nay, chưa tới khung giữ: đã đổi màu, có giờ + tên khách; bấm vẫn gọi món được', () => {
     const later = { ...empty, bookedByTable: new Map([['t1', held('r1', '2026-11-17T15:00:00Z')]]) }
-    expect(gridTileView('t1', { ...later, ...base })).toMatchObject({ visual: 'booked', heldAt: '22:00', guest: 'Anh Nam' })
+    expect(gridTileView('t1', { ...later, ...base })).toMatchObject({ visual: 'booked', heldAt: '22:00', guest: { name: 'Anh Nam', count: 6 } })
     expect(gridTileAction('t1', { ctx: later, mode: 'normal', mergeMode: false, freeMerge: false, modifier: false, reservationBlocked: false }))
       .toEqual({ kind: 'order-free', tableId: 't1' })
   })
@@ -42,6 +42,11 @@ describe('gridTileView', () => {
       trays, callingSessionIds: new Set(['s1']), now: NOW,
     })
     expect(v).toMatchObject({ visual: 'serving', money: 450000, seated: "30'", trayIndex: 2, calling: true, heldAt: null, guest: null })
+  })
+  it('khách đặt vừa đến, chưa gọi món: đang phục vụ, có tên + số khách của phiên', () => {
+    const s = sess({ orders: [], total: 0, guest_name: 'Anh Long', party_size: 8 })
+    const v = gridTileView('t1', { ...empty, ...base, sessionByTable: new Map([['t1', s]]) })
+    expect(v).toMatchObject({ visual: 'serving', money: 0, guest: { name: 'Anh Long', count: 8 }, heldAt: null })
   })
   it('mâm hai bàn: cả hai ô cùng money/seated/trayIndex', () => {
     const s = sess()

@@ -3,21 +3,22 @@
 // nhìn hai màu khác nhau về cùng một cái bàn.
 //
 // Quy ước màu (chốt 2026-10-02, THAY quy ước đỏ-có-khách / xanh-trống của 2026-09-04):
-//   serving (xanh lá)   = đang có khách, đã gọi món, tiền chưa thu xong.
+//   serving (xanh lá)   = đang có khách: đã gọi món và chưa thu xong, HOẶC khách đặt trước đã đến (anh Tú 2026-12-28).
 //   pending (vàng)      = có đơn thu ngân chưa bấm Xác nhận — việc phải làm NGAY, thắng mọi trạng thái khác.
 //   late    (đỏ)        = phiên quá hạn (tự đóng sau thời gian chờ) mà còn tiền chưa thu.
 //   booked  (xanh dương)= bàn trống nhưng đã giữ cho khách đặt trước sắp đến.
-//   free    (xám)       = bàn trống, HOẶC mâm đã ghép nhưng chưa ai gọi món.
+//   free    (xám)       = bàn trống, HOẶC mâm mở tay / đã ghép nhưng chưa ai gọi món.
 // Bảng nhãn + màu nằm ở components/ui/status.ts (TABLE_STATE). Màu luôn đi kèm chữ.
 // Cố tình KHÔNG dùng màu để báo "món chưa nấu xong": Bảo Lương không có màn hình bếp nên
 // không ai cập nhật trạng thái đó — màu sẽ đứng im và nói dối.
 
 import type { TableVisualState } from '@/components/ui/status'
+import { sessionGuest, type SessionGuestFields } from '@/lib/session-guest'
 
 export type TableDot = 'free' | 'busy'
 
-/** Chỉ đúng 2 field mà hai hàm dưới thật sự đọc → OpenTableSession truyền thẳng vào được. */
-export type SessionStatusLike = {
+/** Chỉ đúng các field mà hàm dưới thật sự đọc → OpenTableSession truyền thẳng vào được. */
+export type SessionStatusLike = SessionGuestFields & {
   status: string
   orders: { status: string; order_source?: string; needs_pos_confirmation?: boolean }[]
 }
@@ -34,7 +35,7 @@ export function isReviewableOrder(order: { status: string; order_source?: string
 
 export function tableDot(session: SessionStatusLike | undefined): TableDot {
   if (!session || session.status !== 'open') return 'free'
-  return session.orders.length > 0 ? 'busy' : 'free'
+  return session.orders.length > 0 || sessionGuest(session) ? 'busy' : 'free'
 }
 
 /**

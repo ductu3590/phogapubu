@@ -6,6 +6,7 @@ import type { OpenTableSession } from '@/lib/actions/table-session'
 import type { ReservationRow } from '@/lib/actions/reservations'
 import { clock, type TimelineBar } from '@/lib/pos-timeline'
 import type { TrayAssignment } from '@/lib/tray-colors'
+import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { tableVisualState } from '@/lib/table-status'
 import { cn } from '@/lib/utils'
 
@@ -78,6 +79,7 @@ export default function ListView({
             if (item.kind === 'session') {
               const s = item.session
               const tray = trayColors.get(s.session_id)
+              const guest = sessionGuest(s)
               const picked = pickedSessionIds.has(s.session_id)
               const selected = selectedSessionId === s.session_id || picked
               return (
@@ -91,7 +93,7 @@ export default function ListView({
                       {picked ? '✓ ' : ''}{tray ? `Mâm ${tray.index} · ` : ''}{s.table_number}
                     </button>
                   </td>
-                  <td className={cn(td, 'text-muted')}>{s.opened_by === 'staff' ? 'Nhân viên mở' : 'Khách quét QR'} · {s.order_count} đơn</td>
+                  <td className={cn(td, guest ? 'text-foreground' : 'text-muted')}>{guest ? guestLabel(guest) : s.opened_by === 'staff' ? 'Nhân viên mở' : 'Khách quét QR'} · {s.order_count} đơn</td>
                   <td className={cn(td, 'tabular text-muted')}>Mở {clock(item.at)}</td>
                   <td className={td}><TableStateBadge state={tableVisualState(s)} /></td>
                   <td className={cn(td, 'text-right font-semibold tabular text-foreground')}>{dong(s.unpaid_total)}</td>

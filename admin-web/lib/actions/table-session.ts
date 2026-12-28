@@ -32,7 +32,9 @@ export type SessionOrderRow = {
   created_at: string
   total_amount: number
   order_source: string
-  confirmed_at: string | null
+  /** Mig 158: lúc thu ngân duyệt + ai duyệt. Thiếu / null = chưa duyệt hoặc đơn không qua bước duyệt. */
+  confirmed_at?: string | null
+  confirmed_by_name?: string | null
   payment_received_at: string | null
   /** Mig 157: tên người tạo đơn (nhân viên / thu ngân). Thiếu = RPC cũ, coi như null. */
   created_by_name?: string | null
@@ -40,6 +42,8 @@ export type SessionOrderRow = {
   needs_pos_confirmation?: boolean
   // Chỉ có ở rejected_orders (mig 089)
   rejected_at?: string | null
+  /** Mig 158 */
+  rejected_by_name?: string | null
   rejection_reason_code?: string | null
   rejection_reason_note?: string | null
   items: SessionOrderItem[]
@@ -64,6 +68,9 @@ export type OpenTableSession = {
   // true = phiên đã tự hết hạn theo cấu hình nhưng CÒN đơn chưa thu tiền.
   // Vẫn phải hiện ở màn Bàn, nếu không bill quá hạn biến mất và thành công nợ rời rạc.
   needs_review: boolean
+  /** Mig 158: khách của đặt bàn đã nhận vào phiên này; null = khách vãng lai. Đọc qua lib/session-guest.ts. */
+  guest_name?: string | null
+  party_size?: number | null
   order_count: number
   total: number
   unpaid_total: number

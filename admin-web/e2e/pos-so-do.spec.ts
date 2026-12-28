@@ -549,7 +549,7 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await expect(reservationPanel(page)).toBeVisible()
     await reservationPanel(page).getByRole('button', { name: 'Đóng' }).click()
     const tile = tileById(page, table.id)
-    await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đặt ${arrival.hhmm}, ${customer}`)
+    await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đặt ${arrival.hhmm}, ${customer} · 2 khách`)
     await expect(tile).toContainText(`Đặt ${arrival.hhmm}`)
     await expect(tile).toContainText(customer)
     await tile.click()
@@ -579,7 +579,7 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
 
     const tile = tileById(page, table.id)
     await expect(tile).toHaveAttribute('data-visual-state', 'booked')
-    await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đặt ${arrival.hhmm}, ${customer}`)
+    await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đặt ${arrival.hhmm}, ${customer} · 2 khách`)
     await page.screenshot({ path: info.outputPath('ban-da-dat.png') })
     await tile.click()
     const sheet = openDialog(page, `${table.name} · Gọi món`)

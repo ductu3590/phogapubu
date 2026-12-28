@@ -86,6 +86,11 @@ describe('FloorGrid', () => {
     expect(html).toContain('text-[18px]')
     expect(html).toContain('text-[17px]')
   })
+  it('khách đặt đã đến: ô đang phục vụ có tên, số khách, giờ ngồi, tiền và số mâm', () => {
+    const html = render({ views: { t1: { ...BUSY, money: 0, trayIndex: 2, guest: { name: 'Anh Long', count: 6 } } } })
+    for (const text of ['Anh Long', '6 khách', '1g12', '0đ', 'Mâm 2', 'Đang phục vụ']) expect(html).toContain(text)
+    expect(html).toContain('aria-label="Bàn A1: Đang phục vụ, Anh Long · 6 khách"')
+  })
   it('ô có phiên hiện tiền "485.000đ" và "1g12"; ô mâm có "Mâm 2"', () => {
     const html = render({ views: { t1: { ...BUSY, trayIndex: 2 } } })
     expect(html).toContain('485.000đ')
@@ -93,12 +98,12 @@ describe('FloorGrid', () => {
     expect(html).toContain('Mâm 2')
   })
   it('ô đã đặt: đồng hồ + "Đặt 19:30" + tên khách, đọc được bằng aria-label; ô trống hiện "Trống"', () => {
-    const html = render({ views: { t1: { ...FREE, visual: 'booked', heldAt: '19:30', guest: 'Anh Nam' } } })
+    const html = render({ views: { t1: { ...FREE, visual: 'booked', heldAt: '19:30', guest: { name: 'Anh Nam', count: 6 } } } })
     const tile = html.match(/<button[^>]*data-table-id="t1"[\s\S]*?<\/button>/)![0]
     expect(tile).toContain('Đặt 19:30')
     expect(tile).toContain('>Anh Nam</span>')
     expect(tile).toContain('lucide-clock')
-    expect(tile).toContain('aria-label="Bàn A1: Đặt 19:30, Anh Nam"')
+    expect(tile).toContain('aria-label="Bàn A1: Đặt 19:30, Anh Nam · 6 khách"')
     expect(html.match(/lucide-clock/g)).toHaveLength(1)
     expect(html).toContain('Trống')
   })

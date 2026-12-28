@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { billHistory, GIFT_REASONS, rejectReasonLabel, resolveReason, saveBillEdit, BILL_EDIT_CONNECTION_ERROR, VOID_REASONS } from './pos-bill-history'
+import { billHistory, GIFT_REASONS, rejectReasonLabel, resolveReason, saveBillEdit, BILL_EDIT_CONNECTION_ERROR, tableCalls, VOID_REASONS } from './pos-bill-history'
 
 const s = (id: string, orders: { id: string; created_at: string; status?: string }[], rejected: { id: string; created_at: string; rejection_reason_code?: string | null; rejection_reason_note?: string | null }[] = []) => ({
   session_id: id,
@@ -66,5 +66,38 @@ describe('saveBillEdit — kết quả sửa bill', () => {
     await expect(saveBillEdit(async () => ({ ok: true }), async () => { throw err })).resolves.toEqual({ ok: true })
     expect(log).toHaveBeenCalledWith(err)
     log.mockRestore()
+  })
+})
+
+describe('tableCalls — tab Lượt gọi', () => {
+  const o = (id: string, at: string, over: Record<string, unknown> = {}) =>
+    ({ id, created_at: `2026-12-28T${at}:00Z`, status: 'confirmed', order_source: 'staff', needs_pos_confirmation: false, ...over })
+  const session = {
+    session_id: 's1',
+    orders: [
+      o('duyet-som', '10:00', { confirmed_at: '2026-12-28T10:01:00Z', confirmed_by_name: 'Lan' }),
+      o('goi-truoc-duyet-sau', '09:00', { confirmed_at: '2026-12-28T10:30:00.5Z', confirmed_by_name: 'Hoa' }),
+      o('cho-cu', '11:00', { status: 'pending', order_source: 'customer_zalo', needs_pos_confirmation: true }),
+      o('cho-moi', '11:05', { status: 'pending', needs_pos_confirmation: true }),
+      o('ghi-tay', '11:10', { status: 'pending', order_source: 'pos' }),
+      o('dat-truoc', '08:00', { order_source: 'reservation_preorder' }),
+      o('tu-vao-bep', '10:10', { status: 'pending', needs_pos_confirmation: false }),
+    ],
+    rejected_orders: [o('tu-choi', '10:15', { status: 'cancelled', rejected_at: '2026-12-28T10:20:00Z', rejected_by_name: 'Lan' })],
+  }
+  it('lượt chờ duyệt tách riêng, mới gọi đứng đầu', () => {
+    expect(tableCalls([session]).pending.map((r) => r.o.id)).toEqual(['cho-moi', 'cho-cu'])
+  })
+  it('lịch sử xếp theo lúc duyệt / từ chối, không lẫn món ghi tay và món đặt trước', () => {
+    expect(tableCalls([session]).decided.map((r) => [r.o.id, r.decision.kind, r.decision.by])).toEqual([
+      ['goi-truoc-duyet-sau', 'approved', 'Hoa'],
+      ['tu-choi', 'rejected', 'Lan'],
+      ['tu-vao-bep', 'auto', null],
+      ['duyet-som', 'approved', 'Lan'],
+    ])
+  })
+  it('DB cũ chưa trả giờ duyệt: vẫn là đã duyệt, không có giờ và người', () => {
+    const { decided } = tableCalls([{ session_id: 's1', orders: [o('a', '10:00')] }])
+    expect(decided[0].decision).toEqual({ kind: 'approved', at: null, by: null })
   })
 })
