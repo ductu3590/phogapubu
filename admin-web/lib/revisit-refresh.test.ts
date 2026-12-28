@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import nextConfig from '../next.config'
-import { CLIENT_CACHE_SECONDS, createCacheHitDetector, isNavigationRscRequest, navKey } from './revisit-refresh'
+import { CLIENT_CACHE_SECONDS, FRESH_MS, createCacheHitDetector, isNavigationRscRequest, navKey } from './revisit-refresh'
 
 describe('createCacheHitDetector — trang hiện từ cache thì tải bản mới phía sau', () => {
   it('tải cứng lần đầu → không tải lại', () => {
@@ -41,6 +41,21 @@ describe('createCacheHitDetector — trang hiện từ cache thì tải bản m�
     d.fetched('/admin/menu', 700) // refresh trong lúc đang ở Món
     d.arrived('/admin/bills', 1_000)
     expect(d.arrived('/admin/menu', 2_000)).toBe(true)
+  })
+})
+
+describe('createCacheHitDetector — tải sẵn khi rê chuột', () => {
+  it('rê rồi bấm ngay → bản vừa tải còn mới, không tải lại', () => {
+    const d = createCacheHitDetector()
+    d.arrived('/admin/pos', 0)
+    d.fetched('/admin/bills', 1_000)
+    expect(d.arrived('/admin/bills', 1_400)).toBe(false)
+  })
+  it('rê từ lâu rồi mới bấm → bản tải sẵn đã cũ, phải tải lại phía sau', () => {
+    const d = createCacheHitDetector()
+    d.arrived('/admin/pos', 0)
+    d.fetched('/admin/bills', 1_000)
+    expect(d.arrived('/admin/bills', 1_000 + FRESH_MS + 1)).toBe(true)
   })
 })
 

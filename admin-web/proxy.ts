@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { hasSupabaseSessionCookie } from '@/lib/auth/session-cookie'
+import { isInAppNavigation } from '@/lib/auth/in-app-navigation'
 import { passwordGateRedirect, mustChangePassword } from '@/lib/auth/password-gate'
 import { adminPathAllowed, canEnterAdmin, canEnterStaffArea, homeForRole, parseOperatorRow, type OperatorRole } from '@/lib/auth/roles'
 
@@ -40,14 +41,17 @@ export async function proxy(request: NextRequest) {
     },
   )
 
-  // Server action (header Next-Action) và request RSC của điều hướng mềm / prefetch (header RSC) KHÔNG
+  // Server action (header Next-Action) và request của điều hướng mềm / tải sẵn trong /admin, /staff KHÔNG
   // cần cổng redirect theo role: layout /admin, /mevo, /staff tự kiểm quyền (requireOperatorOrRedirect…)
   // và RLS là lớp khoá thật. Bỏ bước tra mevo_operators cho chúng → mỗi request bớt 1 chặng tới Supabase
   // (2026-10-04: proxy tốn 300–1700ms MỖI request khi mở hộp thoại cấu hình).
   // 2026-11-16: với chúng cũng KHÔNG gọi getUser (một chuyến mạng tới máy chủ Auth mà kết quả không dùng): getSession
   // chỉ đọc cookie và CHỈ gọi mạng khi token sắp hết hạn để làm mới — vẫn giữ việc làm mới phiên ở proxy (Server
   // Component không ghi được cookie). Xác thực thật nằm ở loadOperator (getUser) + RLS.
-  if (request.headers.has('next-action') || request.headers.get('rsc') === '1') {
+  // 2026-12-28: Next 16 XOÁ header `rsc` trước khi gọi proxy (next/dist/server/web/adapter.js) nên điều kiện cũ
+  // `headers.get('rsc') === '1'` không bao giờ đúng → mỗi lần bấm vẫn mất 2 chặng Singapore↔Mumbai (~170ms). Nhận lượt
+  // chuyển trang bằng `sec-fetch-dest` (lib/auth/in-app-navigation.ts). Khu /mevo vẫn kiểm đầy đủ.
+  if (request.headers.has('next-action') || isInAppNavigation(request.method, path, request.headers)) {
     await supabase.auth.getSession()
     return supabaseResponse
   }

@@ -12,6 +12,10 @@
 
 export const CLIENT_CACHE_SECONDS = 300
 
+// Bản vừa tải trong khoảng này coi là mới. Tải sẵn khi rê chuột (components/ui/intent-link.tsx) gửi request giống hệt
+// điều hướng thật: rê vào Hoá đơn rồi 4 phút sau mới bấm thì bản hiện ra đã cũ → phải tải lại, dù "có request".
+export const FRESH_MS = 10_000
+
 /** Khoá so khớp URL: đường dẫn + query, bỏ tham số `_rsc` Next tự thêm vào request. */
 export function navKey(pathname: string, search: string): string {
   const params = new URLSearchParams(search)
@@ -46,7 +50,8 @@ export function createCacheHitDetector(): CacheHitDetector {
       lastArrival = now
       // Lần đầu (tải cứng trang): HTML vừa dựng ở máy chủ, không cần tải lại.
       if (first) { first = false; return false }
-      return (lastFetch.get(key) ?? Number.NEGATIVE_INFINITY) < since
+      const fetchedAt = lastFetch.get(key) ?? Number.NEGATIVE_INFINITY
+      return fetchedAt < since || now - fetchedAt > FRESH_MS
     },
   }
 }

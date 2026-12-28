@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/ui/intent-link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, HandCoins, Package, ReceiptText, QrCode, Settings, ShieldCheck, Ticket, Users, UtensilsCrossed, Wallet, X } from 'lucide-react'
 import { IconButton } from '@/components/ui/button'

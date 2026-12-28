@@ -24,7 +24,7 @@ export type AdminPageOperator = { userId: string; role: 'store_owner' | 'store_c
 // token còn hạn; jwtSubject không xác thực). Bản ghi quyền chỉ được dùng khi id đó TRÙNG id getUser đã xác thực;
 // lệch (token lạ / bị sửa) thì hỏi lại theo id đã xác thực. RLS mevo_operators (operator_read_self) vẫn là lớp khoá.
 const loadOperator = cache(async function loadOperator(): Promise<
-  { user: { id: string; email: string | null }; op: { role: string; store_id: string | null }; mustChangePassword: boolean } | null
+  { user: { id: string; email: string | null; fullName: string | null }; op: { role: string; store_id: string | null }; mustChangePassword: boolean } | null
 > {
   const supabase = await createClient()
   const readOperator = (userId: string) => Promise.resolve(supabase
@@ -44,13 +44,20 @@ const loadOperator = cache(async function loadOperator(): Promise<
   // Nhân viên đã bị vô hiệu hoá (is_active=false) coi như không có quyền vận hành.
   if (!op || op.is_active === false) return null
 
-  return { user: { id: user.id, email: user.email ?? null }, op, mustChangePassword: mustChangePassword(user.app_metadata) }
+  const fullName = (user.user_metadata as { full_name?: unknown } | undefined)?.full_name
+  return { user: { id: user.id, email: user.email ?? null, fullName: typeof fullName === 'string' && fullName.trim() ? fullName.trim() : null }, op, mustChangePassword: mustChangePassword(user.app_metadata) }
 })
 
 /** Email người đang đăng nhập (đã xác thực) — dùng lại kết quả loadOperator trong cùng request, KHÔNG gọi getUser thêm.
  *  Gọi sau requireXxx (khi đó chắc chắn đã có người dùng). */
 export async function signedInEmail(): Promise<string | null> {
   return (await loadOperator())?.user.email ?? null
+}
+
+/** Tên người đang đăng nhập (chưa đặt tên thì email) — cũng dùng lại loadOperator, KHÔNG gọi getUser thêm. */
+export async function signedInName(): Promise<string | null> {
+  const user = (await loadOperator())?.user
+  return user?.fullName ?? user?.email ?? null
 }
 
 function toOperator(userId: string, op: { role: string; store_id: string | null }): Operator | null {

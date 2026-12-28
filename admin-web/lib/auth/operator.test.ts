@@ -38,7 +38,7 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn((to: string) => { throw new 
 
 const {
   requireAdminPageOrRedirect, requireBackOfficeStoreId, requirePosOperatorStoreId, requireStaffAreaOrRedirect,
-  requireStoreOwnerStoreId, requireSuperadmin,
+  requireStoreOwnerStoreId, requireSuperadmin, signedInName,
 } = await import('./operator')
 
 describe('requireSuperadmin', () => {
@@ -229,5 +229,22 @@ describe('loadOperator — kiểm phiên và đọc quyền chạy song song (20
     mocks.tokenSub.value = null
     await expect(requireStoreOwnerStoreId()).resolves.toBe('store-1')
     expect(mocks.operatorQueries).toEqual(['u1'])
+  })
+})
+
+describe('signedInName', () => {
+  const login = (extra: Record<string, unknown>) => {
+    mocks.user.value = { id: 'u1', ...extra } as never
+    mocks.operatorRow.value = { role: 'store_owner', store_id: 's1', is_active: true }
+  }
+  it('có tên thì dùng tên, bỏ dấu cách thừa', async () => {
+    login({ email: 'a@b.vn', user_metadata: { full_name: ' Chị Yên ' } })
+    await expect(signedInName()).resolves.toBe('Chị Yên')
+  })
+  it('chưa đặt tên / tên trắng → email; không có gì → null', async () => {
+    login({ email: 'a@b.vn', user_metadata: { full_name: '  ' } })
+    await expect(signedInName()).resolves.toBe('a@b.vn')
+    login({})
+    await expect(signedInName()).resolves.toBeNull()
   })
 })
