@@ -4,14 +4,17 @@
 --   • Ghi chú: nối "đích · nguồn", cắt ở 200.
 --   • reservations.session_id chuyển sang đích (số khách cộng lại ở list_open_table_sessions).
 --
--- Vá tại chỗ (pg_get_functiondef + replace + EXECUTE). Neo là MỘT dòng, sau khi đã khoá hai phiên và kiểm quyền,
--- trước lệnh đóng mâm nguồn; phải khớp đúng một lần.
+-- Thứ tự khoá: PHIÊN → ĐẶT BÀN → ĐƠN. Chuyển đặt bàn phải đứng TRƯỚC lệnh chuyển đơn: release_reservation_preorder
+-- khoá đặt bàn rồi mới khoá đơn (quy ước ở đầu mig 153), làm ngược là deadlock.
+--
+-- Vá tại chỗ (pg_get_functiondef + replace + EXECUTE). Neo là MỘT dòng (lệnh chuyển đơn, sau khi đã khoá hai phiên
+-- và kiểm quyền); phải khớp đúng một lần.
 
 DO $mig$
 DECLARE
   v_sig    regprocedure := 'public.merge_session_into_tray(uuid,uuid)'::regprocedure;
   v_def    text := pg_get_functiondef(v_sig);
-  v_anchor text := $a$  if v_src.bill_discount_type is not null then$a$;
+  v_anchor text := $a$  update orders set session_id = p_target_session_id where session_id = p_session_id;$a$;
   v_new    text := $n$  -- mig 161: tính tên TRƯỚC khi chuyển đặt bàn — chuyển xong thì không còn biết đặt bàn nào của bên nào.
   update table_sessions
      set customer_name = left(coalesce(

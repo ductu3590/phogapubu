@@ -220,6 +220,23 @@ test('nhập mâm: tên gõ tay của đích thắng', async () => {
   assert.equal((await listed(dst)).guest_name, 'Anh Nam')
 })
 
+test('nhập mâm: tên đặt bàn của đích thắng tên gõ tay của nguồn', async () => {
+  const [src, dst] = [await open(), await open()]
+  await seat(dst, 'Anh Nam', 4, '2026-12-28 11:30+07')
+  await setInfo(cashier, src, 'Chị Hoa')
+  await merge(cashier, src, dst)
+  assert.equal((await listed(dst)).guest_name, 'Anh Nam')
+})
+
+test('nhập mâm: nguồn vừa gõ tay vừa có đặt bàn thì mang tên gõ tay', async () => {
+  const [src, dst] = [await open(), await open()]
+  await seat(src, 'Anh Long', 6, '2026-12-28 11:00+07')
+  await setInfo(cashier, src, 'Chị Hoa')
+  await merge(cashier, src, dst)
+  const bill = await listed(dst)
+  assert.deepEqual([bill.guest_name, bill.party_size], ['Chị Hoa', 6])
+})
+
 test('nhập mâm: tên đặt bàn dài hơn 60 ký tự thì cắt, không chặn việc nhập', async () => {
   const [src, dst] = [await open(), await open()]
   await seat(src, 'ô'.repeat(70), 2, '2026-12-28 11:00+07')
@@ -280,7 +297,7 @@ test('thân hàm prod lệch neo thì RAISE, hàm không đổi', async () => {
   const cases = [
     [M160, LIST, 'prod-defs/160/list_open_table_sessions.sql', 'guest_data.party_size,', 'guest_data.party_size AS party_size,'],
     [M161, MERGE, 'prod-defs/161/merge_session_into_tray.sql',
-      'if v_src.bill_discount_type is not null then', 'if (v_src.bill_discount_type is not null) then'],
+      'update orders set session_id = p_target_session_id', 'update orders set  session_id = p_target_session_id'],
   ]
   for (const [name, sig, snapshot, from, to] of cases) {
     await db.exec('BEGIN')
