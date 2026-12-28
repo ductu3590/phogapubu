@@ -6,6 +6,8 @@ import { isPosRole } from '@/lib/auth/roles'
 import type { BillDiscount } from '@/lib/bill-discount'
 import { parsePaymentLines, type PaymentLine } from '@/lib/collect-payment'
 import { debtChoiceError, type DebtCustomerChoice, type NewDebtCustomer } from '@/lib/debts'
+import { addItemsRpcFailure } from '@/lib/pos-add-items'
+import { SESSION_INFO_NETWORK_ERROR, type SessionInfoPatch } from '@/lib/session-info'
 
 // Bọc 3 RPC phiên bàn (mig 039). Luôn dùng createClient() — phiên đăng nhập của nhân viên —
 // chứ KHÔNG createAdminClient(): RPC cần auth.uid() để ghi payment_received_by, đó là dấu vết
@@ -71,6 +73,8 @@ export type OpenTableSession = {
   /** Mig 158: khách của đặt bàn đã nhận vào phiên này; null = khách vãng lai. Đọc qua lib/session-guest.ts. */
   guest_name?: string | null
   party_size?: number | null
+  /** Mig 159: ghi chú của bàn. Đọc qua sessionNote (lib/session-info.ts). DB cũ không trả. */
+  note?: string | null
   order_count: number
   total: number
   unpaid_total: number
@@ -390,6 +394,27 @@ export async function mergeSessionIntoTray(
   })
   if (rpcErr) return { ok: false, error: rpcErr.message }
   return { ok: true }
+}
+
+// ─── Tên khách + ghi chú của bàn (mig 159) ───────────────────────────────────
+// Mọi vai của quán đều sửa được, kể cả phục vụ. Trường thiếu gửi null = không đổi; chuỗi rỗng = xoá.
+export async function setSessionInfo(sessionId: string, patch: SessionInfoPatch): Promise<SimpleResult> {
+  const { operator, supabase, error } = await staffClient()
+  if (!operator || !supabase) return { ok: false, error: error ?? 'Không có quyền' }
+
+  try {
+    const { error: rpcErr } = await supabase.rpc('set_session_info', {
+      p_session_id: sessionId,
+      p_customer_name: patch.customerName ?? null,
+      p_note: patch.note ?? null,
+    })
+    if (!rpcErr) return { ok: true }
+    // Không tới được DB thì supabase-js trả lỗi tiếng Anh không mã — đổi sang câu báo mạng.
+    return { ok: false, error: addItemsRpcFailure(rpcErr).uncertain ? SESSION_INFO_NETWORK_ERROR : rpcErr.message }
+  } catch (e) {
+    console.warn(e)
+    return { ok: false, error: SESSION_INFO_NETWORK_ERROR }
+  }
 }
 
 // ─── Giảm giá cả bill (mig 107) ──────────────────────────────────────────────
