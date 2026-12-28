@@ -7,7 +7,7 @@ import type { BillDiscount } from '@/lib/bill-discount'
 import { parsePaymentLines, type PaymentLine } from '@/lib/collect-payment'
 import { debtChoiceError, type DebtCustomerChoice, type NewDebtCustomer } from '@/lib/debts'
 import { addItemsRpcFailure } from '@/lib/pos-add-items'
-import { SESSION_INFO_NETWORK_ERROR, type SessionInfoPatch } from '@/lib/session-info'
+import { SESSION_INFO_NETWORK_ERROR, SESSION_INFO_SERVER_ERROR, type SessionInfoPatch } from '@/lib/session-info'
 
 // Bọc 3 RPC phiên bàn (mig 039). Luôn dùng createClient() — phiên đăng nhập của nhân viên —
 // chứ KHÔNG createAdminClient(): RPC cần auth.uid() để ghi payment_received_by, đó là dấu vết
@@ -409,8 +409,10 @@ export async function setSessionInfo(sessionId: string, patch: SessionInfoPatch)
       p_note: patch.note ?? null,
     })
     if (!rpcErr) return { ok: true }
-    // Không tới được DB thì supabase-js trả lỗi tiếng Anh không mã — đổi sang câu báo mạng.
-    return { ok: false, error: addItemsRpcFailure(rpcErr).uncertain ? SESSION_INFO_NETWORK_ERROR : rpcErr.message }
+    // P0001 = câu RPC tự RAISE (tiếng Việt), trả nguyên văn. Còn lại là chữ tiếng Anh của hạ tầng, không cho lên màn hình.
+    if (rpcErr.code === 'P0001') return { ok: false, error: rpcErr.message }
+    console.warn(rpcErr)
+    return { ok: false, error: addItemsRpcFailure(rpcErr).uncertain ? SESSION_INFO_NETWORK_ERROR : SESSION_INFO_SERVER_ERROR }
   } catch (e) {
     console.warn(e)
     return { ok: false, error: SESSION_INFO_NETWORK_ERROR }

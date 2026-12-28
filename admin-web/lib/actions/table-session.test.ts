@@ -46,6 +46,14 @@ describe('setSessionInfo', () => {
     await expect(setSessionInfo('s1', { note: 'x' })).resolves.toEqual({ ok: false, error: 'Chưa lưu được, kiểm tra lại mạng!' })
   })
 
+  it('lỗi máy chủ khác (DB chưa có hàm) không lộ tiếng Anh, ghi console.warn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const rpcError = { message: 'Could not find the function public.set_session_info in the schema cache', code: 'PGRST202' }
+    mocks.rpc.mockResolvedValue({ data: null, error: rpcError })
+    await expect(setSessionInfo('s1', { note: 'x' })).resolves.toEqual({ ok: false, error: 'Chưa lưu được, tải lại trang rồi thử lại.' })
+    expect(warn).toHaveBeenCalledWith(rpcError)
+  })
+
   it('mất mạng làm RPC ném thì action vẫn trả lỗi, không ném', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mocks.rpc.mockRejectedValue(new TypeError('fetch failed'))

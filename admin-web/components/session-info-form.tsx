@@ -4,17 +4,19 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Textarea } from '@/components/ui/field'
 import { setSessionInfo, type OpenTableSession } from '@/lib/actions/table-session'
-import { CUSTOMER_NAME_MAX, saveSessionInfo, SESSION_NOTE_MAX } from '@/lib/session-info'
+import { CUSTOMER_NAME_MAX, saveSessionInfo, SESSION_NOTE_MAX, sessionInfoSnapshot } from '@/lib/session-info'
 
 /** Form sửa tên khách + ghi chú của bàn. Chỉ gồm ô, câu lỗi và nút: nơi dùng tự bọc hộp thoại / ngăn kéo.
  *  `onSaved` chỉ gọi khi server đã xác nhận, hoặc khi không sửa gì. */
-export default function SessionInfoForm({ session, onSaved, onCancel }: {
+export default function SessionInfoForm({ session, onSaved, onCancel, onSavingChange }: {
   session: OpenTableSession
   onSaved: () => void
   onCancel: () => void
+  /** Để nơi dùng khoá đóng (nút X, Esc, bấm nền) trong lúc đang lưu; báo false trước khi gọi `onSaved`. */
+  onSavingChange?: (saving: boolean) => void
 }) {
   // Giá trị "trước" chốt lúc mở: bill tải lại giữa chừng không xoá chữ đang gõ, cũng không đổi mốc so sánh.
-  const [before] = useState(() => ({ name: session.guest_name?.trim() ?? '', note: session.note?.trim() ?? '' }))
+  const [before] = useState(() => sessionInfoSnapshot(session))
   const [name, setName] = useState(before.name)
   const [note, setNote] = useState(before.note)
   const [error, setError] = useState<string | null>(null)
@@ -28,7 +30,7 @@ export default function SessionInfoForm({ session, onSaved, onCancel }: {
     savingRef.current = true
     setSaving(true)
     setError(null)
-    const result = await saveSessionInfo(session.session_id, before, { name, note }, setSessionInfo)
+    const result = await saveSessionInfo(before.sessionId, before, { name, note }, setSessionInfo, onSavingChange)
     savingRef.current = false
     setSaving(false)
     if (result.ok) onSaved()
