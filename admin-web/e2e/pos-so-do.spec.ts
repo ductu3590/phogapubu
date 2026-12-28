@@ -21,7 +21,6 @@ import {
 } from './seed'
 
 const POS_URL = '/admin/pos'
-const ROW_PX = 120 + 10 // ô 120px + khe 10px (bố cục B)
 
 // Lỗi console được phép bỏ qua (thêm có lý do, đừng nới tay).
 const IGNORED_CONSOLE: RegExp[] = []
@@ -128,17 +127,19 @@ function vnLocalInput(ms: number) {
   return { input: `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`, hhmm: `${p.hour}:${p.minute}` }
 }
 
-/** Đo vùng lưới: rộng/cao, nội dung, cột, hàng, số ô thấy trọn không cần cuộn. Ghi annotation + log. */
+/** Đo vùng Sơ đồ vẽ theo làn: rộng/cao, nội dung, số cột của làn, hàng, số ô thấy trọn không cần cuộn. Ghi annotation + log. */
 async function measureGrid(page: Page, total: number, when: string, testInfo: TestInfo) {
   const m = await tiles(page).evaluateAll((els) => {
     const last = els[els.length - 1] as HTMLElement
     const box = last.closest('.overflow-auto') as HTMLElement
     const b = box.getBoundingClientRect()
     const t = last.getBoundingClientRect()
-    const grid = last.parentElement as HTMLElement
+    const grid = last.closest('[data-lane]') as HTMLElement
     const tops = new Set(els.map((el) => Math.round(el.getBoundingClientRect().top)))
     return {
       clientH: box.clientHeight,
+      clientW: box.clientWidth,
+      scrollW: box.scrollWidth,
       scrollH: box.scrollHeight,
       gridW: Math.round(grid.getBoundingClientRect().width),
       lastBottom: Math.round(t.bottom),
@@ -151,13 +152,12 @@ async function measureGrid(page: Page, total: number, when: string, testInfo: Te
       }).length,
     }
   })
-  const hiddenRows = Math.max(0, Math.ceil((m.scrollH - m.clientH) / ROW_PX))
   const text =
     `${when}: vùng lưới ${m.gridW}×${m.clientH}px, nội dung cao ${m.scrollH}px, ${m.cols} cột, ${m.rows} hàng ô, ` +
-    `${m.visible}/${total} ô thấy trọn không cần cuộn, số hàng phải cuộn ${hiddenRows}`
+    `${m.visible}/${total} ô thấy trọn không cần cuộn`
   testInfo.annotations.push({ type: 'số đo', description: text })
   console.log(`[e2e] ${testInfo.project.name} — ${text}`)
-  return { ...m, hiddenRows, text }
+  return { ...m, text }
 }
 
 async function fillReservationForm(dialog: Locator, name: string, arrival?: string) {
@@ -231,8 +231,9 @@ test.describe('A. Màn mặc định', () => {
 // B. Lưới + lọc (chạy cả 1366 / 1920 / phone)
 // =====================================================================================================
 test.describe('B. Lưới + lọc', () => {
-  // Bố cục B (màn quầy 1920×1080): thấy đủ mọi ô VÀ cột phải "Việc cần xử lý" luôn hiện cạnh lưới.
-  test('1920×1080 chưa chọn bàn: thấy đủ ô bàn không cần cuộn + cột phải "Việc cần xử lý" đang hiện', { tag: '@wide-layout' }, async ({ page }, testInfo) => {
+  // Màn quầy 1920×1080: cột phải "Việc cần xử lý" luôn hiện cạnh sơ đồ. Bảo Lương cộng 18 bàn thử có 7 làn nên được phép
+  // cuộn dọc; phép đo "vừa màn" của Yên Garden (6 làn) nằm ở yg-dot-2.spec.ts.
+  test('1920×1080 chưa chọn bàn: đủ ô bàn, không cuộn ngang + cột phải "Việc cần xử lý" đang hiện', { tag: '@wide-layout' }, async ({ page }, testInfo) => {
     const state = readRunState()
     await gotoPos(page)
     await openFloor(page)
@@ -243,11 +244,9 @@ test.describe('B. Lưới + lọc', () => {
     await expect(workAside(page).getByRole('heading', { name: 'Việc cần xử lý' })).toBeVisible()
 
     const m = await measureGrid(page, state.totalTables, 'chưa chọn bàn, có cột phải', testInfo)
-    // 43 ô (gồm 18 bàn E2E) ở 8 cột = 6 hàng × ô 120px phải vừa vùng lưới 1920×1080 có cột phải — không cuộn.
     await page.screenshot({ path: testInfo.outputPath('so-do-1920.png') }) // ảnh cho người xem (nằm trong test-results)
     expect(m.cols, m.text).toBeGreaterThanOrEqual(8)
-    expect(m.hiddenRows, m.text).toBe(0)
-    expect(m.visible, m.text).toBe(state.totalTables)
+    expect(m.scrollW, m.text).toBeLessThanOrEqual(m.clientW)
 
     // Mở một bill (cột phải đổi sang bill, lưới giữ nguyên bề ngang) — chỉ ghi số đo.
     const billTable = state.pending?.tableId ?? state.tableIds[0]
@@ -291,18 +290,56 @@ test.describe('B. Lưới + lọc', () => {
     expect(overflow).toBeLessThanOrEqual(0)
   })
 
-  // Bố cục B (spec §5.2): lưới xếp liền, KHÔNG tiêu đề khu; mỗi ô có dải tên khu ở đỉnh (aria-hidden, title = tên khu,
-  // in hoa bằng CSS); thứ tự theo khu (Khu E2E tạo sau cùng nên đứng sau các khu thật), Chưa phân khu cuối.
-  test('Tất cả khu: lưới liền không tiêu đề khu, ô Khu E2E liền nhau và mang dải chấm + "Khu E2E"; chọn "Khu E2E (18)" → 18 ô', { tag: '@layout' }, async ({ page }) => {
+  // Xem "Tất cả" (Yên Garden Đợt 2, 2026-12-28): vẽ theo khu và làn, tên khu ở nhãn dọc bên trái, dải đỉnh ô dành cho tên khách.
+  test('Tất cả trạng thái: mỗi khu một khối đúng thứ tự (Khu E2E sau khu thật, Chưa phân khu cuối), Khu E2E đủ 18 ô đúng thứ tự', { tag: '@layout' }, async ({ page }) => {
     const state = readRunState()
     await gotoPos(page)
     await openFloor(page)
     await expect(areaSelect(page).locator('option:checked')).toHaveText(`Tất cả khu (${state.totalTables})`)
     await expect(page.getByRole('heading', { name: / · \d+ bàn$/ })).toHaveCount(0)
 
+    // Ô chọn khu liệt kê khu theo thứ tự quán xếp, "Chưa phân khu" cuối; khu không có bàn thì không vẽ.
+    const expected = (await areaSelect(page).locator('option').allInnerTexts())
+      .slice(1)
+      .map((t) => t.match(/^(.*) \((\d+)\)$/)!)
+      .map(([, name, count]) => ({ name, count: Number(count) }))
+      .filter((a) => a.count > 0)
+    const sections = await page.locator('section[data-area-id]').evaluateAll((els) =>
+      els.map((el) => ({
+        name: el.getAttribute('aria-label') ?? '',
+        label: el.querySelector('[aria-hidden="true"][title]')?.textContent ?? null,
+        ids: [...el.querySelectorAll('[data-lane] button[data-table-id]')].map((t) => t.getAttribute('data-table-id') ?? ''),
+      })),
+    )
+    expect(sections.map((s) => ({ name: s.name, count: s.ids.length }))).toEqual(expected)
+    expect(sections.every((s) => s.label === s.name), 'Nhãn dọc bên trái là tên khu').toBe(true)
+    const e2e = sections.findIndex((s) => s.name === E2E_AREA_NAME)
+    expect(e2e, 'Trước Khu E2E phải có khu thật').toBeGreaterThan(0)
+    expect(sections[e2e].ids).toEqual(state.tableIds)
+    expect(sections.slice(0, e2e).every((s) => s.name !== 'Chưa phân khu'), 'Trước Khu E2E chỉ có khu thật').toBe(true)
+    expect(sections.slice(e2e + 1).every((s) => s.name === 'Chưa phân khu'), 'Sau Khu E2E chỉ còn Chưa phân khu').toBe(true)
+
+    // Mọi ô nằm trong một làn của một khu; dải đỉnh ô không còn là tên khu.
+    await expect(tiles(page)).toHaveCount(state.totalTables)
+    expect(sections.flatMap((s) => s.ids)).toHaveLength(state.totalTables)
+    await expect(page.locator('button[data-table-id] [data-band="guest"]')).toHaveCount(state.totalTables)
+    await expect(page.locator('[data-band="area"]')).toHaveCount(0)
+  })
+
+  // Đang lọc trạng thái: lưới xếp liền, KHÔNG tiêu đề khu; mỗi ô có dải tên khu ở đỉnh (aria-hidden, title = tên khu);
+  // thứ tự theo khu (Khu E2E tạo sau cùng nên đứng sau các khu thật), Chưa phân khu cuối. Bàn E2E luôn trống nên lọc "Trống" đủ 18.
+  test('lọc "Trống": lưới liền không tiêu đề khu, ô Khu E2E liền nhau và mang dải chấm + "Khu E2E"; chọn "Khu E2E (18)" → 18 ô', { tag: '@layout' }, async ({ page }) => {
+    const state = readRunState()
+    await gotoPos(page)
+    await openFloor(page)
+    await statusChip(page, 'Trống').click()
+    await expect(page.locator('[data-lane]')).toHaveCount(0)
+    await expect(page.locator('section[data-area-id]')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: / · \d+ bàn$/ })).toHaveCount(0)
+
     const cells = await tiles(page).evaluateAll((els) =>
       els.map((el) => {
-        const band = el.querySelector('span[aria-hidden="true"][title]') as HTMLElement | null
+        const band = el.querySelector('[data-band="area"]') as HTMLElement | null
         return {
           id: el.getAttribute('data-table-id') ?? '',
           band: band?.getAttribute('title') ?? null,
@@ -596,8 +633,8 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await expect(billPanel(page).getByRole('heading', { level: 2 })).toHaveText('Gộp bill 2 mâm')
   })
 
-  // Bố cục A: ô vừa chờ duyệt vừa gọi NV chỉ còn chuông đỏ (aria-label "Đang gọi nhân viên") cạnh tên, để nhãn
-  // "Chờ duyệt · N" đủ chỗ. Tiêu đề giữ nguyên văn brief.
+  // Ô vừa chờ duyệt vừa gọi NV chỉ còn chuông đỏ (aria-label "Đang gọi nhân viên") cạnh tên, để nhãn "Chờ duyệt · N" đủ chỗ.
+  // Ở 1366 ô theo làn hẹp dưới 140px nên nhãn viết ngắn "Duyệt · N"; aria-label vẫn đọc đủ.
   test('(nếu seed được) ô chờ duyệt có "Chờ duyệt · N" + viền vàng; ô gọi NV có "Gọi NV"', async ({ page }) => {
     const state = readRunState()
     // Không seed được thì fail kèm lý do — khi đó bỏ kịch bản này khỏi e2e và đưa sang checklist tay (Task 7).
@@ -607,17 +644,18 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await openFloor(page)
     const tile = tileById(page, pending.tableId)
     await expect(tile).toHaveAttribute('aria-label', new RegExp(`^${escapeRe(pending.tableName)}: Chờ duyệt · \\d+`))
-    await expect(tile).toContainText(/Chờ duyệt · \d+/)
+    await expect(tile).toContainText(/Duyệt · \d+/)
     await expect(tile).toHaveClass(/ring-amber-500/)
     expect(pending.serviceRequestId, `Không seed được gọi NV: ${state.pendingSkipReason ?? ''}`).not.toBeNull()
     await expect(tile.getByRole('img', { name: 'Đang gọi nhân viên' })).toBeVisible()
     await expect(tile).not.toContainText('Gọi NV')
     await expect(tile).toHaveAttribute('aria-label', /đang gọi nhân viên/)
-    // Nhãn "Chờ duyệt · N" hiện đủ, không bị cắt "…".
-    const label = tile.locator('span.truncate', { hasText: /^Chờ duyệt · \d+$/ })
-    await expect(label).toBeVisible()
-    const fit = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
-    expect(fit.scroll, `Nhãn chờ duyệt bị cắt (scrollWidth ${fit.scroll} > clientWidth ${fit.client})`).toBeLessThanOrEqual(fit.client)
+    // Chữ và số trên nhãn chờ duyệt hiện đủ, không bị cắt "…".
+    for (const part of [tile.locator('span.truncate', { hasText: /^Chờ duyệt/ }), tile.locator('span.shrink-0', { hasText: /^ · \d+$/ })]) {
+      await expect(part).toBeVisible()
+      const fit = await part.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+      expect(fit.scroll, `Nhãn chờ duyệt bị cắt (scrollWidth ${fit.scroll} > clientWidth ${fit.client})`).toBeLessThanOrEqual(fit.client)
+    }
   })
 })
 
@@ -682,7 +720,7 @@ test.describe('F. Không thụt lùi', () => {
     expect(await workAside(page).evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed')
     await expect(page.getByRole('button', { name: /^Việc cần xử lý/ })).toBeHidden()
     // Cột phải nằm bên phải lưới, không đè lên lưới.
-    const gridRight = await tiles(page).first().evaluate((el) => Math.round((el.parentElement as HTMLElement).getBoundingClientRect().right))
+    const gridRight = await tiles(page).first().evaluate((el) => Math.round((el.closest('[data-lane]') as HTMLElement).getBoundingClientRect().right))
     const aside = await workAside(page).boundingBox()
     expect(gridRight, 'Lưới không đè cột phải').toBeLessThanOrEqual(Math.round(aside!.x) + 1)
 

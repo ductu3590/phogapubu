@@ -1,0 +1,530 @@
+// Yên Garden Đợt 2: Sơ đồ POS theo khu và làn, tên khách + ghi chú của bàn (mig 159–162). Chạy trên Bảo Lương.
+// 18 bàn E2E được xếp thành 6 làn × 3 bàn (bằng số làn của Yên Garden) để đo bố cục; chúng KHÔNG nhận phiên / đặt bàn (luật
+// trong seed.ts) nên kịch bản có khách dùng bàn thật đang trống, global-teardown đóng / huỷ hết.
+// Phiếu in: Bảo Lương in qua MEVO In nên phải ép sang chế độ trình duyệt, không thì phiếu thử ra máy in thật (như yg-dot-1).
+import { test as base, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test'
+import type { Session } from '@supabase/supabase-js'
+import {
+  anonClient, E2E_AREA_NAME, E2E_TABLE_COUNT, e2eCustomerName, openWalkInSession, ownerSession, readRunState,
+  recordOpenSessionOnTable, recordReservationByName, serviceClient, sessionCookies, userClient,
+} from './seed'
+
+const test = base.extend<{ consoleErrors: string[] }>({
+  consoleErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = []
+      watchConsole(page, errors)
+      await use(errors)
+      expect(errors, 'Trang có lỗi console').toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+function watchConsole(page: Page, errors: string[]) {
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+}
+
+// ---------- 6 làn × 3 bàn ----------
+
+/** Cột của ba bàn ở từng làn. Làn đầu và làn cuối tới cột 10 (11 cột) như làn dài của Yên Garden. */
+const LANES = [[0, 1, 10], [0, 1, 2], [0, 1, 2], [0, 1, 2], [0, 1, 2], [0, 9, 10]]
+
+/** Ghi toạ độ 18 bàn E2E; null = trả về chưa xếp chỗ như lúc seed. */
+async function placeE2eTables(lanes: number[][] | null) {
+  const { storeId, tableIds } = readRunState()
+  const admin = serviceClient()
+  for (const [i, id] of tableIds.entries()) {
+    const at = lanes ? { pos_x: lanes[Math.floor(i / 3)][i % 3], pos_y: Math.floor(i / 3) } : { pos_x: null, pos_y: null }
+    const { error } = await admin.from('tables').update(at).eq('store_id', storeId).eq('id', id)
+    if (error) throw new Error(`Không ghi được chỗ của bàn E2E: ${error.message}`)
+  }
+}
+
+test.beforeAll(async () => { await placeE2eTables(LANES) })
+test.afterAll(async () => { await placeE2eTables(null) })
+
+const browserPrint = (context: BrowserContext) =>
+  context.route('**/rest/v1/rpc/get_print_mode*', (route) => route.fulfill({ json: 'browser' }))
+
+test.beforeEach(async ({ context }) => { await browserPrint(context) })
+
+// ---------- Định vị + thao tác ----------
+
+const tiles = (page: Page) => page.locator('button[data-table-id]')
+const tileById = (page: Page, id: string) => page.locator(`button[data-table-id="${id}"]`)
+const bill = (page: Page) => page.locator('aside[aria-label="Bill"]')
+const dialog = (page: Page, text: string | RegExp) => page.locator('dialog[open]').filter({ hasText: text })
+const infoDialog = (page: Page) => dialog(page, 'Tên khách và ghi chú · ')
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
+
+type Table = { id: string; name: string }
+
+async function openFloor(page: Page) {
+  await page.goto('/admin/pos')
+  await tab(page, 'Sơ đồ').click()
+  await expect(tiles(page).first()).toBeVisible({ timeout: 60_000 })
+}
+
+/** Lọc khu E2E, vẫn vẽ theo làn. */
+async function openE2eArea(page: Page) {
+  await openFloor(page)
+  await page.getByRole('combobox', { name: 'Lọc theo khu' }).selectOption({ label: `${E2E_AREA_NAME} (${E2E_TABLE_COUNT})` })
+  await expect(tiles(page)).toHaveCount(E2E_TABLE_COUNT)
+}
+
+async function freeRealTables(page: Page, n: number): Promise<Table[]> {
+  const e2e = new Set(readRunState().tableIds)
+  const all = await tiles(page).evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-table-id')!, label: e.getAttribute('aria-label') ?? '' })))
+  const free = all.filter((t) => !e2e.has(t.id) && t.label.endsWith(': Trống')).map((t) => ({ id: t.id, name: t.label.slice(0, -': Trống'.length) }))
+  expect(free.length, `Cần ${n} bàn thật đang trống ở Bảo Lương`).toBeGreaterThanOrEqual(n)
+  return free.slice(0, n)
+}
+
+/** Mở phiên khách lẻ ở n bàn thật đang trống rồi về lại Sơ đồ. */
+async function openSessions(page: Page, n: number): Promise<(Table & { sessionId: string })[]> {
+  await openFloor(page)
+  const picked: (Table & { sessionId: string })[] = []
+  for (const t of await freeRealTables(page, n)) picked.push({ ...t, sessionId: await openWalkInSession(t.id) })
+  await openFloor(page)
+  for (const t of picked) await expect(tileById(page, t.id)).not.toHaveAttribute('data-visual-state', 'free')
+  return picked
+}
+
+/** Bấm bàn → bút chì trên bill → hộp "Tên khách và ghi chú". */
+async function openInfo(page: Page, table: Table) {
+  await tileById(page, table.id).click()
+  await bill(page).getByRole('button', { name: 'Sửa tên khách và ghi chú' }).click()
+  await expect(infoDialog(page)).toContainText(table.name)
+  return infoDialog(page)
+}
+
+const vnInput = (ms: number) => new Date(Math.ceil(ms / 300_000) * 300_000 + 7 * 3_600_000).toISOString().slice(0, 16)
+
+async function createReservation(page: Page, customer: string, table?: Table) {
+  await page.getByRole('button', { name: 'Đặt bàn mới' }).click()
+  const form = dialog(page, 'Đặt bàn mới')
+  if (table) await form.getByRole('button', { name: table.name, exact: true }).click()
+  await form.getByLabel('Tên khách').fill(customer)
+  await form.getByLabel('Số điện thoại').fill('0900000000')
+  await form.getByLabel('Số khách').fill('6')
+  if (table) await form.getByLabel('Giờ đến').fill(vnInput(Date.now() + 30 * 60_000))
+  await form.getByRole('button', { name: 'Tạo đặt bàn' }).click()
+  await expect(form).toHaveCount(0)
+  expect(await recordReservationByName(customer), 'Đặt bàn vừa tạo phải có trong DB').toBe(1)
+}
+
+let staffLogin: Promise<Session> | null = null
+/** Phiên đăng nhập của nhân viên phục vụ Bảo Lương (cách lấy như yg-dot-1). */
+function staffSession(): Promise<Session> {
+  staffLogin ??= (async () => {
+    const admin = serviceClient()
+    const { data: op } = await admin.from('mevo_operators').select('user_id').eq('store_id', readRunState().storeId).eq('role', 'store_staff').eq('is_active', true).limit(1).single()
+    const { data: account } = await admin.auth.admin.getUserById(op!.user_id)
+    const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email: account.user!.email! })
+    const { data: login } = await anonClient().auth.verifyOtp({ type: 'magiclink', token_hash: link.properties!.hashed_token })
+    if (!login.session) throw new Error('Không đăng nhập được tài khoản nhân viên của Bảo Lương')
+    return login.session
+  })()
+  return staffLogin
+}
+
+/** Mở màn Bàn của nhân viên trên điện thoại, đăng nhập bằng tài khoản nhân viên phục vụ. */
+async function openStaffTables(browser: Browser, info: TestInfo, errors: string[]) {
+  const baseURL = info.project.use.baseURL!
+  const context = await browser.newContext({
+    baseURL, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh', viewport: { width: 375, height: 812 },
+    storageState: { cookies: sessionCookies(await staffSession(), baseURL), origins: [] },
+  })
+  await browserPrint(context)
+  const page = await context.newPage()
+  watchConsole(page, errors)
+  await page.goto('/staff/tables')
+  return page
+}
+
+async function openStaffInfo(page: Page, table: Table & { sessionId: string }) {
+  const row = page.locator(`[id="session-${table.sessionId}"]`)
+  await expect(row).toBeVisible({ timeout: 60_000 })
+  await row.getByRole('button', { name: 'Thao tác khác' }).click()
+  await page.getByRole('button', { name: 'Tên khách và ghi chú' }).click()
+  await expect(infoDialog(page)).toContainText(table.name)
+  return { row, box: infoDialog(page) }
+}
+
+/** Giữ yêu cầu lưu có chứa `marker` lại cho tới khi gọi release() (mạng quán chậm). */
+async function holdSave(page: Page, marker: string) {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const state = { held: 0, release: () => release() }
+  await page.route((url) => /^\/(admin\/pos|staff\/tables)$/.test(url.pathname), async (route) => {
+    const r = route.request()
+    if (r.method() === 'POST' && (r.postData() ?? '').includes(marker)) { state.held++; await gate }
+    await route.continue()
+  })
+  return state
+}
+
+/** Đang lưu: nút X, MỘT lần Esc và bấm ra nền đều không đóng hộp, chữ đã gõ còn nguyên. */
+async function expectLockedWhileSaving(page: Page, box: Locator, name: string, note: string) {
+  await box.getByRole('button', { name: 'Đóng' }).first().click()
+  await expect(box).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(box).toBeVisible()
+  await page.mouse.click(4, 4)
+  await expect(box).toBeVisible()
+  await expect(box.getByLabel('Tên khách')).toBeDisabled()
+  await expect(box.getByLabel('Tên khách')).toHaveValue(name)
+  await expect(box.getByLabel('Ghi chú')).toHaveValue(note)
+}
+
+function report(info: TestInfo, text: string) {
+  info.annotations.push({ type: 'số đo', description: text })
+  console.log(`[e2e] ${info.project.name} — ${text}`)
+}
+
+const noSidewaysScroll = (page: Page) => page.evaluate(() => {
+  const box = document.querySelector('button[data-table-id]')!.closest('.overflow-auto')!
+  return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, floor: box.scrollWidth - box.clientWidth }
+})
+
+// =====================================================================================================
+// Bố cục
+// =====================================================================================================
+
+test('làn: 6 hàng bàn thành 6 làn, đủ 18 ô, không cuộn ngang; màn quầy 1920 giữ đúng cột', { tag: '@layout' }, async ({ page }, info) => {
+  const { tableIds } = readRunState()
+  await openE2eArea(page)
+  const lanes = page.locator(`section[aria-label="${E2E_AREA_NAME}"] [data-lane]`)
+  await expect(lanes).toHaveCount(6)
+  expect(await lanes.evaluateAll((els) => els.map((el) => [...el.querySelectorAll('button[data-table-id]')].map((t) => t.getAttribute('data-table-id')))))
+    .toEqual(LANES.map((_, y) => tableIds.slice(y * 3, y * 3 + 3)))
+  expect(await noSidewaysScroll(page)).toEqual({ page: 0, floor: 0 })
+  await page.screenshot({ path: info.outputPath('lan.png') })
+
+  const boxes = await tiles(page).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, width: r.width } }))
+  const width = boxes[0].width
+  report(info, `ô rộng ${width.toFixed(1)}px`)
+  expect(boxes.every((b) => Math.abs(b.width - width) < 0.5), 'Mọi ô rộng bằng nhau').toBe(true)
+  expect(width).toBeGreaterThanOrEqual(104)
+  if (info.project.name !== 'desktop-1920') return // màn hẹp: làn dài xếp lần lượt và xuống dòng
+
+  // Cột x cách cột 0 đúng x lần (ô + khe 8px), ở mọi làn → bàn thẳng hàng dọc, chỗ trống giữa hai bàn giữ nguyên.
+  boxes.forEach((b, i) => {
+    const x = LANES[Math.floor(i / 3)][i % 3]
+    expect(Math.abs(b.left - (boxes[0].left + x * (width + 8))), `Bàn thứ ${i + 1} phải ở cột ${x}`).toBeLessThan(1)
+  })
+  expect(Math.abs(boxes[2].left - boxes[1].left - 9 * (width + 8)), 'Ô cột 10 cách ô cột 1 đúng 9 cột').toBeLessThan(1)
+  expect(new Set(await lanes.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)))).toEqual(new Set([120]))
+})
+
+// Yên Garden: 6 làn chia 4 khu. Ở đây có 6 làn trong MỘT khu, nên cộng thêm phần 3 đường ngăn khu cao hơn đường ngăn làn.
+test('vừa màn 1920: 6 làn / 4 khu của Yên Garden nằm gọn, không phải cuộn dọc', { tag: '@wide-layout' }, async ({ page }, info) => {
+  await openFloor(page)
+  await expect(page.locator('aside[aria-label="Việc cần xử lý"]')).toBeVisible()
+  // Đường ngăn khu đo ở "Tất cả khu" (có nhiều khu), rồi mới lọc Khu E2E.
+  const areaGap = await page.locator('section[data-area-id]').evaluateAll((els) => els[1].getBoundingClientRect().top - els[0].getBoundingClientRect().bottom)
+  await openE2eArea(page)
+  const m = await page.locator(`section[aria-label="${E2E_AREA_NAME}"]`).evaluate((el) => {
+    const box = el.closest('.overflow-auto') as HTMLElement
+    const css = getComputedStyle(box)
+    const lanes = [...el.querySelectorAll('[data-lane]')].map((l) => l.getBoundingClientRect())
+    return {
+      clientH: box.clientHeight,
+      room: box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
+      sixLanes: el.getBoundingClientRect().height,
+      laneGap: lanes[1].top - lanes[0].bottom,
+      scrolls: box.scrollHeight > box.clientHeight,
+    }
+  })
+  const need = m.sixLanes + 3 * (areaGap - m.laneGap)
+  const text = `vùng Sơ đồ cao ${m.clientH}px, trừ lề còn ${m.room}px; 6 làn cao ${m.sixLanes}px, ngăn làn ${m.laneGap}px, ngăn khu ${areaGap}px → Yên Garden cần ${need}px, dư ${m.room - need}px`
+  report(info, text)
+  await page.screenshot({ path: info.outputPath('vua-man.png') })
+  expect(m.scrolls, text).toBe(false)
+  expect(need, text).toBe(781) // 6×120 + 2×11 + 3×13
+  expect(need, text).toBeLessThanOrEqual(m.room)
+})
+
+test('tên khách, số khách và ghi chú nằm gọn trên ô bàn ở cả ba cỡ màn', { tag: '@layout' }, async ({ page }, info) => {
+  const [a, b] = await openSessions(page, 2)
+  const owner = userClient(await ownerSession())
+  for (const [t, name, note] of [[a, 'Anh Hùng', 'Khách quen, ngồi ngoài trời'], [b, 'Công ty Cổ phần Thương mại Tây Bắc', '']] as const) {
+    const { error } = await owner.rpc('set_session_info', { p_session_id: t.sessionId, p_customer_name: name, p_note: note })
+    expect(error).toBeNull()
+  }
+  const first = tileById(page, a.id)
+  await expect(first).toHaveAttribute('aria-label', /, Anh Hùng, ghi chú: Khách quen, ngồi ngoài trời$/)
+  await expect(tileById(page, b.id)).toHaveAttribute('aria-label', /, Công ty Cổ phần Thương mại Tây Bắc$/)
+  await first.scrollIntoViewIfNeeded()
+  await expect(first.locator('[data-band="guest"]')).toContainText('Anh Hùng')
+  const icon = first.locator('[data-band="guest"] span[title]')
+  await expect(icon).toHaveAttribute('title', 'Khách quen, ngồi ngoài trời')
+  // So với mép ô chứ không so với màn hình: ở 375px vùng Sơ đồ chỉ cao vài chục px (hàng nút và hàng lọc chiếm chỗ).
+  const cell = (await first.boundingBox())!
+  const mark = (await icon.boundingBox())!
+  expect(mark.width).toBeGreaterThan(0)
+  expect(mark.x + mark.width, 'Biểu tượng ghi chú nằm trọn trong ô').toBeLessThanOrEqual(cell.x + cell.width)
+  await expect(tileById(page, b.id).locator('[data-band="guest"] span[title]')).toHaveCount(0)
+  expect(await noSidewaysScroll(page)).toEqual({ page: 0, floor: 0 })
+  report(info, `vùng Sơ đồ cao ${await first.evaluate((el) => el.closest('.overflow-auto')!.clientHeight)}px`)
+  await page.screenshot({ path: info.outputPath('so-do-co-khach.png') })
+  if (info.project.name === 'phone') { // ảnh cho người xem: kéo màn cao lên để thấy các ô
+    await page.setViewportSize({ width: 375, height: 1800 })
+    await first.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('so-do-co-khach-man-cao.png') })
+  }
+})
+
+// Số liệu dồn cục (12,5 triệu, 12 lượt chờ duyệt, tên 60 chữ) dựng bằng cách sửa phản hồi máy chủ trong trình duyệt:
+// không tạo 12 đơn chờ duyệt thật ở quán.
+test('ô chật không cắt số: tiền chục triệu, 12 lượt chờ duyệt và tên bàn còn nguyên', async ({ page }, info) => {
+  const [table] = await openSessions(page, 1)
+  const name = 'Công ty Trách nhiệm hữu hạn Dịch vụ Thương mại Tây Bắc Lào C'.slice(0, 60)
+  const note = 'Bàn VIP, xuất hoá đơn đỏ'
+  let calling = false
+  await page.route('**/rest/v1/rpc/list_open_table_sessions*', async (route) => {
+    const response = await route.fetch()
+    const rows = (await response.json()) as { session_id: string; orders: Record<string, unknown>[] }[]
+    const json = rows.map((s) => s.session_id !== table.sessionId ? s : {
+      ...s, guest_name: name, party_size: 24, note, total: 12_500_000, unpaid_total: 12_500_000, order_count: 12,
+      orders: Array.from({ length: 12 }, (_, i) => ({ ...s.orders[0], id: `e2e-${i}`, status: 'pending', order_source: 'customer_qr', needs_pos_confirmation: true, payment_received_at: null })),
+    })
+    await route.fulfill({ response, json })
+  })
+  await page.route('**/rest/v1/rpc/list_open_service_requests*', async (route) => {
+    const response = await route.fetch()
+    const rows = (await response.json()) as unknown[]
+    const now = new Date().toISOString()
+    const call = { id: 'e2e-call', store_id: readRunState().storeId, table_id: table.id, table_number: table.name, type: 'call_staff', session_id: table.sessionId, created_at: now, last_ping_at: now, ping_count: 1, resolved_at: null, resolved_by: null }
+    await route.fulfill({ response, json: calling ? [...rows, call] : rows })
+  })
+
+  const tile = tileById(page, table.id)
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport)
+    for (calling of [false, true]) {
+      await openFloor(page)
+      await expect(tile).toHaveAttribute('aria-label', `${table.name}: Chờ duyệt · 12, ${name} · 24 khách${calling ? ', đang gọi nhân viên' : ''}, ghi chú: ${note}`)
+      await tile.scrollIntoViewIfNeeded()
+      const m = await tile.evaluate((el, tableName) => {
+        const box = el.getBoundingClientRect()
+        const pick = (text: string) => {
+          // Chữ nằm ở thẻ span trong cùng; bản viết dài / viết ngắn cùng có trong DOM, chỉ lấy bản đang hiện.
+          const s = [...el.querySelectorAll('span')].find((e) => e.childElementCount === 0 && e.textContent === text && e.getClientRects().length > 0)
+          if (!s) return null
+          const r = s.getBoundingClientRect()
+          return { scroll: s.scrollWidth, client: s.clientWidth, inside: r.left >= box.left && r.right <= box.right - 1 && r.top >= box.top && r.bottom <= box.bottom }
+        }
+        return { width: box.width, parts: { tiền: pick('12.500.000đ'), 'số chờ duyệt': pick(' · 12'), 'tên bàn': pick(tableName), 'số khách': pick('(24K)') } }
+      }, table.name)
+      report(info, `màn ${viewport.width}, ${calling ? 'có' : 'không'} gọi NV: ô ${m.width.toFixed(1)}px, ${JSON.stringify(m.parts)}`)
+      await tile.screenshot({ path: info.outputPath(`o-chat-${viewport.width}-${calling ? 'goi-nv' : 'cho-duyet'}.png`) })
+      expect(m.width).toBeGreaterThanOrEqual(104)
+      expect(m.width, 'Phải là ô chật (dưới 140px)').toBeLessThan(140)
+      for (const [label, part] of Object.entries(m.parts)) {
+        expect(part, `Ô phải hiện ${label}`).not.toBeNull()
+        expect(part!.scroll, `${label} bị cắt`).toBeLessThanOrEqual(part!.client)
+        expect(part!.inside, `${label} tràn ra ngoài ô`).toBe(true)
+      }
+    }
+  }
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+// =====================================================================================================
+// Tên khách và ghi chú
+// =====================================================================================================
+
+test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sách đổi; bill tạm tính và phiếu bếp không in ghi chú', async ({ page }, info) => {
+  const prints: string[] = []
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/print/') && r.isNavigationRequest()) prints.push(u.pathname + u.search) })
+  const [table] = await openSessions(page, 1)
+  const customer = e2eCustomerName('Bác Tư')
+  const note = 'Ngồi cạnh hồ, mang thêm ghế trẻ em'
+
+  const box = await openInfo(page, table)
+  await box.getByLabel('Tên khách').fill(customer)
+  await box.getByLabel('Ghi chú').fill(note)
+  await page.screenshot({ path: info.outputPath('hop-ten-khach.png') })
+  await box.getByRole('button', { name: 'Lưu' }).click()
+  await expect(box).toHaveCount(0)
+
+  const tile = tileById(page, table.id)
+  await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đang phục vụ, ${customer}, ghi chú: ${note}`)
+  await expect(tile.locator('[data-band="guest"]')).toContainText(customer)
+  await expect(tile.locator('[data-band="guest"] span[title]')).toHaveAttribute('title', note)
+  await expect(bill(page)).toContainText(customer)
+  await expect(bill(page).locator('[data-session-note]')).toContainText(note)
+  await page.screenshot({ path: info.outputPath('bill-co-ghi-chu.png') })
+
+  // Bill tạm tính.
+  await bill(page).getByRole('button', { name: 'In tạm tính' }).click()
+  await expect.poll(() => prints.length).toBe(1)
+  // Gọi thêm một món thường rồi in phiếu bếp.
+  await bill(page).getByRole('button', { name: 'Gọi thêm món' }).click()
+  const sheet = dialog(page, 'Thêm món tay')
+  const items = sheet.locator('div.grid button:not([disabled])')
+  await expect(items.first()).toBeVisible()
+  const send = sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' })
+  for (let i = 0; i < await items.count(); i++) {
+    await items.nth(i).click()
+    if (await page.getByRole('button', { name: /^Thêm · / }).isVisible()) { await page.keyboard.press('Escape'); continue }
+    break
+  }
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(sheet).toHaveCount(0)
+  await expect.poll(() => prints.length).toBe(2)
+  const paper = await page.context().newPage()
+  for (const [url, path] of [[prints[0], /^\/print\/bill\?/], [prints[1], /^\/print\/order\?.*slip=kitchen/]] as const) {
+    expect(url).toMatch(path)
+    await paper.goto(url)
+    await expect(paper.locator('body')).toContainText(table.name)
+    await expect(paper.locator('body')).not.toContainText(note)
+    await expect(paper.locator('body')).not.toContainText('mang thêm ghế')
+  }
+  await paper.close()
+
+  await tab(page, 'Timeline').click()
+  await expect(page.getByRole('button', { name: new RegExp(customer) }).first()).toBeVisible()
+  await tab(page, 'Danh sách').click()
+  await expect(page.getByRole('row').filter({ hasText: customer })).toContainText(table.name)
+})
+
+test('thu ngân sửa tên, nhân viên sửa ghi chú cùng lúc → giữ cả hai, POS tự cập nhật', async ({ page, browser, consoleErrors }, info) => {
+  const [table] = await openSessions(page, 1)
+  const customer = e2eCustomerName('Chị Lan')
+  const note = 'Sinh nhật, mang bánh lúc tám giờ'
+  const staff = await openStaffTables(browser, info, consoleErrors)
+  try {
+    // Cả hai mở hộp TRƯỚC khi ai lưu: người lưu sau đang cầm bản cũ, không được ghi đè ô mình không sửa.
+    const { row, box: staffBox } = await openStaffInfo(staff, table)
+    await staffBox.getByLabel('Ghi chú').fill(note)
+    await staff.screenshot({ path: info.outputPath('nhan-vien-sua.png') })
+    const posBox = await openInfo(page, table)
+    await posBox.getByLabel('Tên khách').fill(customer)
+    await posBox.getByRole('button', { name: 'Lưu' }).click()
+    await expect(posBox).toHaveCount(0)
+    const tile = tileById(page, table.id)
+    await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đang phục vụ, ${customer}`)
+
+    await staffBox.getByRole('button', { name: 'Lưu' }).click()
+    await expect(staffBox).toHaveCount(0)
+    await expect(row).toContainText(note)
+    await expect(row).toContainText(customer)
+    await row.scrollIntoViewIfNeeded()
+    await staff.screenshot({ path: info.outputPath('nhan-vien-ban.png') })
+    // Không bấm gì ở POS: ô bàn tự có ghi chú, tên còn nguyên.
+    await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đang phục vụ, ${customer}, ghi chú: ${note}`)
+  } finally {
+    await staff.context().close()
+  }
+})
+
+test('đang lưu: nút X, một lần Esc và bấm ra nền không đóng hộp, ở POS và ở màn nhân viên', async ({ page, browser, consoleErrors }, info) => {
+  const [table] = await openSessions(page, 1)
+  const box = await openInfo(page, table)
+  await box.getByLabel('Tên khách').fill('E2E Khoa 1')
+  await box.getByLabel('Ghi chú').fill('E2E-LUU-POS')
+  const pos = await holdSave(page, 'E2E-LUU-POS')
+  await box.getByRole('button', { name: 'Lưu' }).click()
+  await expect.poll(() => pos.held).toBe(1)
+  await expectLockedWhileSaving(page, box, 'E2E Khoa 1', 'E2E-LUU-POS')
+  pos.release()
+  await expect(box).toHaveCount(0)
+  await expect(tileById(page, table.id)).toHaveAttribute('aria-label', /E2E Khoa 1, ghi chú: E2E-LUU-POS$/)
+
+  const staff = await openStaffTables(browser, info, consoleErrors)
+  try {
+    const { row, box: staffBox } = await openStaffInfo(staff, table)
+    await staffBox.getByLabel('Ghi chú').fill('E2E-LUU-NV')
+    const held = await holdSave(staff, 'E2E-LUU-NV')
+    await staffBox.getByRole('button', { name: 'Lưu' }).click()
+    await expect.poll(() => held.held).toBe(1)
+    await expectLockedWhileSaving(staff, staffBox, 'E2E Khoa 1', 'E2E-LUU-NV')
+    held.release()
+    await expect(staffBox).toHaveCount(0)
+    await expect(row).toContainText('E2E-LUU-NV')
+  } finally {
+    await staff.context().close()
+  }
+})
+
+test('bàn đóng lúc hộp đang mở → bấm Lưu báo lỗi ngay trong hộp, chữ đang gõ còn nguyên', async ({ page }, info) => {
+  const [table] = await openSessions(page, 1)
+  const box = await openInfo(page, table)
+  await box.getByLabel('Tên khách').fill('Cô Bảy')
+  await box.getByLabel('Ghi chú').fill('Gọi lại lúc bảy giờ')
+  const { error } = await userClient(await ownerSession()).rpc('close_table_session', { p_session_id: table.sessionId, p_reason: 'staff_reset', p_instrument: null })
+  expect(error).toBeNull()
+  // POS đã tải lại và thấy bàn trống mà hộp vẫn mở.
+  await expect(tileById(page, table.id)).toHaveAttribute('data-visual-state', 'free')
+  await expect(box).toBeVisible()
+  await box.getByRole('button', { name: 'Lưu' }).click()
+  await expect(box.getByRole('alert')).toHaveText('Bàn đã đóng, không sửa được nữa')
+  await expect(box.getByLabel('Tên khách')).toHaveValue('Cô Bảy')
+  await expect(box.getByLabel('Ghi chú')).toHaveValue('Gọi lại lúc bảy giờ')
+  await page.screenshot({ path: info.outputPath('ban-da-dong.png') })
+  await box.getByRole('button', { name: 'Đóng' }).last().click()
+  await expect(box).toHaveCount(0)
+})
+
+// =====================================================================================================
+// Mâm, gộp bill, đặt bàn
+// =====================================================================================================
+
+test('nhập bàn khách đặt vào bàn khách lẻ → mâm đích hiện tên và số khách', async ({ page }, info) => {
+  const [target] = await openSessions(page, 1)
+  const [booked] = await freeRealTables(page, 1)
+  const customer = e2eCustomerName('nhập mâm')
+  await createReservation(page, customer, booked)
+  await page.locator('aside[aria-label="Tiếp nhận khách"]').getByRole('button', { name: 'Khách đã đến · mở mâm' }).click()
+  const source = tileById(page, booked.id)
+  await expect(source).toHaveAttribute('aria-label', `${booked.name}: Đang phục vụ, ${customer} · 6 khách`, { timeout: 30_000 })
+  expect(await recordOpenSessionOnTable(booked.id)).not.toBeNull()
+
+  const pencil = bill(page).getByRole('button', { name: 'Sửa tên khách và ghi chú' })
+  if (!await pencil.isVisible()) await source.click()
+  await expect(bill(page)).toContainText(customer)
+  await bill(page).getByText('Thao tác khác', { exact: true }).click()
+  await bill(page).getByLabel('Nhập bàn này vào một mâm khác (gộp cả đơn)').selectOption({ label: target.name })
+  // Cả hai bàn giờ là một mâm, mang tên + số khách của bàn đặt.
+  for (const t of [target, booked]) await expect(tileById(page, t.id)).toHaveAttribute('aria-label', `${t.name}: Đang phục vụ, ${customer} · 6 khách`)
+  await expect(tileById(page, target.id)).toContainText(/Mâm \d+/)
+  await expect(tileById(page, target.id)).toContainText(/\d[\d.]*đ/)
+  await page.screenshot({ path: info.outputPath('nhap-mam.png') })
+})
+
+test('vẽ theo làn vẫn ghép bàn trống, gộp bill và chọn bàn cho đặt bàn được', async ({ page }) => {
+  const { tableIds } = readRunState()
+  const [a, b] = await openSessions(page, 2)
+  await expect(page.locator('[data-lane]').first()).toBeVisible()
+
+  // Ghép bàn trống: hai bàn ở hai đầu của làn dài. Không bấm "Ghép thành một mâm" (bàn E2E không nhận phiên).
+  await page.getByRole('button', { name: 'Ghép bàn trống', exact: true }).click()
+  await tileById(page, tableIds[0]).click()
+  await tileById(page, tableIds[2]).click()
+  const merge = page.locator('aside[aria-label="Ghép bàn trống"]')
+  await expect(merge.getByText('Đã chọn 2 bàn')).toBeVisible()
+  await expect(merge.getByRole('button', { name: 'Ghép thành một mâm' })).toBeEnabled()
+  await expect(page.locator('[data-lane]').first()).toBeVisible()
+  await merge.getByRole('button', { name: 'Thoát ghép bàn', exact: true }).click()
+
+  await tileById(page, a.id).click({ modifiers: ['ControlOrMeta'] })
+  await tileById(page, b.id).click({ modifiers: ['ControlOrMeta'] })
+  await expect(bill(page).getByRole('heading', { level: 2 })).toHaveText('Gộp bill 2 mâm')
+  await bill(page).getByRole('button', { name: 'Đóng bill' }).click()
+
+  await createReservation(page, e2eCustomerName('chọn bàn theo làn'))
+  await page.locator('aside[aria-label="Tiếp nhận khách"]').getByRole('button', { name: 'Xác nhận & chọn bàn' }).click()
+  const pick = page.locator('aside[aria-label="Xác nhận đặt bàn"]')
+  await expect(pick).toBeVisible()
+  await expect(page.locator('[data-lane]').first()).toBeVisible()
+  const [table] = await freeRealTables(page, 1)
+  await tileById(page, table.id).click()
+  await expect(pick.getByText('Đã chọn 1 bàn')).toBeVisible()
+  await pick.getByRole('button', { name: 'Xác nhận bàn' }).click()
+  await expect(pick).toHaveCount(0)
+})
