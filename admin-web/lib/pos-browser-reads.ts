@@ -7,7 +7,7 @@
 import type { createClient } from '@/lib/supabase/client'
 import type { ListSessionsResult, OpenTableSession } from '@/lib/actions/table-session'
 import type { FloorResult } from '@/lib/actions/floor-layout'
-import type { FloorSnapshot } from '@/lib/area-layout'
+import { parseFloorSnapshot } from '@/lib/floor-canvas'
 import type { ServiceRequestRow } from '@/lib/actions/service-requests'
 import type { ListReservationsResult, ReservationQueueRange } from '@/lib/actions/reservations'
 import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
@@ -26,7 +26,7 @@ export async function readFloorLayout(client: BrowserClient): Promise<FloorResul
   const { data, error } = await client.rpc('pos_get_floor_layout')
   if (error) return { ok: false, error: `Không tải được sơ đồ: ${error.message}` }
   if (!data) return { ok: false, error: 'Không tìm thấy sơ đồ của quán' }
-  return { ok: true, snapshot: data as FloorSnapshot }
+  return { ok: true, snapshot: parseFloorSnapshot(data) }
 }
 
 export async function readOpenSessions(client: BrowserClient, storeId: string): Promise<ListSessionsResult> {

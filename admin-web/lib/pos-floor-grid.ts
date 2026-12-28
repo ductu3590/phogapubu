@@ -2,6 +2,7 @@
 // Không đọc đồng hồ, không gọi server — `now` luôn được truyền vào để test được.
 
 import type { AreaPlacedTable, TableArea } from '@/lib/area-layout'
+import { byTableName } from '@/lib/table-layout'
 import type { OpenTableSession } from '@/lib/actions/table-session'
 import type { ReservationRow } from '@/lib/actions/reservations'
 import { clock, vnDayStart } from '@/lib/pos-timeline'
@@ -26,7 +27,7 @@ const MIN = 60_000
 
 /**
  * Bàn đang giữ cho khách đặt: đặt bàn đã xác nhận, chưa có phiên, và now nằm trong
- * [đến − 60', đến + planningHoldMinutes). Khớp `prearrivalReservedTableIds` ở pos-client.tsx.
+ * [đến − 60', đến + planningHoldMinutes). Khớp `heldByTable` ở pos-client.tsx.
  * Một bàn có nhiều đặt bàn thì lấy đặt bàn đến sớm nhất.
  */
 export function heldReservationByTable(reservations: ReservationRow[], now: number): Map<string, ReservationRow> {
@@ -110,7 +111,10 @@ export function buildGridGroups(input: {
   status: GridStatus
   query: string
   ctx: GridContext
+  /** Trong khu: theo chỗ đứng (mặc định), hoặc theo tên bàn khi toạ độ là của mặt sàn chung (S11, S12… thay vì S11, S21). */
+  order?: 'place' | 'name'
 }): GridGroup[] {
+  const byOrder = input.order === 'name' ? byTableName : byYThenX
   const q = normalizeTableSearch(input.query)
   const known = new Set(input.areas.map(a => a.id))
   const visible = input.tables.filter(t =>
@@ -120,12 +124,12 @@ export function buildGridGroups(input: {
   )
   const groups: GridGroup[] = input.areas.map(a => ({
     areaId: a.id, name: a.name, color: a.color ?? null,
-    tables: visible.filter(t => t.area_id === a.id).sort(byYThenX),
+    tables: visible.filter(t => t.area_id === a.id).sort(byOrder),
   }))
   // Bàn chưa phân khu (hoặc trỏ tới khu đã xoá) luôn xuống nhóm cuối.
   groups.push({
     areaId: null, name: 'Chưa phân khu', color: null,
-    tables: visible.filter(t => isLoose(t, known)).sort(byYThenX),
+    tables: visible.filter(t => isLoose(t, known)).sort(byOrder),
   })
   return groups.filter(g => g.tables.length > 0)
 }

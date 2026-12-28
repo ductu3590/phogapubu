@@ -1,5 +1,5 @@
 // Danh sách bàn đích cho nút "Chuyển sang bàn trống" trên POS (spec chuyển bàn §3.1/§3.4).
-// Hàm thuần — không đọc đồng hồ — để test được. Luật loại bàn phải KHỚP `prearrivalReservedTableIds`
+// Hàm thuần — không đọc đồng hồ — để test được. Luật loại bàn phải KHỚP `heldByTable`
 // ở pos-client.tsx và `table_has_current_reservation_hold` của server (RPC cũng chặn, đây chỉ để
 // không đưa ra lựa chọn mà server sẽ từ chối).
 

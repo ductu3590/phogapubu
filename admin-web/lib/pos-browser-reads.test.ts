@@ -4,6 +4,7 @@ import {
   readCashShiftReport,
   readCashShiftState,
   readDebtCustomers,
+  readFloorLayout,
   readPrintStatus,
   readStoreBankAccount,
 } from './pos-browser-reads'
@@ -12,6 +13,18 @@ type RpcOut = { data: unknown; error: { message: string } | null }
 function fakeClient(out: Record<string, RpcOut>) {
   return { rpc: async (name: string) => out[name] } as never
 }
+
+describe('readFloorLayout', () => {
+  const read = (data: unknown) => readFloorLayout(fakeClient({ pos_get_floor_layout: { data, error: null } }))
+  it('máy chủ chưa có mode, lines: coi như mỗi khu một lưới, chưa có vạch', async () => {
+    expect(await read({ version: 3, areas: [], tables: [] })).toEqual({ ok: true, snapshot: { version: 3, mode: 'areas', lines: [], areas: [], tables: [] } })
+  })
+  it('mặt sàn chung: giữ mode và vạch, bỏ vạch hỏng', async () => {
+    const line = { dir: 'v', at: 3, from: 0, to: 5 }
+    const r = await read({ version: 3, mode: 'canvas', lines: [line, { ...line, at: 0 }], areas: [], tables: [] })
+    expect(r.ok && r.snapshot).toMatchObject({ mode: 'canvas', lines: [line] })
+  })
+})
 
 describe('readPrintStatus', () => {
   const run = (data: unknown) => readPrintStatus(fakeClient({ get_print_status: { data, error: null } }), 's1')
