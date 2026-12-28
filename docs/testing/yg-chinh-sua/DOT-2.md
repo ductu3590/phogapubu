@@ -1,6 +1,6 @@
 # Yên Garden chỉnh sửa sau cài đặt — Đợt 2: sơ đồ theo làn, tên khách, ghi chú bàn
 
-**Trước khi test:** migration 159, 160, 161, 162 đã áp lên DB (2026-12-28). Test trên **Bảo Lương** bằng bản web của nhánh
+**Trước khi test:** migration 159–164 đã áp lên DB (2026-12-28). Test trên **Bảo Lương** bằng bản web của nhánh
 (`http://localhost:3000`), xong thì đóng bàn test. mevo.vn vẫn là bản cũ tới khi anh cho lên.
 
 **Agent đã chạy:** unit test, test DB, test đua trên Postgres thật và bài trình duyệt trên Bảo Lương (số liệu ở cuối trang).
@@ -10,8 +10,7 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
 1. Mở POS → **Sơ đồ**, khu **Tất cả**, bộ lọc **Tất cả**.
    - [ ] Tên khu viết dọc bên trái. Bàn nằm đúng hàng, đúng cột như trong **Xếp bàn**.
    - [ ] Vạch đậm giữa hai khu, vạch mảnh giữa hai làn trong cùng khu.
-2. Bấm **Xếp bàn**, kéo một bàn trống sang làn khác, lưu, quay lại Sơ đồ. Xong kéo về chỗ cũ.
-   - [ ] Bàn đổi chỗ theo đúng vị trí mới.
+2. *(Bỏ mục này: màn Xếp bàn được làm lại, xem Test 7.)*
 3. Bấm lọc **Trống**, rồi **Có khách**.
    - [ ] Các ô xếp liền nhau như trước, đỉnh ô ghi tên khu.
 4. Trên màn quầy 1920×1080, đứng ở chỗ thu ngân.
@@ -56,6 +55,30 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
 - [ ] **Gộp bill**: chọn hai bàn có ghi chú. Đầu hoá đơn hiện ghi chú **từng bàn** ("Bàn 1: …"). Thu một lần, tiền đúng.
 - [ ] **Đặt bàn**: chọn bàn ngay trên Sơ đồ.
 - [ ] Phím **Esc** vẫn đóng các hộp như trước (hộp dùng chung vừa sửa: bấm Esc nhiều lần lúc đang lưu không làm hộp chết nữa).
+
+## Test 7 — Xếp bàn trên một mặt sàn chung, tự kẻ vạch
+> Phần này làm sau, **chưa có trên trang anh đang test**. Khi ghép xong tôi báo thì hãy test.
+> Test trên Bảo Lương sẽ đổi sơ đồ của Bảo Lương; quán khác không ảnh hưởng.
+
+1. Bấm **Xếp bàn**.
+   - [ ] Thấy toàn bộ bàn của mọi khu cùng lúc, có hai nút **Kéo bàn** và **Kẻ vạch**.
+2. Kéo vài bàn để một khu đứng thành cột dọc. Thả một bàn lên bàn khác.
+   - [ ] Kéo đi đâu cũng được, kể cả sang chỗ của khu khác. Thả lên bàn khác thì hai bàn đổi chỗ. Bàn vẫn thuộc khu cũ.
+3. Bấm **Kẻ vạch**, kéo dọc theo khe giữa hai cột, rồi kéo ngang giữa hai hàng.
+   - [ ] Đang kéo thấy vạch cam. Thả tay thì có vạch và chỗ đó giãn ra thành lối đi.
+4. Bấm vào một vạch.
+   - [ ] Vạch đó mất, vạch khác còn nguyên.
+5. Bấm **Hủy chỉnh sửa**, mở lại Xếp bàn.
+   - [ ] Mọi thứ như trước khi sửa.
+6. Xếp lại, kẻ vạch, bấm **Lưu sơ đồ**.
+   - [ ] Báo "Đã lưu sơ đồ". Màn bán hàng hiện y như vừa xếp, tên khu nằm phía trên từng khu.
+7. Lọc **Trống**, chọn một khu, rồi bỏ lọc.
+   - [ ] Đang lọc thì ô xếp liền theo tên bàn; bỏ lọc thì về đúng chỗ đã xếp.
+8. Nếu quán dùng màn cảm ứng: kéo bàn và kẻ vạch bằng ngón tay, rồi bấm xoá vạch.
+   - [ ] Làm được hết. Nếu bấm lần đầu vạch không mất, phải bấm lần hai, thì báo tôi.
+
+**Biết trước:** lần đầu mở, bàn xếp ngang theo khu như cũ. Lưu luôn mà chưa kéo gì thì sơ đồ cao hơn trước, có thể phải cuộn. Xếp dọc
+kiểu Yên Garden (8 cột × 6 hàng) cao 780px, vừa vùng bàn 786px của màn 1920×1080 (đo trên trang mẫu, chưa đo trên POS thật).
 
 ## Agent đã đo
 - Màn 1920×1080: vùng bàn cao 786px, bố cục 6 làn của Yên Garden cần 781px → **đủ 36 bàn, không cuộn**. Số này tính trên khu thử ở
