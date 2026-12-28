@@ -3,7 +3,8 @@
 // Phiếu in: Bảo Lương in qua MEVO In (chế độ agent) nên phải ép POS sang chế độ trình duyệt, không thì phiếu thử ra máy in
 // thật. Chế độ trình duyệt nạp trang in vào khung ẩn; Chromium chạy ngầm không in, test chỉ bắt địa chỉ trang.
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { openWalkInSession, readRunState } from './seed'
+import { randomUUID } from 'node:crypto'
+import { anonClient, openWalkInSession, readRunState, recordOpenSessionOnTable, serviceClient, simpleMenuItemId, userClient } from './seed'
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/rest/v1/rpc/get_print_mode*', (route) => route.fulfill({ json: 'browser' }))
@@ -234,4 +235,63 @@ test('bố cục: hộp thêm món và dòng gộp vừa màn hình, không bị
   await expect(dialog(page, 'Bỏ món:').getByRole('button', { name: 'Bỏ món', exact: true })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: info.outputPath('hop-ly-do.png') })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Trang bị tràn ngang').toBe(true)
+})
+
+/** Tài khoản nhân viên phục vụ của Bảo Lương gọi món cho một bàn trống, đúng RPC màn /staff dùng. */
+async function staffOrder() {
+  const admin = serviceClient()
+  const { storeId, tableIds } = readRunState()
+  const { data: op } = await admin.from('mevo_operators').select('user_id, display_name').eq('store_id', storeId).eq('role', 'store_staff').eq('is_active', true).limit(1).single()
+  const { data: account } = await admin.auth.admin.getUserById(op!.user_id)
+  const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email: account.user!.email! })
+  const { data: login } = await anonClient().auth.verifyOtp({ type: 'magiclink', token_hash: link.properties!.hashed_token })
+  const { data: busy } = await admin.from('table_sessions').select('table_id').eq('store_id', storeId).eq('status', 'open')
+  const { data: tables } = await admin.from('tables').select('id, table_number').eq('store_id', storeId).eq('is_active', true).order('table_number')
+  const used = new Set((busy ?? []).map((r) => r.table_id as string))
+  const items = [{ menu_item_id: await simpleMenuItemId(admin, storeId), quantity: 1, note: null, topping_ids: [], variant_id: null }]
+  let error = 'không có bàn trống'
+  for (const t of tables ?? []) {
+    if (used.has(t.id) || tableIds.includes(t.id)) continue
+    const res = await userClient(login.session!).rpc('staff_create_order', { p_table_id: t.id, p_items: items, p_payment_method: 'cash', p_client_request_id: randomUUID(), p_note: null })
+    if (res.error) { error = res.error.message; continue }
+    await recordOpenSessionOnTable(t.id)
+    return { tableId: t.id as string, name: (op!.display_name as string | null)?.trim() || 'Nhân viên phục vụ' }
+  }
+  throw new Error(`Không tạo được lượt nhân viên: ${error}`)
+}
+
+test('tên người gọi: lượt chờ duyệt, phiếu bếp, lịch sử, món thu ngân thêm; khách QR giữ nhãn cũ', async ({ page }, info) => {
+  const prints = watchPrints(page)
+  const { tableId, name } = await staffOrder()
+  await page.goto('/admin/pos')
+  await page.getByRole('tab', { name: 'Sơ đồ', exact: true }).click()
+  const queue = page.locator('aside[aria-label="Việc cần xử lý"]')
+  await expect(queue.getByText(`NV: ${name}`).first()).toBeVisible({ timeout: 60_000 })
+  await expect(queue.getByText('QR khách tại bàn').first()).toBeVisible()
+  await page.screenshot({ path: info.outputPath('ten-viec-can-xu-ly.png') })
+
+  await page.locator(`button[data-table-id="${tableId}"]`).click()
+  await bill(page).getByRole('tab', { name: /^Lượt gọi mới/ }).click()
+  await expect(bill(page).getByText(`NV: ${name}`)).toBeVisible()
+  await page.screenshot({ path: info.outputPath('ten-luot-goi-moi.png') })
+  await bill(page).getByRole('button', { name: 'Duyệt & in bếp' }).click()
+  await expect.poll(() => prints.length).toBe(1)
+
+  const slip = await page.context().newPage()
+  await slip.goto(prints[0])
+  await expect(slip.locator('.lien').first()).toContainText(`NV: ${name}`)
+  await slip.screenshot({ path: info.outputPath('ten-phieu-bep.png'), fullPage: true })
+
+  const sheet = await openAdd(page)
+  await pick(page, sheet, 1)
+  await sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect.poll(() => prints.length).toBe(2)
+  await slip.goto(prints[1])
+  await expect(slip.locator('.lien')).toHaveCount(1)
+  await expect(slip.locator('.lien')).toContainText('Thu ngân: Chủ quán')
+
+  await bill(page).getByRole('tab', { name: 'Lịch sử' }).click()
+  await expect(bill(page).getByText(name)).toBeVisible()
+  await page.screenshot({ path: info.outputPath('ten-lich-su.png') })
 })
