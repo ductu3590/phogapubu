@@ -1,7 +1,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import TablesClient from './tables-client'
+import TablesClient, { MoreActions } from './tables-client'
 import type { OpenTableSession } from '@/lib/actions/table-session'
 
 vi.stubGlobal('React', React)
@@ -58,5 +58,28 @@ describe('staff tables permissions and timeout UI', () => {
     expect(render(false, 360)).toContain('6 giờ không hoạt động')
     expect(render(false, null)).toContain('Phiên đã hết hạn do không hoạt động')
     expect(render(false, null)).not.toContain('6 giờ')
+  })
+})
+
+describe('tên khách và ghi chú của bàn', () => {
+  const INFO_ROW = 'Tên khách và ghi chú'
+  const more = (canReset: boolean, patch: Partial<OpenTableSession> = {}) =>
+    renderToStaticMarkup(React.createElement(MoreActions, {
+      session: { ...session, ...OPEN, ...patch }, canReset, busy: false, canAddTable: true, onOpen: () => {},
+    }))
+
+  it('thẻ bàn hiện tên khách, số khách và ghi chú', () => {
+    const html = render(false, 420, { ...OPEN, guest_name: 'Anh Long', party_size: 6, note: 'Dị ứng lạc' })
+    expect(html).toContain('Anh Long · 6 khách')
+    expect(html).toContain('Dị ứng lạc')
+  })
+  it('hộp "Thao tác khác": nhân viên phục vụ cũng sửa được, dù không được bỏ bàn', () => {
+    expect(more(false)).toContain(INFO_ROW)
+    expect(more(false)).not.toContain('Bỏ bàn')
+    expect(more(true)).toContain(INFO_ROW)
+    expect(more(true)).toContain('Bỏ bàn')
+  })
+  it('phiên hết hạn không có dòng sửa', () => {
+    expect(more(true, { status: 'closed', needs_review: true })).not.toContain(INFO_ROW)
   })
 })

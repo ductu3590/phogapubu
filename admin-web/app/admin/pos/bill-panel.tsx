@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft, Banknote, BellRing, Clock3, Layers, Link2, Lock, Minus, Plus, Printer, Receipt,
+  ArrowLeft, Banknote, BellRing, Clock3, Layers, Link2, Lock, Minus, Pencil, Plus, Printer, Receipt,
   Smartphone, UserRound, X,
 } from 'lucide-react'
 import type { OpenTableSession, SessionOrderItem, SessionOrderRow } from '@/lib/actions/table-session'
@@ -17,6 +17,7 @@ import { clock } from '@/lib/pos-timeline'
 import { callerName, orderCallerLabel } from '@/lib/order-caller'
 import { staleOrderLabel } from '@/lib/pos-offline-watch'
 import { guestLabel, sessionGuest } from '@/lib/session-guest'
+import { sessionNote } from '@/lib/session-info'
 import { tableVisualState } from '@/lib/table-status'
 import type { TrayAssignment } from '@/lib/tray-colors'
 import { Button, IconButton } from '@/components/ui/button'
@@ -91,6 +92,8 @@ export type PosBillPanelProps = {
   onMoveTray: (sessionId: string, toTableId: string) => void
   onMergeInto: (sessionId: string, targetSessionId: string) => void
   onReleaseHost: (sessionId: string) => void
+  /** Mở hộp sửa tên khách + ghi chú (mig 159). Hộp do trang giữ để bill đóng giữa chừng không mất chữ đang gõ. */
+  onEditInfo?: (s: OpenTableSession) => void
   onConfirmOrder: (orderId: string) => void
   onRejectOrder: (orderId: string) => void
   onPrintOrder: (orderId: string) => void
@@ -265,7 +268,12 @@ export default function PosBillPanel(props: PosBillPanelProps) {
   const guest = list.length === 1 ? sessionGuest(list[0]) : null
   const meta = list.length === 1
     ? `${guest ? `${guestLabel(guest)} · ` : ''}Mở lúc ${gio(list[0].opened_at)} · ${list[0].opened_by === 'staff' ? 'nhân viên mở' : 'khách quét QR'}`
-    : list.map((s) => name(s)).join(' + ')
+    : list.map((s) => {
+        const g = sessionGuest(s)
+        return g ? `${name(s)} (${g.name})` : name(s)
+      }).join(' + ')
+  const note = list.length === 1 ? sessionNote(list[0]) : null
+  const editInfo = list.length === 1 && list[0].status === 'open' ? props.onEditInfo : undefined
 
   // Đơn đã huỷ (nếu có) không vào hoá đơn — tiền món bị từ chối không được cộng vào dòng gộp.
   const settled = list.flatMap((s) => s.orders.filter((o) => !isReviewableOrder(o) && o.status !== 'cancelled').map((o) => ({ s, o })))
@@ -286,11 +294,20 @@ export default function PosBillPanel(props: PosBillPanelProps) {
     <Khung
       icon={isTray ? <Link2 /> : <Receipt />}
       tieuDe={title}
-      badge={<span className={cn('shrink-0 rounded px-1.5 text-[11px] leading-5 font-bold whitespace-nowrap uppercase', STATUS_TONE_CLASSES[TABLE_STATE[visual].tone].solid)}>{BILL_STATE[visual]}</span>}
+      badge={<>
+        {editInfo && (
+          <IconButton icon={<Pencil />} label="Sửa tên khách và ghi chú" onClick={() => editInfo(list[0])}
+            className="-my-1.5 size-9 shrink-0 text-slate-300 hover:bg-white/10 hover:text-white md:size-9" />
+        )}
+        <span className={cn('shrink-0 rounded px-1.5 text-[11px] leading-5 font-bold whitespace-nowrap uppercase', STATUS_TONE_CLASSES[TABLE_STATE[visual].tone].solid)}>{BILL_STATE[visual]}</span>
+      </>}
       moTa={meta}
       onDismiss={props.onDismiss}
       headerExtra={
-        // Hai ô tiền trong đầu bill tối — bản Stitch P03.
+        <>
+        {/* Ghi chú hiện đủ chữ ở dòng riêng — dòng moTa của Khung chỉ một dòng, cắt đuôi. */}
+        {note && <p data-session-note="" className="mt-2 text-[13px] break-words whitespace-pre-line text-amber-100">{note}</p>}
+        {/* Hai ô tiền trong đầu bill tối — bản Stitch P03. */}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2">
             {/* Cùng nền với màn Thanh toán: tiền hàng CHƯA thu của các lượt đã duyệt, trước giảm giá. Lượt đã thu trước
@@ -306,6 +323,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
             {pending.length > 0 && <p className="text-[12px] text-amber-200/90">{pending.length} lượt</p>}
           </div>
         </div>
+        </>
       }
       top={
         <div role="tablist" aria-label="Nội dung bill" className="grid shrink-0 grid-cols-3 border-b border-slate-200 bg-white">

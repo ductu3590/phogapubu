@@ -129,6 +129,7 @@ import { dismissPrintJobs, markPrintedInBrowser, retryPrintJob } from '@/lib/act
 import { useServiceRequests } from './use-service-requests'
 import WorkQueue from './work-queue'
 import PosBillPanel, { FreeMergePanel, type PosPayment } from './bill-panel'
+import SessionInfoDialog from './session-info-dialog'
 import ConfirmDialog from './confirm-dialog'
 import { useCashShift } from './use-cash-shift'
 import ShiftControls, { ShiftStaleBanner, type ShiftRequest } from './shift-controls'
@@ -261,6 +262,8 @@ export default function PosClient({
   const [connected, setConnected] = useState(false)
   const online = useOnline()
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+  // Phiên đang sửa tên khách / ghi chú: giữ cả object để hộp không đóng khi danh sách phiên tải lại.
+  const [infoSession, setInfoSession] = useState<OpenTableSession | null>(null)
   const [pickedSessionIds, setPickedSessionIds] = useState<Set<string>>(new Set())
   // Chế độ gộp bill: bấm thanh / ô bàn là thêm-bớt mâm, không cần giữ Ctrl (máy cảm ứng không có Ctrl).
   const [mergeMode, setMergeMode] = useState(false)
@@ -1739,11 +1742,19 @@ export default function PosClient({
           onMergeInto={onMergeInto}
           onSetDiscount={onSetDiscount}
           onReleaseHost={(sid) => void chay(() => releaseTableSessionHost(sid))}
+          onEditInfo={setInfoSession}
           onClearPick={() => {
             setPickedSessionIds(new Set())
             setPickedTableIds(new Set())
           }}
           onDismiss={dongBill}
+        />
+      )}
+      {infoSession && (
+        <SessionInfoDialog
+          session={infoSession}
+          onClose={() => setInfoSession(null)}
+          onSaved={() => { setInfoSession(null); void reloadAfterItems() }}
         />
       )}
       {pendingConfirm && (

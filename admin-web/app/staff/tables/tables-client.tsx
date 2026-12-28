@@ -2,7 +2,8 @@
 
 import { printDocument } from '@/lib/print/print-document'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ellipsis, Plus, Printer, Trash2 } from 'lucide-react'
+import { Ellipsis, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import SessionInfoForm from '@/components/session-info-form'
 import { StatusDot } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -24,6 +25,8 @@ import { sessionTimeoutMessage } from '@/lib/session-timeout'
 import { areaColorClasses } from '@/lib/area-colors'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import { staffOrderStatusLabel } from '@/lib/staff-order-display'
+import { guestLabel, sessionGuest } from '@/lib/session-guest'
+import { sessionNote } from '@/lib/session-info'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
@@ -49,6 +52,7 @@ type Sheet =
   | { kind: 'more'; session: OpenTableSession }
   | { kind: 'reset'; session: OpenTableSession }
   | { kind: 'addTable'; session: OpenTableSession }
+  | { kind: 'info'; session: OpenTableSession }
 
 export default function TablesClient({
   storeId,
@@ -75,6 +79,8 @@ export default function TablesClient({
   const [sheetError, setSheetError] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Sheet>({ kind: 'none' })
   const [connected, setConnected] = useState(false)
+  // Đang lưu tên khách / ghi chú: không cho đóng ngăn kéo (X, Esc, bấm nền).
+  const [infoSaving, setInfoSaving] = useState(false)
   const reloading = useRef(false)
 
   // Realtime: KHÔNG cộng dồn tại chỗ mà tải lại CẢ danh sách. Tổng tiền phải do server tính —
@@ -193,7 +199,7 @@ export default function TablesClient({
     await finish()
   }
 
-  const dongSheet = () => { if (!busy) { setSheetError(null); setSheet({ kind: 'none' }) } }
+  const dongSheet = () => { if (!busy && !infoSaving) { setSheetError(null); setSheet({ kind: 'none' }) } }
   const openSheet = (next: Sheet) => { setSheetError(null); setSheet(next) }
 
   const sheetTitle =
@@ -203,11 +209,15 @@ export default function TablesClient({
         ? `Bỏ ${sheet.session.table_number} mà KHÔNG thu tiền?`
         : sheet.kind === 'addTable'
           ? `Thêm bàn vào ${sheet.session.table_number}`
-          : ''
+          : sheet.kind === 'info'
+            ? `Tên khách và ghi chú · ${sheet.session.table_number}`
+            : ''
 
   const renderSession = (s: OpenTableSession) => {
         const tray = trayColors.get(s.session_id)
         const state = TABLE_STATE[tableVisualState(s)]
+        const guest = sessionGuest(s)
+        const note = sessionNote(s)
         return (
         <li
           key={s.session_id}
@@ -239,6 +249,8 @@ export default function TablesClient({
                 {s.opened_by === 'staff' && ' · nhân viên mở'}
                 {!s.is_open_ordering && !s.has_host && ' · chưa có máy giữ bàn'}
               </p>
+              {guest && <p className="mt-1 text-[13px] font-medium break-words text-foreground">{guestLabel(guest)}</p>}
+              {note && <p className="mt-0.5 text-[13px] break-words whitespace-pre-line text-muted">{note}</p>}
             </div>
             <span className="shrink-0 font-semibold text-foreground tabular">{dong(billTotals([s]).payable)}</span>
           </div>
@@ -319,29 +331,21 @@ export default function TablesClient({
           placement="side"
           title={sheetTitle}
           onClose={dongSheet}
-          dismissible={!busy}
+          dismissible={!busy && !infoSaving}
           className="md:inset-x-0 md:top-auto md:bottom-0 md:mx-auto md:h-auto md:max-h-[85dvh] md:w-full md:max-w-md md:rounded-none md:rounded-t-2xl"
         >
             {sheet.kind === 'more' && (
-              <div className="space-y-2">
-                <ActionRow
-                  icon={<Plus />}
-                  title="Thêm bàn vào mâm"
-                  description="Khách đang ngồi có thêm bạn tới, kê thêm bàn trống cạnh nhau. Thêm xong cả nhóm gọi vào một bill."
-                  onClick={() => openSheet({ kind: 'addTable', session: sheet.session })}
-                  disabled={busy || freeTables.length === 0}
-                />
-                {canReset && (
-                  <ActionRow
-                    danger
-                    icon={<Trash2 />}
-                    title="Bỏ bàn (không thu tiền)"
-                    description="Dùng cho đơn ma. Huỷ món chưa nấu, giữ nguyên món đã vào bếp."
-                    onClick={() => openSheet({ kind: 'reset', session: sheet.session })}
-                    disabled={busy}
-                  />
-                )}
-              </div>
+              <MoreActions session={sheet.session} canReset={canReset} busy={busy} canAddTable={freeTables.length > 0} onOpen={openSheet} />
+            )}
+
+            {sheet.kind === 'info' && (
+              <SessionInfoForm
+                key={sheet.session.session_id}
+                session={sheet.session}
+                onSaved={() => void finish().catch((e) => console.warn(e))}
+                onCancel={dongSheet}
+                onSavingChange={setInfoSaving}
+              />
             )}
 
             {canReset && sheet.kind === 'reset' && (
@@ -382,6 +386,46 @@ export default function TablesClient({
   )
 }
 
+/** Nội dung ngăn "Thao tác khác" của một bàn. */
+export function MoreActions({ session, canReset, busy, canAddTable, onOpen }: {
+  session: OpenTableSession
+  canReset: boolean
+  busy: boolean
+  canAddTable: boolean
+  onOpen: (next: Sheet) => void
+}) {
+  return (
+    <div className="space-y-2">
+      {/* Mọi vai đều sửa được; phiên đã đóng thì server từ chối nên không hiện. */}
+      {session.status === 'open' && (
+        <ActionRow
+          icon={<Pencil />}
+          title="Tên khách và ghi chú"
+          onClick={() => onOpen({ kind: 'info', session })}
+          disabled={busy}
+        />
+      )}
+      <ActionRow
+        icon={<Plus />}
+        title="Thêm bàn vào mâm"
+        description="Khách đang ngồi có thêm bạn tới, kê thêm bàn trống cạnh nhau. Thêm xong cả nhóm gọi vào một bill."
+        onClick={() => onOpen({ kind: 'addTable', session })}
+        disabled={busy || !canAddTable}
+      />
+      {canReset && (
+        <ActionRow
+          danger
+          icon={<Trash2 />}
+          title="Bỏ bàn (không thu tiền)"
+          description="Dùng cho đơn ma. Huỷ món chưa nấu, giữ nguyên món đã vào bếp."
+          onClick={() => onOpen({ kind: 'reset', session })}
+          disabled={busy}
+        />
+      )}
+    </div>
+  )
+}
+
 /** Lưới bàn chia theo khu (tiêu đề + chấm màu khu). Quán chưa chia khu → một lưới không tiêu đề. */
 function AreaTableGroups<T extends { id: string; area_id: string | null }>({ groups, render, className }: {
   groups: { area: StaffArea | null; tables: T[] }[]
@@ -412,7 +456,7 @@ function AreaTableGroups<T extends { id: string; area_id: string | null }>({ gro
 function ActionRow({ icon, title, description, onClick, disabled, danger = false }: {
   icon: React.ReactNode
   title: string
-  description: string
+  description?: string
   onClick: () => void
   disabled?: boolean
   danger?: boolean
@@ -430,7 +474,7 @@ function ActionRow({ icon, title, description, onClick, disabled, danger = false
       <span className={cn('mt-0.5 inline-flex shrink-0 [&>svg]:size-5', danger ? 'text-danger' : 'text-muted')} aria-hidden>{icon}</span>
       <span className="min-w-0">
         <span className={cn('block text-sm font-medium', danger ? 'text-danger' : 'text-foreground')}>{title}</span>
-        <span className={cn('mt-0.5 block text-[13px]', danger ? 'text-danger/80' : 'text-muted')}>{description}</span>
+        {description && <span className={cn('mt-0.5 block text-[13px]', danger ? 'text-danger/80' : 'text-muted')}>{description}</span>}
       </span>
     </button>
   )
