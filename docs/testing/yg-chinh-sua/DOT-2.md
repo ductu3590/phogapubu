@@ -81,6 +81,13 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
 **Biết trước:** lần đầu mở, bàn xếp ngang theo khu như cũ. Lưu luôn mà chưa kéo gì thì sơ đồ cao hơn trước, có thể phải cuộn. Xếp dọc
 kiểu Yên Garden (8 cột × 6 hàng) cao 780px, vừa vùng bàn 786px của màn 1920×1080 (đo trên trang mẫu, chưa đo trên POS thật).
 
+## Test 8 — Thanh trên POS nằm một hàng
+Màn 1920, phóng to 100%, đăng nhập **chủ quán Bảo Lương**, tab Sơ đồ, đang có từ 2 mâm mở.
+- [ ] Ô ngày chỉ còn ngày, không còn chữ "Phục vụ cả ngày".
+- [ ] Đủ 5 nút Đặt bàn, Khách lẻ, Gộp bill, Ghép bàn, Xếp bàn, nằm **cùng hàng** với chữ MEVO POS.
+
+**Biết trước:** vẫn rớt dòng khi màn hẹp hơn khoảng 1840px, khi quán đặt giờ phục vụ (ô ngày hiện "Ca 17:00–23:00"), hoặc lúc mất mạng.
+
 ## Agent đã đo
 - Màn 1920×1080: vùng bàn cao 786px, bố cục 6 làn của Yên Garden cần 781px → **đủ 36 bàn, không cuộn**. Số này tính trên khu thử ở
   Bảo Lương; đo thật trên Yên Garden sau khi xếp lại bàn. Chỉ dư 5px: phóng to trình duyệt trên 100% là phải cuộn.

@@ -1284,7 +1284,10 @@ export default function PosClient({
               <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[13px] font-medium text-slate-700 tabular">
                 <CalendarDays className="size-3.5 text-slate-400" aria-hidden />
                 {new Date(now).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })}
-                <span className="font-semibold text-orange-600">{servingHours.length ? `Ca ${servingHours.map((p) => `${p.open}–${p.close}`).join(', ')}` : 'Phục vụ cả ngày'}</span>
+                {/* Quán không đặt giờ phục vụ thì chỉ hiện ngày: thêm chữ là cụm nút bên phải rớt dòng ở màn 1920 (2026-12-28). */}
+                {servingHours.length > 0 && (
+                  <span className="font-semibold text-orange-600">{`Ca ${servingHours.map((p) => `${p.open}–${p.close}`).join(', ')}`}</span>
+                )}
               </span>
             )}
           </div>
