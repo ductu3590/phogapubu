@@ -322,7 +322,14 @@ test.describe('B. Lưới + lọc', () => {
     // Mọi ô nằm trong một làn của một khu; dải đỉnh ô không còn là tên khu.
     await expect(tiles(page)).toHaveCount(state.totalTables)
     expect(sections.flatMap((s) => s.ids)).toHaveLength(state.totalTables)
-    await expect(page.locator('button[data-table-id] [data-band="guest"]')).toHaveCount(state.totalTables)
+    const bands = page.locator('button[data-table-id] [data-band="guest"]')
+    await expect(bands).toHaveCount(state.totalTables)
+    const looks = await bands.evaluateAll((els) => els.map((el) => ({
+      height: Math.round(el.getBoundingClientRect().height),
+      clear: getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)',
+      dot: el.querySelector('span[class*="rounded-full"]') !== null,
+    })))
+    expect(looks.every((b) => b.height === 22 && b.clear && !b.dot), 'Dải khách cao 22px, không nền màu, không chấm màu khu').toBe(true)
     await expect(page.locator('[data-band="area"]')).toHaveCount(0)
   })
 
@@ -644,7 +651,7 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await openFloor(page)
     const tile = tileById(page, pending.tableId)
     await expect(tile).toHaveAttribute('aria-label', new RegExp(`^${escapeRe(pending.tableName)}: Chờ duyệt · \\d+`))
-    await expect(tile).toContainText(/Duyệt · \d+/)
+    await expect(tile).toContainText(/^Duyệt\s+· \d+/m, { useInnerText: true }) // chữ và số là hai thẻ nên innerText xuống dòng
     await expect(tile).toHaveClass(/ring-amber-500/)
     expect(pending.serviceRequestId, `Không seed được gọi NV: ${state.pendingSkipReason ?? ''}`).not.toBeNull()
     await expect(tile.getByRole('img', { name: 'Đang gọi nhân viên' })).toBeVisible()

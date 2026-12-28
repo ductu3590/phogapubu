@@ -6,7 +6,7 @@ import { test as base, expect, type Browser, type BrowserContext, type Locator, 
 import type { Session } from '@supabase/supabase-js'
 import {
   anonClient, E2E_AREA_NAME, E2E_TABLE_COUNT, e2eCustomerName, openWalkInSession, ownerSession, readRunState,
-  recordOpenSessionOnTable, recordReservationByName, serviceClient, sessionCookies, userClient,
+  recordOpenSessionOnTable, recordReservationByName, recordTouchedTable, serviceClient, sessionCookies, userClient,
 } from './seed'
 
 const test = base.extend<{ consoleErrors: string[] }>({
@@ -74,19 +74,23 @@ async function openE2eArea(page: Page) {
   await expect(tiles(page)).toHaveCount(E2E_TABLE_COUNT)
 }
 
-async function freeRealTables(page: Page, n: number): Promise<Table[]> {
+async function freeRealTables(page: Page, n: number, named = /./): Promise<Table[]> {
   const e2e = new Set(readRunState().tableIds)
   const all = await tiles(page).evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-table-id')!, label: e.getAttribute('aria-label') ?? '' })))
-  const free = all.filter((t) => !e2e.has(t.id) && t.label.endsWith(': Trống')).map((t) => ({ id: t.id, name: t.label.slice(0, -': Trống'.length) }))
+  const free = all.filter((t) => !e2e.has(t.id) && t.label.endsWith(': Trống')).map((t) => ({ id: t.id, name: t.label.slice(0, -': Trống'.length) })).filter((t) => named.test(t.name))
   expect(free.length, `Cần ${n} bàn thật đang trống ở Bảo Lương`).toBeGreaterThanOrEqual(n)
   return free.slice(0, n)
 }
 
 /** Mở phiên khách lẻ ở n bàn thật đang trống rồi về lại Sơ đồ. */
-async function openSessions(page: Page, n: number): Promise<(Table & { sessionId: string })[]> {
+async function openSessions(page: Page, n: number, named?: RegExp): Promise<(Table & { sessionId: string })[]> {
   await openFloor(page)
   const picked: (Table & { sessionId: string })[] = []
-  for (const t of await freeRealTables(page, n)) picked.push({ ...t, sessionId: await openWalkInSession(t.id) })
+  for (const t of await freeRealTables(page, n, named)) {
+    // Ghi bàn TRƯỚC: máy chủ mở bàn xong mà mất phản hồi thì teardown vẫn đóng được phiên.
+    recordTouchedTable(t.id)
+    picked.push({ ...t, sessionId: await openWalkInSession(t.id) })
+  }
   await openFloor(page)
   for (const t of picked) await expect(tileById(page, t.id)).not.toHaveAttribute('data-visual-state', 'free')
   return picked
@@ -279,17 +283,19 @@ test('tên khách, số khách và ghi chú nằm gọn trên ô bàn ở cả b
 
 // Số liệu dồn cục (12,5 triệu, 12 lượt chờ duyệt, tên 60 chữ) dựng bằng cách sửa phản hồi máy chủ trong trình duyệt:
 // không tạo 12 đơn chờ duyệt thật ở quán.
-test('ô chật không cắt số: tiền chục triệu, 12 lượt chờ duyệt và tên bàn còn nguyên', async ({ page }, info) => {
-  const [table] = await openSessions(page, 1)
+test('ô chật không cắt số: tiền chục triệu, 12 lượt chờ duyệt, chữ trạng thái và tên bàn còn nguyên, cả ở ô 104px', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  const [table] = await openSessions(page, 1, /^Bàn \d\d$/)
   const name = 'Công ty Trách nhiệm hữu hạn Dịch vụ Thương mại Tây Bắc Lào C'.slice(0, 60)
   const note = 'Bàn VIP, xuất hoá đơn đỏ'
   let calling = false
+  let pending = true
   await page.route('**/rest/v1/rpc/list_open_table_sessions*', async (route) => {
     const response = await route.fetch()
     const rows = (await response.json()) as { session_id: string; orders: Record<string, unknown>[] }[]
     const json = rows.map((s) => s.session_id !== table.sessionId ? s : {
-      ...s, guest_name: name, party_size: 24, note, total: 12_500_000, unpaid_total: 12_500_000, order_count: 12,
-      orders: Array.from({ length: 12 }, (_, i) => ({ ...s.orders[0], id: `e2e-${i}`, status: 'pending', order_source: 'customer_qr', needs_pos_confirmation: true, payment_received_at: null })),
+      ...s, guest_name: name, party_size: 24, note, total: 12_500_000, unpaid_total: 12_500_000,
+      ...(pending && { order_count: 12, orders: Array.from({ length: 12 }, (_, i) => ({ ...s.orders[0], id: `e2e-${i}`, status: 'pending', order_source: 'customer_qr', needs_pos_confirmation: true, payment_received_at: null })) }),
     })
     await route.fulfill({ response, json })
   })
@@ -302,31 +308,66 @@ test('ô chật không cắt số: tiền chục triệu, 12 lượt chờ duy�
   })
 
   const tile = tileById(page, table.id)
+  const money = '12.500.000đ'
   for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
     await page.setViewportSize(viewport)
-    for (calling of [false, true]) {
+    for (pending of [true, false]) for (calling of [false, true]) {
       await openFloor(page)
-      await expect(tile).toHaveAttribute('aria-label', `${table.name}: Chờ duyệt · 12, ${name} · 24 khách${calling ? ', đang gọi nhân viên' : ''}, ghi chú: ${note}`)
+      await expect(tile).toHaveAttribute('aria-label', `${table.name}: ${pending ? 'Chờ duyệt · 12' : 'Đang phục vụ'}, ${name} · 24 khách${calling ? ', đang gọi nhân viên' : ''}, ghi chú: ${note}`)
       await tile.scrollIntoViewIfNeeded()
-      const m = await tile.evaluate((el, tableName) => {
-        const box = el.getBoundingClientRect()
-        const pick = (text: string) => {
+      // null = bề rộng thật của làn; 104px = ô nhỏ nhất Sơ đồ cho phép (TILE_MIN); 150px = ô rộng, chữ viết đủ.
+      for (const forced of [null, 104, 150]) {
+        const m = await tile.evaluate((el, { forced, texts }) => {
+          (el as HTMLElement).style.width = forced ? `${forced}px` : ''
+          const box = el.getBoundingClientRect()
+          const visible = (e: Element) => e.getClientRects().length > 0
+          const measure = (s: Element | null | undefined) => {
+            if (!s) return null
+            const range = document.createRange()
+            range.selectNodeContents(s)
+            const r = range.getBoundingClientRect() // mép của CHỮ, không phải của thẻ
+            return {
+              text: (s as HTMLElement).innerText, need: r.width, room: s.getBoundingClientRect().width, scroll: s.scrollWidth, client: s.clientWidth,
+              clips: getComputedStyle(s).overflowX !== 'visible',
+              inside: r.left >= box.left + 1 && r.right <= box.right - 1 && r.top >= box.top && r.bottom <= box.bottom,
+            }
+          }
           // Chữ nằm ở thẻ span trong cùng; bản viết dài / viết ngắn cùng có trong DOM, chỉ lấy bản đang hiện.
-          const s = [...el.querySelectorAll('span')].find((e) => e.childElementCount === 0 && e.textContent === text && e.getClientRects().length > 0)
-          if (!s) return null
-          const r = s.getBoundingClientRect()
-          return { scroll: s.scrollWidth, client: s.clientWidth, inside: r.left >= box.left && r.right <= box.right - 1 && r.top >= box.top && r.bottom <= box.bottom }
+          const pick = (find: string[]) => [...el.querySelectorAll('span')].find((e) => e.childElementCount === 0 && find.includes(e.textContent ?? '') && visible(e))
+          return {
+            width: box.width,
+            // Phần được phép cắt là tên khách; mọi phần dưới đây phải còn nguyên.
+            whole: {
+              tiền: measure(pick([texts.money])),
+              'tên bàn': measure(pick([texts.table])),
+              // Thẻ cắt chữ (truncate) bọc ngoài chữ trạng thái đang hiện.
+              'chữ trạng thái': measure(pick(['Chờ duyệt', 'Duyệt', 'Đang phục vụ', 'Phục vụ'])?.closest('span.truncate')),
+              ...(texts.pending ? { 'số chờ duyệt': measure(pick([' · 12'])) } : {}),
+            },
+            // Thẻ inline không có scrollWidth: chỉ kiểm nằm trong ô.
+            count: measure(pick(['(24K)', '· 24 khách'])),
+          }
+        }, { forced, texts: { money, table: table.name, pending } })
+        const at = `màn ${viewport.width}, ô ${m.width.toFixed(1)}px, ${pending ? 'chờ duyệt' : 'phục vụ'}, ${calling ? 'có' : 'không'} gọi NV`
+        report(info, `${at}: ${Object.entries(m.whole).map(([k, p]) => `${k} "${p?.text.trim()}" ${p?.need.toFixed(1)}/${p?.room.toFixed(1)}px`).join(', ')}`)
+        await tile.screenshot({ path: info.outputPath(`o-chat-${viewport.width}-${forced ?? 'that'}-${pending ? 'cho-duyet' : 'phuc-vu'}${calling ? '-goi-nv' : ''}.png`) })
+
+        if (forced) expect(m.width, at).toBe(forced)
+        else {
+          expect(m.width, at).toBeGreaterThanOrEqual(104)
+          expect(m.width, `${at}: phải là ô chật (dưới 140px)`).toBeLessThan(140)
         }
-        return { width: box.width, parts: { tiền: pick('12.500.000đ'), 'số chờ duyệt': pick(' · 12'), 'tên bàn': pick(tableName), 'số khách': pick('(24K)') } }
-      }, table.name)
-      report(info, `màn ${viewport.width}, ${calling ? 'có' : 'không'} gọi NV: ô ${m.width.toFixed(1)}px, ${JSON.stringify(m.parts)}`)
-      await tile.screenshot({ path: info.outputPath(`o-chat-${viewport.width}-${calling ? 'goi-nv' : 'cho-duyet'}.png`) })
-      expect(m.width).toBeGreaterThanOrEqual(104)
-      expect(m.width, 'Phải là ô chật (dưới 140px)').toBeLessThan(140)
-      for (const [label, part] of Object.entries(m.parts)) {
-        expect(part, `Ô phải hiện ${label}`).not.toBeNull()
-        expect(part!.scroll, `${label} bị cắt`).toBeLessThanOrEqual(part!.client)
-        expect(part!.inside, `${label} tràn ra ngoài ô`).toBe(true)
+        const wide = forced === 150
+        // Đang phục vụ mà có nhãn chuông thì ô rộng cũng viết ngắn.
+        expect(m.whole['chữ trạng thái']?.text, at).toBe(pending ? (wide ? 'Chờ duyệt' : 'Duyệt') : wide && !calling ? 'Đang phục vụ' : 'Phục vụ')
+        for (const [label, part] of Object.entries(m.whole)) {
+          expect(part, `${at}: phải hiện ${label}`).not.toBeNull()
+          expect(part!.scroll, `${at}: ${label} bị cắt`).toBeLessThanOrEqual(part!.client)
+          // scrollWidth làm tròn nên sót phần cắt dưới 1px. Thẻ không cắt chữ (tiền) thì lấn nhẹ vào lề ô vẫn đọc đủ, chỉ cần nằm trong ô.
+          if (part!.clips) expect(part!.need, `${at}: ${label} bị cắt (lẻ dưới 1px)`).toBeLessThanOrEqual(part!.room + 0.1)
+          expect(part!.inside, `${at}: ${label} tràn ra ngoài ô`).toBe(true)
+        }
+        expect(m.count?.inside, `${at}: số khách phải hiện và nằm trong ô`).toBe(true)
       }
     }
   }
@@ -337,7 +378,7 @@ test('ô chật không cắt số: tiền chục triệu, 12 lượt chờ duy�
 // Tên khách và ghi chú
 // =====================================================================================================
 
-test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sách đổi; bill tạm tính và phiếu bếp không in ghi chú', async ({ page }, info) => {
+test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sách đổi; bill tạm tính và phiếu bếp không in ghi chú', async ({ page, consoleErrors }, info) => {
   const prints: string[] = []
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/print/') && r.isNavigationRequest()) prints.push(u.pathname + u.search) })
   const [table] = await openSessions(page, 1)
@@ -368,16 +409,21 @@ test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sá
   const items = sheet.locator('div.grid button:not([disabled])')
   await expect(items.first()).toBeVisible()
   const send = sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' })
+  // Món thường vào thẳng "Món bổ sung"; món có loại / topping mở hộp lựa chọn → đóng hộp đó, thử món kế.
+  const option = page.getByRole('button', { name: /^Thêm · / })
   for (let i = 0; i < await items.count(); i++) {
     await items.nth(i).click()
-    if (await page.getByRole('button', { name: /^Thêm · / }).isVisible()) { await page.keyboard.press('Escape'); continue }
-    break
+    await expect(option.or(sheet.getByText('Món bổ sung', { exact: true }))).toBeVisible()
+    if (!await option.isVisible()) break
+    await page.keyboard.press('Escape')
+    await expect(option).toHaveCount(0)
   }
   await expect(send).toBeEnabled()
   await send.click()
   await expect(sheet).toHaveCount(0)
   await expect.poll(() => prints.length).toBe(2)
   const paper = await page.context().newPage()
+  watchConsole(paper, consoleErrors)
   for (const [url, path] of [[prints[0], /^\/print\/bill\?/], [prints[1], /^\/print\/order\?.*slip=kitchen/]] as const) {
     expect(url).toMatch(path)
     await paper.goto(url)
@@ -480,14 +526,13 @@ test('nhập bàn khách đặt vào bàn khách lẻ → mâm đích hiện tê
   const [booked] = await freeRealTables(page, 1)
   const customer = e2eCustomerName('nhập mâm')
   await createReservation(page, customer, booked)
+  recordTouchedTable(booked.id) // trước khi bấm: câu kiểm bên dưới có đỏ thì teardown vẫn đóng phiên
   await page.locator('aside[aria-label="Tiếp nhận khách"]').getByRole('button', { name: 'Khách đã đến · mở mâm' }).click()
   const source = tileById(page, booked.id)
   await expect(source).toHaveAttribute('aria-label', `${booked.name}: Đang phục vụ, ${customer} · 6 khách`, { timeout: 30_000 })
   expect(await recordOpenSessionOnTable(booked.id)).not.toBeNull()
 
-  const pencil = bill(page).getByRole('button', { name: 'Sửa tên khách và ghi chú' })
-  if (!await pencil.isVisible()) await source.click()
-  await expect(bill(page)).toContainText(customer)
+  await expect(bill(page)).toContainText(customer) // nhận khách xong POS tự mở bill
   await bill(page).getByText('Thao tác khác', { exact: true }).click()
   await bill(page).getByLabel('Nhập bàn này vào một mâm khác (gộp cả đơn)').selectOption({ label: target.name })
   // Cả hai bàn giờ là một mâm, mang tên + số khách của bàn đặt.
