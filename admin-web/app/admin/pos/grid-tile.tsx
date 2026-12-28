@@ -14,8 +14,11 @@ const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 const WIDE_ONLY = '@max-[122px]:hidden'
 const NARROW_ONLY = 'hidden @max-[122px]:inline'
 
-// Chữ trạng thái trên ô hẹp (aria-label vẫn đọc chữ đủ). "Đã đặt" còn đồng hồ + giờ, xem shortText.
+// Chữ trạng thái trên ô hẹp hoặc cạnh nhãn "Gọi NV" (aria-label vẫn đọc chữ đủ). "Đã đặt" còn đồng hồ + giờ, xem shortText.
 const SHORT_LABEL: Partial<Record<TableVisualState, string>> = { serving: 'Phục vụ', pending: 'Duyệt', late: 'Trễ' }
+
+// Chữ "Gọi NV" chỉ hiện khi ruột ô đủ chỗ cho cả nó lẫn chữ trạng thái viết ngắn (ô từ ~162px); hẹp hơn còn mỗi chuông.
+const CALL_TEXT = '@max-[144px]:hidden'
 
 // Dải 22px nằm tuyệt đối ở đỉnh ô, gạch mảnh xám bên dưới.
 const BAND = 'absolute inset-x-0 top-0 flex h-[22px] items-center border-b border-b-slate-100 px-2'
@@ -72,6 +75,7 @@ export default function GridTile({
   // Vừa chờ duyệt vừa gọi NV: nhãn "Chờ duyệt · N" cần đủ chỗ → Gọi NV chỉ còn icon chuông đỏ ở dòng tên.
   const callingIconOnly = view.calling && view.pending > 0
   const stateText = view.pending === 0 && !hasSession && view.heldAt ? `Đặt ${view.heldAt}` : label
+  const callingBadge = view.calling && !callingIconOnly
   const shortText = band === 'guest' ? (SHORT_LABEL[view.visual] ?? view.heldAt) : null
   const statusText = view.pending > 0 ? `${label} · ${view.pending}` : stateText
   const { guest, note } = view
@@ -141,14 +145,14 @@ export default function GridTile({
         </span>
       )}
       <span className="min-w-0">
-        <span className={cn('flex min-w-0 items-center gap-1', view.pending > 0 && 'pr-3', callingIconOnly && '@max-[122px]:pr-0')}>
+        <span className={cn('flex min-w-0 items-center gap-1', view.pending > 0 && 'pr-3', callingIconOnly && '@max-[122px]:gap-0 @max-[122px]:pr-0')}>
           <span className={cn('min-w-0 flex-1 truncate text-[18px] leading-[22px] font-bold', hasSession ? 'text-slate-900' : 'text-slate-600')}>{name}</span>
           {callingIconOnly && (
             <span
               role="img"
               aria-label="Đang gọi nhân viên"
               title="Đang gọi nhân viên"
-              className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded border', STATUS_TONE_CLASSES.critical.solid)}
+              className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded border @max-[122px]:size-4', STATUS_TONE_CLASSES.critical.solid)}
             >
               <BellRing className="size-3" aria-hidden />
             </span>
@@ -188,17 +192,19 @@ export default function GridTile({
             {/* Hẹp thì cắt chữ trạng thái, số lượt chờ duyệt luôn còn đủ. */}
             <span className="flex min-w-0">
               <span className="truncate">
-                {shortText
-                  ? <><span className={WIDE_ONLY}>{stateText}</span><span className={NARROW_ONLY}>{shortText}</span></>
-                  : stateText}
+                {!shortText
+                  ? stateText
+                  : callingBadge
+                    ? shortText
+                    : <><span className={WIDE_ONLY}>{stateText}</span><span className={NARROW_ONLY}>{shortText}</span></>}
               </span>
               {view.pending > 0 && <span className="shrink-0 whitespace-pre tabular">{` · ${view.pending}`}</span>}
             </span>
           </span>
-          {view.calling && !callingIconOnly && (
+          {callingBadge && (
             <span className={cn('inline-flex h-5 shrink-0 items-center gap-0.5 rounded-md border px-1 text-[14px] leading-[18px] font-bold @max-[122px]:px-0', STATUS_TONE_CLASSES.critical.solid)}>
               <BellRing className="size-3" aria-hidden />
-              {band === 'guest' ? <span className={WIDE_ONLY}>Gọi NV</span> : 'Gọi NV'}
+              {band === 'guest' ? <span className={CALL_TEXT}>Gọi NV</span> : 'Gọi NV'}
             </span>
           )}
         </span>

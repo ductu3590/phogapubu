@@ -240,9 +240,9 @@ describe('FloorGrid theo làn', () => {
     const html = lanes({ views: { s1: { ...BUSY, calling: true }, s2: { ...BUSY, visual: 'pending', pending: 12 } } })
     const busy = tileOf(html, 's1')
     expect(busy).toContain('@container')
-    expect(busy).toMatch(/class="hidden @max-\[122px\]:inline">Phục vụ</)
-    expect(busy).toMatch(/class="@max-\[122px\]:hidden">Đang phục vụ</)
-    expect(busy).toMatch(/class="@max-\[122px\]:hidden">Gọi NV</)
+    const quiet = tileOf(lanes({ views: { s1: BUSY } }), 's1')
+    expect(quiet).toMatch(/class="hidden @max-\[122px\]:inline">Phục vụ</)
+    expect(quiet).toMatch(/class="@max-\[122px\]:hidden">Đang phục vụ</)
     const money = busy.match(/<span class="([^"]*)">485\.000đ</)![1]
     expect(money).toContain('@max-[122px]:text-[15px]')
     expect(money.split(' ')).toContain('leading-5')
@@ -272,6 +272,19 @@ describe('FloorGrid theo làn', () => {
     expect(openTag(html, 's1')).toContain('aria-label="S1: Chờ duyệt · 2"')
     expect(openTag(html, 's2')).toContain('aria-label="S2: Trễ / xung đột"')
   })
+  it('cạnh nhãn "Gọi NV": chữ trạng thái viết ngắn ở mọi bề ngang, aria-label đủ chữ; lưới xếp liền giữ chữ đủ', () => {
+    const views = { s1: { ...BUSY, calling: true }, s2: { ...BUSY, visual: 'late' as const, calling: true } }
+    const html = lanes({ views })
+    expect(visibleText(tileOf(html, 's1'))).toContain('|Phục vụ|')
+    expect(visibleText(tileOf(html, 's1'))).not.toContain('Đang phục vụ')
+    expect(visibleText(tileOf(html, 's2'))).toContain('|Trễ|')
+    expect(visibleText(tileOf(html, 's2'))).not.toContain('Trễ / xung đột')
+    expect(tileOf(html, 's1')).toMatch(/class="@max-\[144px\]:hidden">Gọi NV</)
+    expect(openTag(html, 's1')).toContain('aria-label="S1: Đang phục vụ, đang gọi nhân viên"')
+    const flat = tileOf(lanes({ views, lanes: false }), 's1')
+    expect(visibleText(flat)).toContain('|Đang phục vụ|')
+    expect(flat).toContain('</svg>Gọi NV</span>')
+  })
   it('đồng hồ giờ đặt không bị ẩn ở ô hẹp', () => {
     const clock = lanes({ views: { v1: { ...FREE, visual: 'booked', heldAt: '22:00' } } }).match(/<svg[^>]*lucide-clock[^>]*>/)![0]
     expect(clock).not.toContain('hidden"')
@@ -282,6 +295,9 @@ describe('FloorGrid theo làn', () => {
     const dot = (id: string) => tileOf(html, id).match(/<span class="([^"]*)" aria-hidden="true"><span class="[^"]*animate-ping/)![1]
     expect(dot('s1')).toContain('@max-[122px]:hidden')
     expect(dot('s2')).not.toContain('@max-[122px]:hidden')
+    // Tên bàn cần từng pixel: chuông 16px, không khoảng cách.
+    expect(tileOf(html, 's1').match(/<span role="img"[^>]*>/)![0]).toContain('@max-[122px]:size-4')
+    expect(tileOf(html, 's1')).toContain('@max-[122px]:gap-0 @max-[122px]:pr-0')
   })
   it('số mâm không bị cắt đuôi', () => {
     const tray = lanes({ views: { s1: { ...BUSY, trayIndex: 12 } } }).match(/<span class="([^"]*)">Mâm 12</)![1]
