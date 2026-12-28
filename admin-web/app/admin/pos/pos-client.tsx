@@ -98,6 +98,7 @@ import {
   type GridContext,
   type GridStatus,
 } from '@/lib/pos-floor-grid'
+import { usesLanes } from '@/lib/floor-lanes'
 import { gridTileAction, gridTileView } from '@/lib/pos-grid-tile'
 import { POS_VIEW_LABEL, type PinnableView, type PosView } from '@/lib/pos-view-pref'
 import { usePosView } from './use-pos-view'
@@ -1565,6 +1566,7 @@ export default function PosClient({
             <div className={cn('min-h-0 flex-1 overflow-auto px-4 py-3 md:px-5', panel === 'freeMerge' && 'pb-[45dvh] xl:pb-3')}>
               <FloorGrid
                 groups={gridGroups}
+                lanes={usesLanes(gridStatus, gridQuery)}
                 tile={(tableId) => gridTileView(tableId, { ...gridCtx, trays: trayColors, callingSessionIds, now })}
                 trayColor={(tableId) => stateByTable.get(tableId)?.tray}
                 selectedSessionId={selectedSessionId}

@@ -6,7 +6,7 @@ import type { GridTileView } from '@/lib/pos-grid-tile'
 import FloorGrid, { FloorGridFilters } from './floor-grid'
 
 const t = (id: string, name: string) => ({ id, table_number: name, x: 0, y: 0, pos_x: 0, pos_y: 0, area_id: 'a1' })
-const FREE: GridTileView = { visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, guest: null, calling: false }
+const FREE: GridTileView = { visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, guest: null, note: null, calling: false }
 const BUSY: GridTileView = { ...FREE, visual: 'serving', money: 485000, seated: '1g12' }
 
 const groups: GridGroup[] = [{ areaId: 'a1', name: 'A', color: 'violet', tables: [t('t1', 'Bàn A1'), t('t2', 'Bàn A2')] }]
@@ -21,11 +21,13 @@ function render(over: {
   reservationTableIds?: Set<string>
   selectMode?: boolean
   disabled?: Set<string>
+  lanes?: boolean
 } = {}) {
   const views = over.views ?? {}
   return renderToStaticMarkup(
     <FloorGrid
       groups={over.groups ?? groups}
+      lanes={over.lanes ?? false}
       tile={id => views[id] ?? FREE}
       selectedSessionId={over.selectedSessionId ?? null}
       pickedSessionIds={over.pickedSessionIds ?? new Set()}
@@ -162,6 +164,119 @@ describe('FloorGrid', () => {
   it('grid dùng repeat(auto-fill, minmax(156px, 1fr)), khe 10px', () => {
     expect(render()).toContain('repeat(auto-fill, minmax(156px, 1fr))')
     expect(render()).toContain('gap:10px')
+  })
+})
+
+describe('FloorGrid theo làn', () => {
+  const at = (id: string, name: string, x: number, y: number, area_id: string | null) => ({ ...t(id, name), x, y, area_id })
+  const yard: GridGroup[] = [
+    { areaId: 'v', name: 'VIP', color: 'violet', tables: [at('v1', 'V1', 0, 0, 'v')] },
+    { areaId: 's', name: 'Sân vườn', color: 'pink', tables: [at('s1', 'S1', 0, 0, 's'), at('s11', 'S11', 10, 0, 's'), at('s2', 'S2', 0, 2, 's')] },
+    { areaId: null, name: 'Chưa phân khu', color: null, tables: [at('x9', 'X9', 0, 0, null)] },
+  ]
+  const lanes = (over: Parameters<typeof render>[0] = {}) => render({ groups: yard, lanes: true, ...over })
+  const tileOf = (html: string, id: string) => html.match(new RegExp(`<button[^>]*data-table-id="${id}"[\\s\\S]*?</button>`))![0]
+  const openTag = (html: string, id: string) => tileOf(html, id).match(/^<button[^>]*>/)![0]
+  const bandOf = (html: string, id: string) => tileOf(html, id).match(/<span[^>]*data-band[^>]*>([\s\S]*?)<\/span><span class="min-w-0">/)![1]
+  const visibleText = (html: string) => html.replace(/<[^>]*>/g, '|')
+  const GUEST: GridTileView = { ...BUSY, guest: { name: 'Anh Long', count: 6 } }
+
+  it('mỗi khu một section theo thứ tự khu, mỗi hàng có bàn một làn', () => {
+    const html = lanes()
+    const sections = [...html.matchAll(/<section[^>]*>/g)].map(m => m[0])
+    expect(sections.map(s => s.match(/aria-label="([^"]*)"/)![1])).toEqual(['VIP', 'Sân vườn', 'Chưa phân khu'])
+    expect(sections.map(s => s.match(/data-area-id="([^"]*)"/)![1])).toEqual(['v', 's', ''])
+    expect(html.match(/data-lane="/g)).toHaveLength(4)
+    expect(html.match(/data-table-id="/g)).toHaveLength(5)
+    expect(html).not.toContain('auto-fill')
+  })
+  it('chưa đo bề ngang: mọi làn cùng số cột của làn dài nhất, bàn đứng đúng cột x + 1', () => {
+    const html = lanes()
+    expect(html.match(/repeat\(11, minmax\(0, 200px\)\)/g)).toHaveLength(4)
+    expect(html).toMatch(/grid-column-start:11"[^>]*><button[^>]*data-table-id="s11"/)
+    expect(html).toMatch(/grid-column-start:1"[^>]*><button[^>]*data-table-id="s2"/)
+  })
+  it('vạch: 1px giữa hai làn cùng khu, 2px giữa hai khu; cộng khoảng cách 11px và 13px', () => {
+    const html = lanes()
+    expect(html.match(/data-separator="lane" class="mt-\[5px\] mb-\[5px\] h-px /g)).toHaveLength(1)
+    expect(html.match(/data-separator="area" class="mt-\[5px\] mb-\[6px\] h-\[2px\] /g)).toHaveLength(2)
+  })
+  it('nhãn khu: màu khu, title tên đủ, aria-hidden, không nền màu; tên khu không lặp trên ô', () => {
+    const html = lanes()
+    const label = html.match(/<div aria-hidden="true" title="Sân vườn"[\s\S]*?<\/div><\/div>/)![0]
+    expect(label).toContain('text-pink-700')
+    expect(label).toContain('bg-pink-300')
+    expect(label).toContain('truncate')
+    expect(label).not.toMatch(/bg-pink-(?:50|100)\b/)
+    expect(html).toMatch(/<div aria-hidden="true" title="Chưa phân khu"[^>]*>[\s\S]*?text-slate-500/)
+    expect(tileOf(html, 's1')).not.toContain('Sân vườn')
+  })
+  it('có khách: dải đỉnh ô có tên + số khách, tên chỉ thấy một lần; tiền và giờ ngồi như bàn không tên', () => {
+    const html = lanes({ views: { s1: GUEST } })
+    const band = visibleText(bandOf(html, 's1'))
+    expect(band).toContain('Anh Long')
+    expect(band).toContain('· 6 khách')
+    expect(band).toContain('(6K)')
+    expect(visibleText(tileOf(html, 's1')).match(/Anh Long/g)).toHaveLength(1)
+    expect(visibleText(tileOf(html, 's1'))).toContain('485.000đ')
+    expect(visibleText(tileOf(html, 's1'))).toContain('1g12')
+    expect(openTag(html, 's1')).toContain('aria-label="S1: Đang phục vụ, Anh Long · 6 khách"')
+  })
+  it('khách không có số người: dải chỉ có tên', () => {
+    expect(visibleText(bandOf(lanes({ views: { s1: { ...BUSY, guest: { name: 'Anh Long', count: null } } } }), 's1')).replaceAll('|', '')).toBe('Anh Long')
+  })
+  it('bàn đã đặt chưa đến: tên khách ở dải, nhãn "Đặt 19:30" vẫn ở dưới', () => {
+    const html = lanes({ views: { s1: { ...FREE, visual: 'booked', heldAt: '19:30', guest: { name: 'Anh Nam', count: 6 } } } })
+    expect(bandOf(html, 's1')).toContain('Anh Nam')
+    expect(visibleText(tileOf(html, 's1'))).toContain('Đặt 19:30')
+    expect(visibleText(tileOf(html, 's1')).match(/Anh Nam/g)).toHaveLength(1)
+  })
+  it('bàn trống: dải trống, không chữ, không biểu tượng', () => {
+    const html = lanes()
+    expect(bandOf(html, 's1')).toBe('')
+    expect(openTag(html, 's1')).toContain('aria-label="S1: Trống"')
+  })
+  it('ô hẹp: có cách viết ngắn cho nhãn, tiền 15px; tiền và số lượt chờ duyệt không nằm trong phần cắt đuôi', () => {
+    const html = lanes({ views: { s1: { ...BUSY, calling: true }, s2: { ...BUSY, visual: 'pending', pending: 12 } } })
+    const busy = tileOf(html, 's1')
+    expect(busy).toContain('@container')
+    expect(busy).toMatch(/class="hidden @max-\[122px\]:inline">Phục vụ</)
+    expect(busy).toMatch(/class="@max-\[122px\]:hidden">Đang phục vụ</)
+    expect(busy).toMatch(/class="@max-\[122px\]:hidden">Gọi NV</)
+    const money = busy.match(/<span class="([^"]*)">485\.000đ</)![1]
+    expect(money).toContain('@max-[122px]:text-[15px]')
+    expect(money).not.toContain('truncate')
+    expect(lanes({ views: { s1: { ...BUSY, money: 12_500_000 } } })).toMatch(/@max-\[122px\]:text-\[13px\][^>]*>12\.500\.000đ</)
+    const count = tileOf(html, 's2').match(/<span class="([^"]*)"> · 12</)![1]
+    expect(count).toContain('shrink-0')
+    expect(count).not.toContain('truncate')
+  })
+  it.each([true, false])('lanes=%s: ghi chú có biểu tượng, nằm trong title và cuối aria-label; không ghi chú thì giữ nguyên', (on) => {
+    const html = lanes({ lanes: on, views: { s1: { ...GUEST, note: 'Sinh nhật' }, s2: GUEST } })
+    expect(html.match(/lucide-sticky-note/g)).toHaveLength(1)
+    expect(tileOf(html, 's1')).toMatch(/<span title="Sinh nhật"[^>]*><svg[^>]*lucide-sticky-note/)
+    expect(openTag(html, 's1')).toMatch(/title="[^"]*Sinh nhật"/)
+    expect(openTag(html, 's1')).toContain('aria-label="S1: Đang phục vụ, Anh Long · 6 khách, ghi chú: Sinh nhật"')
+    expect(openTag(html, 's2')).toContain('aria-label="S2: Đang phục vụ, Anh Long · 6 khách"')
+    expect(openTag(html, 's2')).not.toContain('hi chú')
+    expect(openTag(html, 'x9')).toContain('aria-label="X9: Trống"')
+  })
+  it('khoá ô, ô đang chọn, aria-pressed giống nhau ở hai kiểu', () => {
+    const over = {
+      views: { s1: BUSY }, sessionOf: { s1: 'k1' }, selectedSessionId: 'k1',
+      selectMode: true, pickedTableIds: new Set(['v1']), disabled: new Set(['s2']),
+    }
+    const [a, b] = [lanes(over), lanes({ ...over, lanes: false })]
+    for (const id of ['v1', 's1', 's11', 's2', 'x9']) expect(openTag(a, id)).toBe(openTag(b, id))
+    expect(openTag(a, 'v1')).toContain('aria-pressed="true"')
+    expect(openTag(a, 's1')).toContain('ring-foreground')
+    expect(openTag(a, 's2')).toContain('disabled=""')
+    expect(openTag(a, 's2')).toContain('Không ghép được')
+  })
+  it('groups rỗng → câu báo không khớp, không vẽ làn', () => {
+    const html = lanes({ groups: [] })
+    expect(html).toContain('Không có bàn nào khớp bộ lọc.')
+    expect(html).not.toContain('<section')
   })
 })
 

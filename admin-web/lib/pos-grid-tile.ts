@@ -3,6 +3,7 @@
 import type { TableVisualState } from '@/components/ui/status'
 import { clockHHmm, seatedLabel, type GridContext } from '@/lib/pos-floor-grid'
 import { sessionGuest, toGuest, type Guest } from '@/lib/session-guest'
+import { sessionNote } from '@/lib/session-info'
 import { pendingCount, tableVisualState } from '@/lib/table-status'
 import type { TrayAssignment } from '@/lib/tray-colors'
 
@@ -16,6 +17,8 @@ export type GridTileView = {
   heldAt: string | null
   /** Khách đặt sắp đến (bàn chưa có phiên) hoặc khách đặt đã ngồi vào bàn. */
   guest: Guest | null
+  /** Ghi chú của phiên đang mở. */
+  note: string | null
   calling: boolean
 }
 
@@ -35,6 +38,7 @@ export function gridTileView(
     pending: pendingCount(session),
     heldAt: booked ? clockHHmm(booked.arrivalAt) : null,
     guest: session ? sessionGuest(session) : toGuest(booked?.customerName, booked?.partySize),
+    note: sessionNote(session),
     calling: !!session && ctx.callingSessionIds.has(session.session_id),
   }
 }
