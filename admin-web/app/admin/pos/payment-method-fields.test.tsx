@@ -7,8 +7,11 @@ const fields = (over: Partial<Parameters<typeof PaymentMethodFields>[0]>) => ren
     mixedError={null} onMethod={vi.fn()} onCashText={vi.fn()} onBankText={vi.fn()} onGivenText={vi.fn()} {...over} />)
 
 describe('PaymentMethodFields', () => {
-  it('bốn lựa chọn', () => {
-    for (const label of ['Tiền mặt', 'Chuyển khoản', 'Kết hợp', 'Ghi nợ']) expect(fields({})).toContain(label)
+  it('bốn lựa chọn: nút ghi chữ tắt, tên đầy đủ ở aria-label', () => {
+    const html = fields({})
+    for (const [short, label] of [['TM', 'Tiền mặt'], ['CK', 'Chuyển khoản'], ['KH', 'Kết hợp'], ['NỢ', 'Ghi nợ']]) {
+      expect(html).toMatch(new RegExp(`aria-label="${label}"[^>]*>(?:(?!</button>).)*</svg>${short}</button>`))
+    }
   })
 
   it('lưới 2 × 2 dưới 480px, 4 cột từ 480px', () => {
@@ -40,7 +43,7 @@ describe('PaymentMethodFields', () => {
   })
 
   it('lựa chọn đang chọn được đánh dấu aria-checked', () => {
-    expect(fields({ method: 'mixed' })).toMatch(/aria-checked="true"[^>]*>(?:(?!<\/button>).)*Kết hợp/)
+    expect(fields({ method: 'mixed' })).toMatch(/aria-checked="true" aria-label="Kết hợp"/)
   })
 
   it('tiền mặt: có ô tiền khách đưa, gợi ý theo tổng', () => {

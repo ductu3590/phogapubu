@@ -16,11 +16,12 @@ import PaymentVietQr from './payment-vietqr'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
-const METHODS: readonly [PayMethod, string, ReactNode][] = [
-  ['cash', 'Tiền mặt', <Banknote key="cash" />],
-  ['bank', 'Chuyển khoản', <Landmark key="bank" />],
-  ['mixed', 'Kết hợp', <Split key="mixed" />],
-  ['debt', 'Ghi nợ', <NotebookPen key="debt" />],
+// [giá trị, chữ tắt trên nút, tên đầy đủ (rê chuột + trình đọc màn hình), icon]
+const METHODS: readonly [PayMethod, string, string, ReactNode][] = [
+  ['cash', 'TM', 'Tiền mặt', <Banknote key="cash" />],
+  ['bank', 'CK', 'Chuyển khoản', <Landmark key="bank" />],
+  ['mixed', 'KH', 'Kết hợp', <Split key="mixed" />],
+  ['debt', 'NỢ', 'Ghi nợ', <NotebookPen key="debt" />],
 ]
 
 export default function PaymentMethodFields({
@@ -63,19 +64,21 @@ export default function PaymentMethodFields({
       <section className="mt-3">
         <p className="mb-2 text-[12px] font-bold tracking-wide text-slate-700 uppercase">Phương thức thu tiền thực tế</p>
         <div role="radiogroup" aria-label="Phương thức thu tiền" className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
-          {METHODS.map(([value, label, icon]) => (
+          {METHODS.map(([value, short, label, icon]) => (
             <button
               key={value}
               type="button"
               role="radio"
               aria-checked={method === value}
+              aria-label={label}
+              title={label}
               onClick={() => onMethod(value)}
               className={cn(
                 'flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-lg border-2 px-1 text-sm font-bold transition-colors [&>svg]:size-4 [&>svg]:shrink-0',
                 method === value ? 'border-orange-600 bg-orange-50 text-orange-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300',
               )}
             >
-              {icon}{label}
+              {icon}{short}
             </button>
           ))}
         </div>
