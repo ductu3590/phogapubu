@@ -93,7 +93,8 @@ export default function ConfigDialog({ storeName, role, children }: { storeName:
   // Chỉ khoá cuộn trang nền + bắt Esc khi hộp thoại đang hiện (đã ẩn vì sang trang khác thì nhả ra).
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close() }
+    // defaultPrevented: một <Dialog> phía trên vừa nhận chính lần bấm Esc này (và có thể đã đóng xong trước khi tới đây).
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) close() }
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'

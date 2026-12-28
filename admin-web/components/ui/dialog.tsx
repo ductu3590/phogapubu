@@ -1,14 +1,24 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { bringToTop, escapeKeyAction, topOpen } from '@/lib/dialog-escape'
 import { cn } from '@/lib/utils'
 import { IconButton } from './button'
+import { ScreenLockContext } from './screen-lock'
 import { useBackdropDismiss } from './use-backdrop-dismiss'
 
 /** Esc gọi gì: đóng được thì onClose; khoá (`dismissible=false`) thì onEscape nếu có, không thì không làm gì. */
 export function escapeHandler(dismissible: boolean, onClose: () => void, onEscape?: () => void): (() => void) | undefined {
   return dismissible ? onClose : onEscape
+}
+
+// Các hộp đang mở, theo thứ tự showModal: chỉ hộp trên cùng nhận Esc.
+const openDialogs: HTMLDialogElement[] = []
+
+function showOnTop(dialog: HTMLDialogElement) {
+  bringToTop(openDialogs, dialog)
+  dialog.showModal()
 }
 
 /**
@@ -18,6 +28,8 @@ export function escapeHandler(dismissible: boolean, onClose: () => void, onEscap
  * Header và footer đứng yên, chỉ thân cuộn — nút ở footer không bao giờ đè dòng cuối.
  * `dismissible=false`: không đóng khi bấm ra ngoài (form đang nhập dở, thao tác tiền). Esc khi đó gọi `onEscape` nếu có
  * (vd. hỏi "Bỏ phiếu đang nhập?"), không có thì Esc không làm gì — hành vi cũ của mọi chỗ đang dùng giữ nguyên.
+ * Bấm Esc bao nhiêu lần hộp khoá vẫn còn: chặn từ phím (lib/dialog-escape.ts), và nếu trình duyệt vẫn tự đóng thì mở lại.
+ * Đang khoá màn hình bằng PIN thì không bao giờ mở hộp (sẽ nằm trên màn khoá); mở khoá xong mới hiện.
  */
 export function Dialog({
   open,
@@ -45,21 +57,43 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const backdrop = useBackdropDismiss(onClose, dismissible)
+  const screenLocked = useContext(ScreenLockContext)
 
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
+    if (open && !dialog.open && !screenLocked) showOnTop(dialog)
     if (!open && dialog.open) dialog.close()
-  }, [open])
+  }, [open, screenLocked])
+
+  // Nghe ở document chứ không ở <dialog>: nút vừa bấm bị khoá lúc đang lưu thì phím rơi về <body>.
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = escapeKeyAction(event, topOpen(openDialogs) === ref.current)
+      if (action === 'ignore') return
+      event.preventDefault()
+      // Đang khoá PIN: Esc là của màn khoá, hộp nằm dưới không được phản ứng.
+      if (action === 'run' && !screenLocked) escapeHandler(dismissible, onClose, onEscape)?.()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, screenLocked, dismissible, onClose, onEscape])
 
   return (
     <dialog
       ref={ref}
       onCancel={(event) => {
-        // Esc: luôn để component cha quyết định đóng (giữ state `open` là nguồn sự thật).
+        // Đóng không qua phím Esc (vd. nút Back của Android): vẫn để component cha quyết định (state `open` là nguồn sự thật).
+        // React chuyển cancel / close của hộp con lên cả hộp cha → chỉ nhận của chính hộp này.
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
-        escapeHandler(dismissible, onClose, onEscape)?.()
+        if (!screenLocked) escapeHandler(dismissible, onClose, onEscape)?.()
+      }}
+      onClose={(event) => {
+        // Trình duyệt tự đóng mà component cha vẫn muốn mở → mở lại. Đang khoá PIN thì chờ mở khoá (effect ở trên).
+        const dialog = event.currentTarget
+        if (event.target === dialog && open && !dialog.open && !screenLocked) showOnTop(dialog)
       }}
       // Bấm nền để đóng: chỉ khi nhấn VÀ thả đều trên nền (quét chọn chữ lỡ thả ra ngoài không đóng, 2026-11-16).
       {...backdrop}

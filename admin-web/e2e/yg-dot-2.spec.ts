@@ -170,11 +170,17 @@ async function holdSave(page: Page, marker: string) {
   return state
 }
 
-/** Đang lưu: nút X, MỘT lần Esc và bấm ra nền đều không đóng hộp, chữ đã gõ còn nguyên. */
+/** Năm lần Esc liền nhau: Chrome chỉ cho chặn lần đầu, lần sau tự đóng <dialog> nếu không chặn từ phím. */
+async function pressEscFiveTimes(page: Page) {
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Escape')
+}
+
+/** Đang lưu: nút X, năm lần Esc và bấm ra nền đều không đóng hộp, chữ đã gõ còn nguyên. */
 async function expectLockedWhileSaving(page: Page, box: Locator, name: string, note: string) {
   await box.getByRole('button', { name: 'Đóng' }).first().click()
   await expect(box).toBeVisible()
-  await page.keyboard.press('Escape')
+  await pressEscFiveTimes(page)
+  await page.waitForTimeout(200) // trình duyệt tự đóng là việc xảy ra sau lần bấm, đợi rồi mới kiểm
   await expect(box).toBeVisible()
   await page.mouse.click(4, 4)
   await expect(box).toBeVisible()
@@ -532,7 +538,7 @@ test('thu ngân sửa tên, nhân viên sửa ghi chú cùng lúc → giữ cả
   }
 })
 
-test('đang lưu: nút X, một lần Esc và bấm ra nền không đóng hộp, ở POS và ở màn nhân viên', async ({ page, browser, consoleErrors }, info) => {
+test('đang lưu: nút X, năm lần Esc và bấm ra nền không đóng hộp, ở POS và ở màn nhân viên', async ({ page, browser, consoleErrors }, info) => {
   const [table] = await openSessions(page, 1)
   const box = await openInfo(page, table)
   await box.getByLabel('Tên khách').fill('E2E Khoa 1')
@@ -559,6 +565,97 @@ test('đang lưu: nút X, một lần Esc và bấm ra nền không đóng hộp
   } finally {
     await staff.context().close()
   }
+})
+
+// Phiên giả + chặn yêu cầu lưu: không giảm giá, không thu tiền thật ở quán.
+test('Esc năm lần: hộp giảm giá đang lưu và hộp đặt mã PIN vẫn dùng được, màn khoá PIN vẫn che hộp', async ({ page, consoleErrors }) => {
+  const [fake] = await fakeSessions(page, [{ guest_name: 'E2E Esc' }])
+
+  // Hộp khoá cứng (dismissible=false), chưa gửi gì.
+  const pin = dialog(page, 'Chọn 4 chữ số')
+  await page.getByRole('button', { name: 'Đặt mã PIN và khoá màn hình' }).click()
+  await expect(pin).toBeVisible()
+  await pressEscFiveTimes(page)
+  await page.waitForTimeout(200)
+  await expect(pin).toBeVisible()
+  await page.keyboard.type('1234')
+  await expect(page.getByText('Bước 2/2')).toBeVisible()
+  await page.keyboard.type('1234')
+  const lock = page.getByRole('dialog', { name: 'Màn hình POS đang khoá' })
+  await expect(lock).toBeVisible()
+  await pressEscFiveTimes(page)
+  await expect(lock).toBeVisible()
+  await page.keyboard.type('1234')
+  await expect(lock).toHaveCount(0)
+
+  // Hộp giảm giá: chưa lưu thì Esc đóng, mở lại được.
+  await tileById(page, fake.table_id).click()
+  await bill(page).getByRole('button', { name: /^Thanh toán · / }).click()
+  const open = bill(page).getByRole('button', { name: 'Sửa giảm giá hoá đơn' })
+  const box = dialog(page, 'Giảm giá hoá đơn')
+  await open.click()
+  await expect(box).toBeVisible()
+  await pressEscFiveTimes(page)
+  await expect(box).toHaveCount(0)
+  await open.click()
+  await box.getByLabel('Số tiền giảm (VNĐ)').fill('10000')
+
+  // Máy bị khoá lúc hộp đang mở (tab khác bấm khoá) và trình duyệt tự đóng hộp: không được hiện lại TRÊN màn khoá.
+  const setLocked = () => page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('mevo_pos_lock_v1_'))!
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), locked: true }))
+    window.dispatchEvent(new StorageEvent('storage', { key }))
+  })
+  await setLocked()
+  await expect(lock).toBeVisible()
+  await box.evaluate((el) => (el as HTMLDialogElement).close())
+  await pressEscFiveTimes(page)
+  await page.waitForTimeout(200)
+  await expect(box).toHaveCount(0)
+  await page.keyboard.type('1234')
+  await expect(lock).toHaveCount(0)
+  await expect(box.getByLabel('Số tiền giảm (VNĐ)')).toHaveValue('10.000')
+
+  // Đang lưu: giữ yêu cầu, bấm Esc năm lần, rồi cắt mạng yêu cầu đó (không tới máy chủ).
+  let held = 0
+  let cut = () => {}
+  const gate = new Promise<void>((resolve) => { cut = resolve })
+  await page.route((url) => url.pathname === '/admin/pos', async (route) => {
+    const r = route.request()
+    if (r.method() !== 'POST' || !(r.postData() ?? '').includes(fake.session_id)) return route.fallback()
+    held++
+    await gate
+    await route.abort()
+  })
+  await box.getByRole('button', { name: 'Lưu' }).click()
+  await expect.poll(() => held).toBe(1)
+  await pressEscFiveTimes(page)
+  await page.waitForTimeout(200)
+  await expect(box).toBeVisible()
+  cut()
+  await expect(box.getByRole('alert')).toBeVisible()
+  await expect(box.getByLabel('Số tiền giảm (VNĐ)')).toHaveValue('10.000')
+  await box.getByRole('button', { name: 'Bỏ qua' }).click()
+  await expect(box).toHaveCount(0)
+  // Lỗi mạng do chính bài này cắt.
+  const others = consoleErrors.filter((e) => !e.includes('net::ERR_FAILED'))
+  consoleErrors.splice(0, consoleErrors.length, ...others)
+})
+
+test('Esc ở hộp Thêm khu chỉ đóng hộp đó, trang cấu hình phía sau còn nguyên', async ({ page }) => {
+  await openFloor(page)
+  await page.getByRole('link', { name: 'Cài đặt' }).click()
+  const config = page.getByRole('dialog', { name: 'Cài đặt' })
+  await config.getByRole('link', { name: 'Sơ đồ bàn & QR' }).click()
+  await config.getByRole('button', { name: 'Thêm khu' }).click()
+  const area = page.locator('dialog[open]').filter({ hasText: 'Thêm khu' })
+  await expect(area).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(area).toHaveCount(0)
+  await page.waitForTimeout(300)
+  await expect(config.getByRole('button', { name: 'Thêm khu' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(config).toHaveCount(0)
 })
 
 test('bàn đóng lúc hộp đang mở → bấm Lưu báo lỗi ngay trong hộp, chữ đang gõ còn nguyên', async ({ page }, info) => {

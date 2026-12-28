@@ -5,6 +5,7 @@ import { Delete, Lock, LogOut } from 'lucide-react'
 import { signOut } from '@/app/(auth)/login/actions'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
+import { ScreenLockContext } from '@/components/ui/screen-lock'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import {
@@ -51,7 +52,7 @@ export function usePosLock(): PosLockApi {
  * Dùng để KHÔNG tự bật hộp thoại khi đang khoá: showModal sau sẽ nằm trên màn khoá (top layer).
  */
 export function usePosLocked(): boolean {
-  return useContext(PosLockContext)?.state.locked ?? false
+  return useContext(ScreenLockContext)
 }
 
 export function PosLockProvider({ userId, userLabel, children }: { userId: string; userLabel?: string | null; children: ReactNode }) {
@@ -82,8 +83,10 @@ export function PosLockProvider({ userId, userLabel, children }: { userId: strin
 
   return (
     <PosLockContext.Provider value={api}>
-      {children}
-      {state.locked && <LockScreen userLabel={userLabel ?? null} />}
+      <ScreenLockContext.Provider value={state.locked}>
+        {children}
+        {state.locked && <LockScreen userLabel={userLabel ?? null} />}
+      </ScreenLockContext.Provider>
     </PosLockContext.Provider>
   )
 }
