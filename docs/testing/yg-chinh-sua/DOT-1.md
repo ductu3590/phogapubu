@@ -10,7 +10,8 @@ Cài đặt → Nhân viên.
   chạy ngay trên máy.)
 
 **Kết quả 2026-12-28:** anh Tú báo PASS Test 1, 3, 5, 6, 7 (lượt A). Test 2 và Test 8: PASS sau khi sửa. Test 4 chờ giấy (lượt B).
-Theo góp ý cùng ngày làm thêm **Test 9, 10, 11**: PASS. **Lượt A xong**; còn lượt B (mục 🅱, Test 4) sau khi lên mevo.vn.
+Theo góp ý cùng ngày làm thêm **Test 9, 10, 11**: PASS. **Lượt A xong.**
+**Lượt B (giấy, trên mevo.vn): anh Tú báo PASS 2026-12-28. Đợt 1 KHÉP LẠI.**
 
 ## Test 1 — Hai nút ở hộp thêm món
 1. Mở bill một bàn, bấm **Gọi thêm món**.

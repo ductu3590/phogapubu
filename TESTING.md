@@ -6,7 +6,7 @@
 
 ## Chờ test
 
-- ⏳ [Yên Garden chỉnh sửa Đợt 1 — hai nút thêm món, lý do bỏ món, gộp món, tên người gọi](docs/testing/yg-chinh-sua/DOT-1.md) — agent ✓ unit test + 44 bài trình duyệt trên Bảo Lương; mig 156–158 đã áp; anh Tú PASS lượt A (Test 1–3, 5–11, 2026-12-28); lượt B (giấy) sau khi lên mevo.vn
+- ✅ [Yên Garden chỉnh sửa Đợt 1 — hai nút thêm món, lý do bỏ món, gộp món, tên người gọi](docs/testing/yg-chinh-sua/DOT-1.md) — agent ✓ unit test + 44 bài trình duyệt trên Bảo Lương; mig 156–158 đã áp; đã lên mevo.vn; anh Tú PASS hết cả lượt giấy 2026-12-28
 - ⏳ [POS báo "Điều chỉnh" khi khách sửa lịch đặt bàn](docs/testing/dat-ban/POS-BAO-XIN-DOI.md) — agent ✓ unit test + RPC thật; chờ anh Tú Test 1–3 (Test 1 trước 17:00 19/11)
 
 - ✅ [Mất mạng Đợt 1 — POS báo mất mạng + tờ quy trình](docs/testing/mat-mang/DOT-1.md) — PASS 2026-11-18 (anh Tú)
