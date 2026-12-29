@@ -3,7 +3,7 @@ import {
   VOID_TYPE_LABEL,
   hourLabel,
   discountGap,
-  parseSalesReport,
+  parseSalesReport, lotCallerLabel,
   percentOf,
   sortItemRows,
   type SalesItemRow,
@@ -119,5 +119,54 @@ describe('tiện ích', () => {
 
   it('VOID_TYPE_LABEL', () => {
     expect(VOID_TYPE_LABEL).toEqual({ cancelled: 'Bỏ', gift: 'Tặng', quantity: 'Giảm SL' })
+  })
+})
+
+describe('Bàn đã bỏ', () => {
+  it('đổi JSON của report_abandoned_tables sang camelCase, giữ nguyên tiền server', () => {
+    const r = parseSalesReport('abandoned', {
+      from: '2026-11-20', to: '2026-11-20', period_from: 'a', period_to: 'b',
+      totals: { tables: 1, items_qty: 5, amount: 70000 },
+      rows: [{
+        session_id: 's1', closed_at: '2026-11-20T12:42:00Z', opened_at: '2026-11-20T11:00:00Z', table_label: 'S23',
+        customer_name: 'Anh Hùng', closed_by_name: null, items_qty: 5, amount: 70000,
+        orders: [{ created_at: '2026-11-20T11:05:00Z', created_by_name: null, order_source: 'customer_zalo', amount: 70000,
+          items: [{ name: 'Bia hơi', toppings: ['Đá', 3], quantity: 5, amount: 75000, voided: false, gift: false }] }],
+      }],
+    })
+    expect(r).toEqual({
+      tab: 'abandoned', head: { from: '2026-11-20', to: '2026-11-20', periodFrom: 'a', periodTo: 'b' },
+      totals: { tables: 1, itemsQty: 5, amount: 70000 },
+      rows: [{
+        sessionId: 's1', closedAt: '2026-11-20T12:42:00Z', openedAt: '2026-11-20T11:00:00Z', tableLabel: 'S23',
+        customerName: 'Anh Hùng', closedByName: null, itemsQty: 5, amount: 70000,
+        orders: [{ createdAt: '2026-11-20T11:05:00Z', createdByName: null, orderSource: 'customer_zalo', amount: 70000,
+          items: [{ name: 'Bia hơi', toppings: ['Đá'], quantity: 5, amount: 75000, voided: false, gift: false }] }],
+      }],
+    })
+  })
+
+  it('thiếu trường / rác không ném', () => {
+    const totals = { tables: 0, itemsQty: 0, amount: 0 }
+    for (const raw of [null, undefined, 'abc', 42, [], { rows: 'x', totals: 'y' }]) {
+      expect(parseSalesReport('abandoned', raw)).toMatchObject({ tab: 'abandoned', totals, rows: [] })
+    }
+    const r = parseSalesReport('abandoned', { rows: [null, 'x', {}, { orders: [null, {}, { items: [null, {}] }] }] })
+    expect(r.tab === 'abandoned' && r.rows).toEqual([
+      { sessionId: '', closedAt: '', openedAt: '', tableLabel: '—', customerName: null, closedByName: null, itemsQty: 0, amount: 0, orders: [] },
+      { sessionId: '', closedAt: '', openedAt: '', tableLabel: '—', customerName: null, closedByName: null, itemsQty: 0, amount: 0, orders: [
+        { createdAt: '', createdByName: null, orderSource: '', amount: 0, items: [] },
+        { createdAt: '', createdByName: null, orderSource: '', amount: 0,
+          items: [{ name: '', toppings: [], quantity: 0, amount: 0, voided: false, gift: false }] },
+      ] },
+    ])
+  })
+
+  it('tên người gọi: có tên dùng tên; khách tự gọi "Khách"; đặt món trước "Đặt trước"', () => {
+    expect(lotCallerLabel('staff', 'Lan')).toBe('Lan')
+    expect(lotCallerLabel('customer_zalo', null)).toBe('Khách')
+    expect(lotCallerLabel('reservation_preorder', 'Thu ngân')).toBe('Đặt trước')
+    expect(lotCallerLabel('staff', null)).toBe('NV đặt hộ')
+    expect(lotCallerLabel('pos', '  ')).toBe('Thu ngân ghi tay')
   })
 })

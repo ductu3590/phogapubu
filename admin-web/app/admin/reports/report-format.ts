@@ -32,11 +32,14 @@ export { hourLabel } from '@/lib/reports/sales'
 
 export const EMPTY_TEXT = 'Chưa có dữ liệu trong kỳ này'
 
-/** Dòng phạm vi dưới tiêu đề: 3 tab bán hàng chỉ tính bill đã thu; Món huỷ lọc theo giờ thao tác, gồm cả bàn chưa thu. */
+/** Dòng phạm vi dưới tiêu đề: 3 tab bán hàng chỉ tính bill đã thu; Món huỷ lọc theo giờ thao tác, gồm cả bàn chưa thu;
+ *  Bàn đã bỏ lọc theo giờ bỏ bàn, là tiền không thu. */
 export function reportScopeNote(tab: ReportTab): string {
   switch (tab) {
     case 'voids':
       return 'theo ngày kinh doanh, theo giờ thao tác (gồm cả bàn chưa thu)'
+    case 'abandoned':
+      return 'theo ngày kinh doanh, theo giờ bỏ bàn (tiền không thu, không tính vào doanh thu)'
     case 'cashflow':
       return 'theo ngày kinh doanh, tiền thật vào và ra két, tài khoản'
     case 'pnl':

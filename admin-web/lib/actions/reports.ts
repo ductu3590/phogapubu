@@ -18,6 +18,7 @@ export const REPORT_RPC: Record<ReportTab, string> = {
   category: 'report_sales_by_category',
   hour: 'report_sales_by_hour',
   voids: 'report_voids',
+  abandoned: 'report_abandoned_tables',
   revenue: 'report_revenue_series',
   cashflow: 'report_cash_flow',
   pnl: 'report_profit_loss',

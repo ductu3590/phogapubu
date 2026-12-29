@@ -14,12 +14,13 @@ import SalesItemView from './sales-item-view'
 import SalesCategoryView from './sales-category-view'
 import SalesHourView from './sales-hour-view'
 import VoidsView from './voids-view'
+import AbandonedView from './abandoned-view'
 import RevenueView from './revenue-view'
 import CashFlowView from './cash-flow-view'
 import ProfitLossView from './profit-loss-view'
 import ReceivablesView from './receivables-view'
 
-// Trang "Báo cáo": 4 tab bán hàng (mig 117: chủ quán, quản lý, thu ngân) + 4 tab tài chính (mig 125: chỉ chủ quán +
+// Trang "Báo cáo": 5 tab bán hàng (mig 117, 168: chủ quán, quản lý, thu ngân) + 4 tab tài chính (mig 125: chỉ chủ quán +
 // quản lý). Mọi con số do RPC tính theo kỳ NGÀY KINH DOANH; trang chỉ hiển thị, đọc một lần mỗi lần điều hướng.
 // Dùng chung cho trang đầy đủ (page.tsx) và bản hộp thoại đè lên POS (@modal/(.)reports) — `inModal` quyết định cách
 // đổi kỳ/tab (xem ReportToolbar). Thu ngân gõ tay ?tab=pnl về Theo món; loadReport cũng chặn tab tài chính.
@@ -98,6 +99,10 @@ function ReportBody({ report, compare }: { report: ReportData; compare: Compare 
     case 'voids': {
       const prev = prevOf(compare, 'voids')
       return <VoidsView totals={report.totals} rows={report.rows} prev={prev?.totals} compareLabel={compare.label} />
+    }
+    case 'abandoned': {
+      const prev = prevOf(compare, 'abandoned')
+      return <AbandonedView totals={report.totals} rows={report.rows} prev={prev?.totals} compareLabel={compare.label} />
     }
     case 'revenue': {
       // Chế độ tháng: compare.prev = null nên không có chip (RevenueView cũng tự chặn).

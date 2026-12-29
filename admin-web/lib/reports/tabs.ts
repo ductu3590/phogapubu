@@ -1,8 +1,8 @@
-// Tab của trang /admin/reports. 4 tab bán hàng (chủ quán, quản lý, thu ngân) + 4 tab tài chính (`finance: true`, chỉ
+// Tab của trang /admin/reports. 5 tab bán hàng (chủ quán, quản lý, thu ngân) + 4 tab tài chính (`finance: true`, chỉ
 // back office). Hàm thuần nhận `canSeeFinance` từ nơi gọi (isBackOfficeRole), KHÔNG tự đọc vai trò —
 // luật vai trò nằm ở lib/auth/roles.ts.
 
-export type SalesTab = 'item' | 'category' | 'hour' | 'voids'
+export type SalesTab = 'item' | 'category' | 'hour' | 'voids' | 'abandoned'
 export type FinanceTab = 'revenue' | 'cashflow' | 'pnl' | 'debts'
 export type ReportTab = SalesTab | FinanceTab
 
@@ -11,6 +11,7 @@ export const REPORT_TABS: { value: ReportTab; label: string; finance: boolean }[
   { value: 'category', label: 'Theo danh mục', finance: false },
   { value: 'hour', label: 'Theo giờ', finance: false },
   { value: 'voids', label: 'Món huỷ', finance: false },
+  { value: 'abandoned', label: 'Bàn đã bỏ', finance: false },
   { value: 'revenue', label: 'Doanh thu', finance: true },
   { value: 'cashflow', label: 'Thu chi', finance: true },
   { value: 'pnl', label: 'Lãi lỗ', finance: true },

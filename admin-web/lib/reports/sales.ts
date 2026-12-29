@@ -1,5 +1,6 @@
-// Báo cáo bán hàng (mig 117): kiểu dữ liệu + đọc JSON của 4 RPC report_sales_by_item / _by_category / _by_hour /
-// report_voids. Tiền đã tính ở server — ở đây chỉ đổi tên trường / ép kiểu, không cộng trừ lại (trừ % hiển thị).
+// Báo cáo bán hàng (mig 117, 168): kiểu dữ liệu + đọc JSON của 5 RPC report_sales_by_item / _by_category / _by_hour /
+// report_voids / report_abandoned_tables. Tiền đã tính ở server — ở đây chỉ đổi tên trường / ép kiểu, không cộng trừ lại (trừ % hiển thị).
+import { callerName, orderCallerLabel } from '@/lib/order-caller'
 import type { SalesTab } from './tabs'
 
 export type SalesSummary = {
@@ -21,11 +22,26 @@ export type VoidRow = {
 }
 export type VoidTotals = { cancelledAmount: number; giftAmount: number; reducedAmount: number; count: number }
 
+// Bàn đã bỏ (mig 168): tiền KHÔNG thu. `amount` của lượt / bàn là total_amount (đã trừ giảm giá), tiền từng món
+// chưa trừ — không bao giờ cộng tiền món ra tổng.
+export type AbandonedItem = {
+  name: string; toppings: string[]; quantity: number; amount: number; voided: boolean; gift: boolean
+}
+export type AbandonedLot = {
+  createdAt: string; createdByName: string | null; orderSource: string; amount: number; items: AbandonedItem[]
+}
+export type AbandonedRow = {
+  sessionId: string; closedAt: string; openedAt: string; tableLabel: string; customerName: string | null
+  closedByName: string | null; itemsQty: number; amount: number; orders: AbandonedLot[]
+}
+export type AbandonedTotals = { tables: number; itemsQty: number; amount: number }
+
 export type SalesReport =
   | { tab: 'item'; head: ReportHead; summary: SalesSummary; rows: SalesItemRow[] }
   | { tab: 'category'; head: ReportHead; summary: SalesSummary; rows: SalesCategoryRow[] }
   | { tab: 'hour'; head: ReportHead; summary: SalesSummary; rows: SalesHourRow[] }
   | { tab: 'voids'; head: ReportHead; totals: VoidTotals; rows: VoidRow[] }
+  | { tab: 'abandoned'; head: ReportHead; totals: AbandonedTotals; rows: AbandonedRow[] }
 
 /** Giờ 18 → '18:00'. Một chỗ cho trang Theo giờ và Excel. */
 export const hourLabel = (hour: number): string => `${String(hour).padStart(2, '0')}:00`
@@ -84,6 +100,35 @@ function voidRows(v: unknown): VoidRow[] {
   }))
 }
 
+const abandonedItem = (r: Obj): AbandonedItem => ({
+  name: str(r.name), toppings: arr(r.toppings).filter((t): t is string => typeof t === 'string'),
+  quantity: num(r.quantity), amount: num(r.amount), voided: r.voided === true, gift: r.gift === true,
+})
+
+const abandonedLot = (r: Obj): AbandonedLot => ({
+  createdAt: str(r.created_at), createdByName: strOrNull(r.created_by_name), orderSource: str(r.order_source),
+  amount: num(r.amount), items: objs(r.items).map(abandonedItem),
+})
+
+const abandonedRow = (r: Obj): AbandonedRow => ({
+  sessionId: str(r.session_id), closedAt: str(r.closed_at), openedAt: str(r.opened_at),
+  tableLabel: str(r.table_label) || '—', customerName: strOrNull(r.customer_name),
+  closedByName: strOrNull(r.closed_by_name), itemsQty: num(r.items_qty), amount: num(r.amount),
+  orders: objs(r.orders).map(abandonedLot),
+})
+
+/** Người gọi một lượt: có tên thì dùng tên; khách tự quét → 'Khách'; món đặt trước → 'Đặt trước'. */
+export function lotCallerLabel(source: string, name: string | null): string {
+  const fallback = orderCallerLabel(source, null, 'Khách')
+  return source === 'reservation_preorder' ? fallback : callerName(name) ?? fallback
+}
+
+/** Phần lượt lệch so với Σ tiền món (âm = giảm giá). Hiện thành một dòng riêng để cộng tay vẫn khớp tổng. */
+export function lotAdjustment(lot: AbandonedLot): { label: string; amount: number } | null {
+  const diff = lot.amount - lot.items.reduce((a, i) => a + i.amount, 0)
+  return diff === 0 ? null : { label: diff < 0 ? 'Giảm giá' : 'Chênh lệch', amount: diff }
+}
+
 export function parseSalesReport(tab: SalesTab, raw: unknown): SalesReport {
   const o = obj(raw)
   const h = head(o)
@@ -100,6 +145,14 @@ export function parseSalesReport(tab: SalesTab, raw: unknown): SalesReport {
         tab, head: h,
         totals: { cancelledAmount: num(t.cancelled_amount), giftAmount: num(t.gift_amount), reducedAmount: num(t.reduced_amount), count: num(t.count) },
         rows: voidRows(o.rows),
+      }
+    }
+    case 'abandoned': {
+      const t = obj(o.totals)
+      return {
+        tab, head: h,
+        totals: { tables: num(t.tables), itemsQty: num(t.items_qty), amount: num(t.amount) },
+        rows: objs(o.rows).map(abandonedRow),
       }
     }
   }

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Calendar, Clock, Download, Layers, Scale, TrendingUp, Undo2, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
+import { Calendar, Clock, Download, Layers, Scale, Trash2, TrendingUp, Undo2, Users, Utensils, Wallet, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getButtonClasses } from '@/components/ui/button-classes'
 import { cn } from '@/lib/utils'
@@ -30,10 +30,10 @@ export function reportQuery(current: ReportQueryState, patch: Partial<ReportQuer
 const GRAINS: { value: RevenueGrain; label: string }[] = [{ value: 'day', label: 'Ngày' }, { value: 'month', label: 'Tháng' }]
 
 const TAB_ICONS: Record<ReportTab, LucideIcon> = {
-  item: Utensils, category: Layers, hour: Clock, voids: Undo2,
+  item: Utensils, category: Layers, hour: Clock, voids: Undo2, abandoned: Trash2,
   revenue: TrendingUp, cashflow: Wallet, pnl: Scale, debts: Users,
 }
-const SALES_TABS: ReportTab[] = ['item', 'category', 'hour', 'voids']
+const SALES_TABS: ReportTab[] = ['item', 'category', 'hour', 'voids', 'abandoned']
 
 // Nút trong thanh phân đoạn (kỳ, Ngày|Tháng): chọn = nền cam nhạt + viền.
 const segBtn = 'h-9 cursor-pointer rounded-lg px-3 text-sm font-medium whitespace-nowrap outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-focus'

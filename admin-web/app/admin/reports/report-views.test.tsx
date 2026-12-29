@@ -12,6 +12,7 @@ const { default: SalesItemView, categoryOptions, filterItemRows } = await import
 const { default: SalesCategoryView } = await import('./sales-category-view')
 const { default: SalesHourView } = await import('./sales-hour-view')
 const { default: VoidsView } = await import('./voids-view')
+const { default: AbandonedView } = await import('./abandoned-view')
 const { default: ReportToolbar, reportQuery, toolbarKey } = await import('./report-toolbar')
 const { default: SalesSummaryBlock } = await import('./report-summary')
 const { reportScopeNote } = await import('./report-format')
@@ -33,10 +34,11 @@ describe('dòng phạm vi dưới tiêu đề', () => {
     const screen = readFileSync(join(__dirname, 'reports-screen.tsx'), 'utf8')
     for (const tab of ['item', 'category', 'hour']) expect(screen).toContain(`prevOf(compare, '${tab}')`)
     expect(count(screen, 'prev={prev?.summary}')).toBe(3)
-    expect(count(screen, 'compareLabel={compare.label}')).toBe(7) // 3 tab bán hàng + Món huỷ + Doanh thu + Thu chi + Lãi lỗ (Công nợ so với đầu kỳ, không cần)
+    expect(count(screen, 'compareLabel={compare.label}')).toBe(8) // 3 tab bán hàng + Món huỷ + Bàn đã bỏ + Doanh thu + Thu chi + Lãi lỗ (Công nợ so với đầu kỳ, không cần)
     expect(screen).toContain("prevOf(compare, 'cashflow')?.funds")
     expect(screen).toContain("prevOf(compare, 'pnl')")
     expect(screen).toContain("prevOf(compare, 'voids')")
+    expect(screen).toContain("prevOf(compare, 'abandoned')")
     expect(screen).toContain("report.grain === 'month' ? null : prevOf(compare, 'revenue')")
   })
 
@@ -233,6 +235,62 @@ describe('Món huỷ', () => {
   })
 })
 
+describe('Bàn đã bỏ', () => {
+  const item = (name: string, quantity: number, amount: number, extra = {}) =>
+    ({ name, toppings: [] as string[], quantity, amount, voided: false, gift: false, ...extra })
+  const ROW = {
+    sessionId: 's1', closedAt: '2026-11-20T12:42:00Z', openedAt: '2026-11-20T11:00:00Z', tableLabel: 'S23',
+    customerName: 'Anh Hùng', closedByName: 'Thu ngân', itemsQty: 7, amount: 175000,
+    orders: [
+      { createdAt: '2026-11-20T11:05:00Z', createdByName: 'Lan', orderSource: 'staff', amount: 165000, items: [
+        item('Bia hơi', 5, 75000), item('Gà nướng', 1, 120000, { toppings: ['Sốt cay'] }), item('Món bỏ', 3, 0, { voided: true }),
+      ] },
+      { createdAt: '2026-11-20T11:30:00Z', createdByName: null, orderSource: 'customer_zalo', amount: 10000, items: [item('Trà đá', 1, 10000)] },
+    ],
+  }
+  const TOTALS = { tables: 1, itemsQty: 7, amount: 175000 }
+
+  it('ba thẻ, mỗi bàn một <details>, mở ra từng lượt, món đã bỏ gạch ngang', () => {
+    const html = renderToStaticMarkup(<AbandonedView totals={TOTALS} rows={[ROW]} />)
+    for (const l of ['Bàn đã bỏ', 'Tiền không thu', 'Số món']) expect(html).toContain(l)
+    expect(count(html, '<details')).toBe(1)
+    const summary = html.slice(html.indexOf('<summary'), html.indexOf('</summary>'))
+    for (const l of ['19:42', 'S23', 'Anh Hùng', '7 món', '175.000đ', 'Thu ngân']) expect(summary).toContain(l)
+    expect(html).toContain('Lượt #01 · 18:05 · Lan')
+    expect(html).toContain('Lượt #02 · 18:30 · Khách')
+    expect(html).toContain('Sốt cay')
+    expect(html).toMatch(/line-through[^>]*>[^<]*(<[^>]+>)?[^<]*Món bỏ/)
+    expect(count(html, 'line-through')).toBe(1)
+    // Lượt có giảm giá: nói rõ phần lệch giữa tiền món và tiền lượt.
+    expect(count(html, '>Giảm giá<')).toBe(1)
+    expect(html).toContain('-30.000đ')
+    expect(html).not.toContain('so với')
+  })
+
+  it('so kỳ trước: tăng là xấu (chip đỏ)', () => {
+    const prev = { tables: 2, itemsQty: 14, amount: 100000 }
+    const html = renderToStaticMarkup(<AbandonedView totals={TOTALS} rows={[ROW]} prev={prev} compareLabel="so với hôm qua" />)
+    expect(html).toContain('so với hôm qua')
+    expect(html).toMatch(/bg-critical-bg text-critical[^>]*>↑ 75,0%/)
+    expect(html).toMatch(/bg-success-bg text-success[^>]*>↓ 50,0%/)
+  })
+
+  it('không có tên khách thì không hiện chữ thừa; kỳ trống báo rỗng', () => {
+    const html = renderToStaticMarkup(<AbandonedView totals={TOTALS} rows={[{ ...ROW, customerName: null, closedByName: null }]} />)
+    expect(html).not.toContain('Anh Hùng')
+    expect(html).not.toContain('null')
+    const empty = renderToStaticMarkup(<AbandonedView totals={{ tables: 0, itemsQty: 0, amount: 0 }} rows={[]} />)
+    expect(empty).toContain('Chưa có dữ liệu trong kỳ này')
+    expect(empty).not.toContain('<details')
+    expect(empty).not.toContain('NaN')
+  })
+
+  it('dòng phạm vi nói rõ là tiền không thu', () => {
+    expect(reportScopeNote('abandoned')).toContain('giờ bỏ bàn')
+    expect(reportScopeNote('abandoned')).toContain('không thu')
+  })
+})
+
 describe('rỗng', () => {
   it('rỗng: Chưa có dữ liệu trong kỳ này', () => {
     const htmls = [
@@ -290,13 +348,14 @@ describe('toolbar', () => {
     expect(periodList).toMatch(/aria-pressed="true"[^>]*>Hôm nay</)
     for (const l of ['Hôm nay', 'Hôm qua', '7 ngày', 'Tháng này', 'Tháng trước', 'Tuỳ chọn']) expect(periodList).toContain(l)
     const tabs = slice(html, 'aria-label="Loại báo cáo"')
-    for (const l of ['Theo món', 'Theo danh mục', 'Theo giờ', 'Món huỷ']) expect(count(tabs, `>${l}<`), l).toBe(1) // một thanh duy nhất
+    for (const l of ['Theo món', 'Theo danh mục', 'Theo giờ', 'Món huỷ', 'Bàn đã bỏ']) expect(count(tabs, `>${l}<`), l).toBe(1) // một thanh duy nhất
     expect(html).not.toContain('Loại báo cáo (điện thoại)')
     expect(html).toContain('>Bán hàng<')
     expect(html).toContain('>Tài chính<') // đủ 8 tab
     const cashier = renderToStaticMarkup(<ReportToolbar {...base} tabs={reportTabsFor(false)} exportHref="/x" />)
     expect(cashier).toContain('>Bán hàng<')
-    expect(cashier).not.toContain('>Tài chính<') // thu ngân chỉ thấy 4 tab bán hàng
+    expect(cashier).not.toContain('>Tài chính<') // thu ngân chỉ thấy 5 tab bán hàng
+    expect(cashier).toMatch(/>(<svg.*?<\/svg>)?Bàn đã bỏ</)
     expect(tabs).toMatch(/aria-pressed="true"[^>]*class="[^"]*bg-primary[^"]*"[^>]*>(<svg.*?<\/svg>)?Theo món</)
     expect(html).toContain('>16/11/2026<')
     expect(html).toContain(getButtonClasses('primary'))
