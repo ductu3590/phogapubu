@@ -1,12 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { ReasonPicker } from '@/components/reason-picker'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/field'
 import type { SessionOrderItem } from '@/lib/actions/table-session'
-import { GIFT_REASONS, OTHER_REASON, resolveReason, VOID_REASONS, type BillEditResult } from '@/lib/pos-bill-history'
-import { cn } from '@/lib/utils'
+import { GIFT_REASONS, resolveReason, VOID_REASONS, type BillEditResult } from '@/lib/pos-bill-history'
 import { useBillEdit } from './use-bill-edit'
 
 /** Hộp bỏ / tặng món: một chạm chọn lý do, một chạm xác nhận. Chỉ "Lý do khác" mới phải gõ.
@@ -79,31 +78,15 @@ export function VoidReasonView({ item, type, choice, note, error, sending, busy,
         </>
       }
     >
-      <div role="group" aria-label="Lý do" className="flex flex-wrap gap-2">
-        {[...(type === 'cancelled' ? VOID_REASONS : GIFT_REASONS), OTHER_REASON].map((r) => (
-          <Button
-            key={r}
-            aria-pressed={choice === r}
-            disabled={locked}
-            onClick={() => onChoose(r)}
-            className={cn('md:min-h-11', choice === r && 'border-orange-600 bg-orange-50 font-bold text-orange-800 ring-1 ring-orange-600 hover:bg-orange-50')}
-          >
-            {r === OTHER_REASON ? `${r}…` : r}
-          </Button>
-        ))}
-      </div>
-      {choice === OTHER_REASON && (
-        <Input
-          autoFocus
-          aria-label={OTHER_REASON}
-          maxLength={200}
-          value={note}
-          disabled={locked}
-          onChange={(e) => onNote(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') onSubmit() }}
-          className="mt-3"
-        />
-      )}
+      <ReasonPicker
+        reasons={type === 'cancelled' ? VOID_REASONS : GIFT_REASONS}
+        choice={choice}
+        note={note}
+        locked={locked}
+        onChoose={onChoose}
+        onNote={onNote}
+        onEnter={onSubmit}
+      />
     </Dialog>
   )
 }

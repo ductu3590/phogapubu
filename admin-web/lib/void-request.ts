@@ -1,0 +1,32 @@
+// Xin huỷ món (mig 165): nhân viên xin, thu ngân duyệt ở POS. Dùng chung cho màn nhân viên và POS.
+import type { OpenTableSession, SessionOrderItem, SessionOrderRow } from '@/lib/actions/table-session'
+
+/** `void_request` của món trong list_open_table_sessions: yêu cầu mới nhất còn đáng hiện. */
+export type VoidRequest = {
+  id: string
+  quantity: number
+  reason: string
+  status: 'pending' | 'rejected'
+  requested_at: string
+  requested_by_name: string | null
+}
+
+export function pendingVoid(item: SessionOrderItem): VoidRequest | null {
+  return item.void_request?.status === 'pending' ? item.void_request : null
+}
+
+/** Chỉ để ẩn / hiện nút; request_item_void kiểm lại ở server. */
+export function canRequestVoid(order: SessionOrderRow, item: SessionOrderItem): boolean {
+  return !order.payment_received_at
+    && order.status !== 'cancelled'
+    && !order.needs_pos_confirmation
+    && !item.void_type
+    && !pendingVoid(item)
+}
+
+export function pendingVoidCount(sessions: OpenTableSession[]): number {
+  return sessions.reduce(
+    (total, s) => total + s.orders.reduce((n, o) => n + o.items.filter((i) => pendingVoid(i)).length, 0),
+    0,
+  )
+}

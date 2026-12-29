@@ -8,6 +8,7 @@ import { parsePaymentLines, type PaymentLine } from '@/lib/collect-payment'
 import { debtChoiceError, type DebtCustomerChoice, type NewDebtCustomer } from '@/lib/debts'
 import { addItemsRpcFailure } from '@/lib/pos-add-items'
 import { SESSION_INFO_NETWORK_ERROR, SESSION_INFO_SERVER_ERROR, type SessionInfoPatch } from '@/lib/session-info'
+import type { VoidRequest } from '@/lib/void-request'
 
 // Bọc 3 RPC phiên bàn (mig 039). Luôn dùng createClient() — phiên đăng nhập của nhân viên —
 // chứ KHÔNG createAdminClient(): RPC cần auth.uid() để ghi payment_received_by, đó là dấu vết
@@ -26,6 +27,8 @@ export type SessionOrderItem = {
   is_gift: boolean
   /** Mig 098: lịch sử thu ngân sửa số lượng (cũ → mới, lý do). */
   qty_changes?: { old_quantity: number; new_quantity: number; reason: string; changed_at: string }[]
+  /** Mig 166: yêu cầu xin huỷ món. Đọc qua lib/void-request.ts. DB cũ không trả. */
+  void_request?: VoidRequest | null
 }
 
 export type SessionOrderRow = {
