@@ -3,7 +3,9 @@
 Nhánh `feat/lop-doc-moi`, chưa lên mevo.vn. Test bằng tài khoản **Bảo Lương**. Cần hai máy: điện thoại (màn nhân viên) và máy POS.
 Test này tạo đơn thật ở Bảo Lương, xong nhớ huỷ đơn và đóng bàn.
 
-Mở ở: bản xem trước trên Vercel của nhánh này (link điền sau khi anh cho đẩy nhánh).
+Mở ở bản xem trước (hỏi đăng nhập Vercel trước, rồi đăng nhập MEVO):
+- Điện thoại: https://mevo-git-feat-lop-doc-moi-do-duc-tus-projects.vercel.app/staff/orders
+- Máy POS: https://mevo-git-feat-lop-doc-moi-do-duc-tus-projects.vercel.app/admin/pos
 
 ## Test 1 — Màn "Đang xử lý" của nhân viên
 Màn này không tự hỏi lại định kỳ, nên thấy lỗi rõ nhất.
