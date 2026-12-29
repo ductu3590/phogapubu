@@ -80,20 +80,27 @@ describe('mở kênh nghe sau khi gắn phiên đăng nhập', () => {
     dong()
   })
 
+  const goc = join(__dirname, '..')
+  const quet = (thuMuc: string): string[] => readdirSync(thuMuc, { withFileTypes: true }).flatMap((f) => {
+    const p = join(thuMuc, f.name)
+    if (f.isDirectory()) return quet(p)
+    return /\.tsx?$/.test(f.name) && !/\.test\.tsx?$/.test(f.name) ? [p] : []
+  })
+  const tepCo = (dung: (s: string) => boolean) => ['app', 'lib', 'components'].flatMap((d) => quet(join(goc, d)))
+    .filter((p) => dung(readFileSync(p, 'utf8')))
+    .map((p) => relative(goc, p).replaceAll('\\', '/'))
+
   it('không màn nào tự mở kênh trần', () => {
-    const goc = join(__dirname, '..')
-    const quet = (thuMuc: string): string[] => readdirSync(thuMuc, { withFileTypes: true }).flatMap((f) => {
-      const p = join(thuMuc, f.name)
-      if (f.isDirectory()) return quet(p)
-      return /\.tsx?$/.test(f.name) && !/\.test\.tsx?$/.test(f.name) ? [p] : []
-    })
-    const viPham = ['app', 'lib', 'components'].flatMap((d) => quet(join(goc, d)))
-      .filter((p) => {
-        const s = readFileSync(p, 'utf8')
-        return /\.channel\(/.test(s) && !s.includes('openAuthedChannel(')
-      })
-      .map((p) => relative(goc, p).replaceAll('\\', '/'))
+    const viPham = tepCo((s) => /\.channel\(/.test(s) && !s.includes('openAuthedChannel('))
     // Màn bếp dùng token riêng, supabase-js gắn ngay lúc tạo client (lib/supabase/kitchen-client.ts).
     expect(viPham).toEqual(['app/kitchen/[storeSlug]/kitchen-display.tsx'])
+  })
+
+  // postgres_changes bắt máy chủ kiểm quyền cho TỪNG màn ở TỪNG dòng đổi. POS và nhân viên nghe qua lib/store-changes.ts;
+  // chỉ màn bếp còn đường cũ (Đợt 2).
+  it('chỉ màn bếp còn nghe thẳng bảng', () => {
+    expect(tepCo((s) => s.includes("'postgres_changes'"))).toEqual(['app/kitchen/[storeSlug]/kitchen-display.tsx', 'lib/realtime-watch.ts'])
+    expect(tepCo((s) => s.includes('watchServiceRequests({') || s.includes('watchRealtime({')).filter((p) => !p.startsWith('app/kitchen/')))
+      .toEqual(['lib/realtime-watch.ts', 'lib/service-request-queue.ts'])
   })
 })

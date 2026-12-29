@@ -37,3 +37,12 @@ export function mapStaffOrderRow(row: any): StaffOrder {
 }
 
 export const ACTIVE_STATUSES = ['pending', 'confirmed', 'cooking', 'ready']
+
+/** Thay các đơn thuộc phiên / id vừa hỏi bằng bản vừa đọc; đơn không còn trả về là đã xong hoặc huỷ. Mới nhất ở trên. */
+export function mergeStaffOrders(
+  current: StaffOrder[], asked: { sessionIds: string[]; orderIds: string[] }, rows: StaffOrder[],
+): StaffOrder[] {
+  const fresh = new Set(rows.map((o) => o.id))
+  const gone = (o: StaffOrder) => fresh.has(o.id) || asked.orderIds.includes(o.id) || (o.sessionId !== null && asked.sessionIds.includes(o.sessionId))
+  return [...current.filter((o) => !gone(o)), ...rows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+}

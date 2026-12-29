@@ -1,13 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   arriveReservation,
   cancelStoreReservation,
   confirmReservation,
   createManualReservation,
   listReservationHistory,
-  listReservationQueue,
   markReservationNoShow,
   rejectReservation,
   rescheduleReservation,
@@ -22,7 +21,9 @@ import { reservationQueueState } from '@/lib/reservation-queue'
 import type { ReservationHistoryRow } from '@/lib/reservation-history'
 import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
-import { watchReservationQueue } from '@/lib/reservation-queue-watcher'
+import { RESERVATION_RELOAD_MS, watchReservationQueue } from '@/lib/reservation-queue-watcher'
+import { readCustomerCalls } from '@/lib/pos-browser-reads'
+import { watchStoreChanges } from '@/lib/store-changes'
 import { createClient } from '@/lib/supabase/client'
 import { ringBellOnce, unlockBell } from '@/lib/bell'
 import { createReservationReminderCoordinator, type ReminderStorage } from '@/lib/reservation-reminders'
@@ -37,7 +38,7 @@ import {
 import ReservationTablePicker, { heldTableIdsForReservationWindow } from './reservation-table-picker'
 import { ReservationForm, type ReservationFormSubmit } from './reservation-form'
 import CustomerCallTasks from './customer-call-tasks'
-import { listReservationCustomerCalls, resolveReservationCustomerCall, type ReservationCustomerCallTask } from '@/lib/actions/reservation-customer-calls'
+import { resolveReservationCustomerCall, type ReservationCustomerCallTask } from '@/lib/actions/reservation-customer-calls'
 
 type TableOperation = {
   kind: 'confirm' | 'resolve_change' | 'reschedule'
@@ -107,22 +108,26 @@ export default function ReservationsClient({
     storeId, storage: browserStorage(), now: Date.now, playBell: ringBellOnce,
   }), [storeId])
 
-  const load = useCallback(
-    () => listReservationQueue(queueRange()),
-    [],
-  )
-
+  // Đọc thẳng từ trình duyệt, không qua server action (xem lib/pos-browser-reads.ts).
+  const queueWatch = useRef<{ refresh: () => Promise<void> } | null>(null)
+  const callsWatch = useRef<{ refresh: () => Promise<void> } | null>(null)
   useEffect(() => {
-    const watcher = watchReservationQueue({
-      client: createClient(),
-      storeId,
-      load,
-      onRows: setReservations,
-      onError: setReloadError,
-      onConnected: setConnected,
+    const client = createClient()
+    const queue = queueWatch.current = watchReservationQueue({
+      client, storeId, range: queueRange, onRows: setReservations, onError: setReloadError, onConnected: setConnected,
     })
-    return () => watcher.dispose()
-  }, [load, storeId])
+    const calls = callsWatch.current = watchStoreChanges({
+      client, storeId, topics: ['dat_ban'], everyMs: RESERVATION_RELOAD_MS,
+      load: async (_keys, stale) => {
+        const result = await readCustomerCalls(client, storeId)
+        if (stale()) return
+        if (result.ok) setCustomerCalls(result.value)
+        else setActionError(result.error)
+        return result.ok
+      },
+    })
+    return () => { queue.dispose(); calls.dispose() }
+  }, [storeId])
 
   useEffect(() => {
     reminders.sync(reservations, reminderAudioUnlocked)
@@ -155,33 +160,14 @@ export default function ReservationsClient({
     return () => { cancelled = true }
   }, [historyRange, finishedKey])
 
-  const reloadNow = async () => {
-    const result = await load()
-    if (result.ok) {
-      setReservations(result.reservations)
-      setReloadError(null)
-    } else {
-      setReloadError(result.error)
-    }
-  }
-
-  const reloadCustomerCalls = useCallback(async () => {
-    const result = await listReservationCustomerCalls()
-    if (result.ok) setCustomerCalls(result.value)
-    else setActionError(result.error)
-  }, [])
-
-  useEffect(() => {
-    const timer = window.setInterval(() => void reloadCustomerCalls(), 15_000)
-    return () => window.clearInterval(timer)
-  }, [reloadCustomerCalls])
+  const reloadNow = async () => { await queueWatch.current?.refresh() }
 
   const resolveCustomerCall = async (taskId: string, outcome: 'called' | 'unreachable') => {
     setCustomerCallBusy(true)
     setActionError(null)
     const result = await resolveReservationCustomerCall(taskId, outcome)
     if (!result.ok) setActionError(result.error)
-    await reloadCustomerCalls()
+    await callsWatch.current?.refresh()
     setCustomerCallBusy(false)
   }
 

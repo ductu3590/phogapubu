@@ -40,12 +40,8 @@ export default function ServiceCallBar({ storeId, initialRequests, initialError 
         try { navigator.vibrate?.([300, 120, 300]) } catch { /* trình duyệt không hỗ trợ */ }
       },
     })
-    refresh.current = watcher.refresh
-    window.addEventListener('focus', watcher.refresh)
-    return () => {
-      watcher.dispose()
-      window.removeEventListener('focus', watcher.refresh)
-    }
+    refresh.current = () => void watcher.refresh()
+    return () => watcher.dispose()
   }, [storeId, initialRequests, initialError])
 
   const resolve = async (id: string) => {

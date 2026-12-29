@@ -1,5 +1,6 @@
 // Đổi hàng RPC đặt bàn (snake_case) → ReservationRow. Tách khỏi 'use server' để trình duyệt (POS đọc
 // định kỳ bằng client Supabase) và server action dùng CHUNG một bản đổi.
+import type { StaffReservedTable } from './actions/staff-reservations'
 import type { ReservationRow, ReservationStatus } from '@/lib/actions/reservations'
 import type { PreorderSnapshot, ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
 import type { ReservationCustomerCallTask } from '@/lib/actions/reservation-customer-calls'
@@ -89,4 +90,15 @@ export function toCustomerCallTask(row: Record<string, unknown>): ReservationCus
     customerPhone: String(row.customer_phone), partySize: Number(row.party_size), arrivalAt: String(row.arrival_at),
     dueAt: String(row.due_at), createdAt: String(row.created_at),
   }
+}
+
+export function toStaffReservedTables(data: unknown): StaffReservedTable[] {
+  return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((r) => ({
+    tableId: String(r.table_id),
+    reservationId: String(r.reservation_id),
+    customerName: String(r.customer_name ?? ''),
+    partySize: Number(r.party_size ?? 0),
+    arrivalAt: String(r.arrival_at),
+    holdEndsAt: String(r.hold_ends_at),
+  }))
 }

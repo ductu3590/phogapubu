@@ -1,16 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createStaffOrder, type StaffOrderItem } from '@/lib/actions/staff-order'
-import { listOpenTableSessions, type OpenTableSession } from '@/lib/actions/table-session'
-import { openAuthedChannel } from '@/lib/realtime-auth'
+import type { OpenTableSession } from '@/lib/actions/table-session'
+import { watchOpenSessions } from '@/lib/open-sessions-watch'
+import { readStaffReservedTables } from '@/lib/pos-browser-reads'
+import { RESERVATION_RELOAD_MS } from '@/lib/reservation-queue-watcher'
+import { watchStoreChanges } from '@/lib/store-changes'
 import { createClient } from '@/lib/supabase/client'
 import { assignTrayColors } from '@/lib/tray-colors'
 import { areaColorClasses } from '@/lib/area-colors'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import { tableVisualState } from '@/lib/table-status'
-import { listStaffUpcomingReservedTables, type StaffReservedTable } from '@/lib/actions/staff-reservations'
+import type { StaffReservedTable } from '@/lib/actions/staff-reservations'
+import { useRefreshOnChange } from '@/lib/use-refresh-on-change'
 import { reservationsByTable, type TableReservation } from '@/lib/staff-reserved-tables'
 import { ArrowLeftRight, Banknote, ChevronRight, CircleCheck, Landmark, Minus, Plus, ShoppingCart } from 'lucide-react'
 import { Badge, StatusDot } from '@/components/ui/badge'
@@ -97,81 +101,50 @@ export default function StaffOrderClient({
     return categories.find((c) => c.id === activeCat)?.items ?? []
   }, [search, activeCat, categories])
 
-  // Tải lại danh sách phiên. Không cộng dồn tại chỗ — nhân viên khác ghép/đóng mâm ở máy
-  // khác, chỉ server mới biết bàn nào đang thuộc mâm nào.
-  const reloadingRef = useRef(false)
-  const reloadSessions = useCallback(async () => {
-    if (reloadingRef.current) return
-    reloadingRef.current = true
-    try {
-      const res = await listOpenTableSessions()
+  // Nhân viên A ghép mâm ở máy khác trong lúc nhân viên B đứng ở màn này: phiên nào đổi thì đọc lại phiên đó.
+  // router.refresh() đưa mảng mới xuống: chỉ dùng bản lúc vào trang, không dựng lại bộ nghe.
+  const [firstSessions] = useState(initialSessions)
+  useEffect(() => {
+    const client = createClient()
+    const open = watchOpenSessions({
+      client, storeId, initial: firstSessions, onSessions: setSessions,
       // Lỗi thì GIỮ nguyên danh sách cũ: mất màu còn đỡ hơn nhảy hết bàn về lưới "Bàn khác"
       // trong khi mâm vẫn đang mở.
-      if (res.ok) setSessions(res.sessions)
-      const r = await listStaffUpcomingReservedTables()
-      if (r.ok) setReserved(r.rows)
-      setClockNow(Date.now())
-    } finally {
-      reloadingRef.current = false
-    }
-  }, [])
-
-  // Nhân viên A ghép mâm ở máy khác trong lúc nhân viên B đứng ở màn này — không nghe sự
-  // kiện thì B thấy màu cũ và bấm nhầm bàn.
-  useEffect(() => {
-    const supabase = createClient()
-    const closeChannel = openAuthedChannel(supabase, () => supabase
-      .channel(`staff-order-tables-${storeId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'table_sessions', filter: `store_id=eq.${storeId}` },
-        () => void reloadSessions(),
-      )
-      // session_tables không có cột store_id nên không lọc được — đành nghe hết rồi tải lại.
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'session_tables' },
-        () => void reloadSessions(),
-      )
-      .subscribe((status) => {
-        // Nối lại sau khi rớt mạng có thể đã lỡ sự kiện → tải lại cho chắc.
-        if (status === 'SUBSCRIBED') void reloadSessions()
-      }))
-    return () => {
-      closeChannel()
-    }
-  }, [storeId, reloadSessions])
+      onError: () => {},
+    })
+    // Giờ giữ bàn trôi theo phút dù không ai sửa đặt bàn → đọc lại và chạy lại đồng hồ mỗi phút.
+    const booked = watchStoreChanges({
+      client, storeId, topics: ['dat_ban'], everyMs: RESERVATION_RELOAD_MS,
+      load: async (_keys, stale) => {
+        const r = await readStaffReservedTables(client, storeId)
+        if (stale()) return
+        setClockNow(Date.now())
+        if (r.ok) setReserved(r.rows)
+        return r.ok
+      },
+    })
+    return () => { open.dispose(); booked.dispose() }
+  }, [storeId, firstSessions])
 
   // Thu ngân / quản lý bật-tắt "Tạm hết" ở máy khác → thực đơn ở đây phải đổi ngay, không bắt nhân viên F5.
   // Menu do Server Component (page.tsx) dựng nên chỉ cần router.refresh(): giỏ, bàn đang chọn là state client nên giữ
-  // nguyên. Tên kênh có hậu tố ngẫu nhiên (client Supabase dùng chung một bản, xem orders-realtime.tsx).
-  // menu_item_variants / toppings không nằm trong publication realtime → bắt bù khi quay lại tab.
+  // nguyên.
+  // Biến thể / topping không có tín hiệu riêng → bắt bù khi quay lại tab.
   const router = useRouter()
+  useRefreshOnChange(storeId, 'thuc_don', router)
   useEffect(() => {
-    const supabase = createClient()
-    let timer: ReturnType<typeof setTimeout> | null = null
-    let subscribedOnce = false
-    const bump = () => {
-      if (timer) clearTimeout(timer)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      clearTimeout(timer)
       timer = setTimeout(() => router.refresh(), 400)
     }
-    const closeChannel = openAuthedChannel(supabase, () => supabase
-      .channel(`staff-order-menu-${storeId}-${Math.random().toString(36).slice(2, 10)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items', filter: `store_id=eq.${storeId}` }, bump)
-      .subscribe((status) => {
-        // Nối lại sau khi rớt mạng có thể đã lỡ sự kiện → tải lại (lần đầu thì page vừa dựng, khỏi tải).
-        if (status !== 'SUBSCRIBED') return
-        if (subscribedOnce) bump()
-        subscribedOnce = true
-      }))
-    const onVisible = () => { if (document.visibilityState === 'visible') bump() }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
-      if (timer) clearTimeout(timer)
+      clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
-      closeChannel()
     }
-  }, [storeId, router])
+  }, [router])
 
   // Nhóm bàn theo mâm cho màn chọn bàn: mỗi mâm một khối, bàn còn lại rơi xuống "Bàn khác".
   const { trayGroups, looseTables } = useMemo(() => {
@@ -207,12 +180,6 @@ export default function StaffOrderClient({
     }
     return m
   }, [sessions])
-
-  // Đặt bàn không có sự kiện realtime cho nhân viên → tải lại mỗi phút (giờ giữ bàn cũng trôi theo phút).
-  useEffect(() => {
-    const timer = window.setInterval(() => void reloadSessions(), 60_000)
-    return () => window.clearInterval(timer)
-  }, [reloadSessions])
 
   const reservedByTable = useMemo(() => reservationsByTable(reserved, clockNow), [reserved, clockNow])
 

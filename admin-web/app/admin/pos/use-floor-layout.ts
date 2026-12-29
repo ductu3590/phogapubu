@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { openAuthedChannel } from '@/lib/realtime-auth'
+import { watchStoreChanges } from '@/lib/store-changes'
 import { createClient } from '@/lib/supabase/client'
 import { saveFloorCanvas, type FloorResult } from '@/lib/actions/floor-layout'
 import { readFloorLayout } from '@/lib/pos-browser-reads'
@@ -52,40 +52,31 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     setError(null)
   }, [])
 
-  const refresh = useCallback(async () => {
+  /** false = đọc hỏng, bộ nghe sẽ tự đọc lại. */
+  const refresh = useCallback(async (): Promise<boolean> => {
     const ticket = ++request.current
     // Đọc thẳng từ trình duyệt, không qua server action: server action chặn hàng đợi điều hướng
     // của Next (mở hộp thoại cấu hình trên POS bị chờ). RPC tự xác định quán theo người đăng nhập.
     const result = await settle(() => readFloorLayout(browser.current), FLOOR_READ_NETWORK_ERROR)
-    if (ticket !== request.current || locked.current) return
+    if (ticket !== request.current || locked.current) return true
     // Đang xếp bàn: đọc nền hỏng không được đè câu báo của lần lưu ("Chưa xác nhận…").
-    if (!result.ok) { setError(prev => (editing.current && prev) || result.error); return }
+    if (!result.ok) { setError(prev => (editing.current && prev) || result.error); return false }
     if (editing.current) {
       if (JSON.stringify(result.snapshot) !== JSON.stringify(saved.current)) {
         setNotice('Sơ đồ hoặc danh sách bàn đã thay đổi trên máy khác. Hủy chỉnh sửa để tải bản mới.')
       }
-      return // Sự kiện realtime không được ghi đè bản nháp đang kéo.
+      return true // Sự kiện realtime không được ghi đè bản nháp đang kéo.
     }
     accept(result.snapshot)
+    return true
   }, [accept])
 
   useEffect(() => {
-    const client = createClient()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 150) }
-    const closeChannel = openAuthedChannel(client, () => client.channel(`floor-layout-${storeId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `id=eq.${storeId}` }, schedule)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tables', filter: `store_id=eq.${storeId}` }, schedule)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_areas', filter: `store_id=eq.${storeId}` }, schedule)
-      .subscribe(status => { if (status === 'SUBSCRIBED') schedule() }))
-    const focus = () => void refresh()
+    const watcher = watchStoreChanges({ client: browser.current, storeId, topics: ['so_do'], load: () => refresh() })
     const invalidateRequests = () => { ++request.current }
-    window.addEventListener('focus', focus)
     return () => {
       invalidateRequests()
-      clearTimeout(timer)
-      window.removeEventListener('focus', focus)
-      closeChannel()
+      watcher.dispose()
     }
   }, [storeId, refresh])
 

@@ -51,7 +51,8 @@ import { laterReservationDialog, moveTargets as buildMoveTargets } from '@/lib/t
 import type { ServiceRequestRow } from '@/lib/actions/service-requests'
 import { serviceRequestSession } from '@/lib/service-request-queue'
 import { bellIds, buildWorkQueue, type WorkFilter } from '@/lib/pos-work-queue'
-import { watchCashierSessions } from '@/lib/cashier-session-watcher'
+import { watchOpenSessions } from '@/lib/open-sessions-watch'
+import { watchStoreChanges } from '@/lib/store-changes'
 import { ExpiredDebtBar, ExpiredSessions } from './expired-sessions'
 import { actionError, applyReloadError, type CashierError } from '@/lib/cashier-error-state'
 import { BILL_EDIT_CONNECTION_ERROR, saveBillEdit, type BillEditResult } from '@/lib/pos-bill-history'
@@ -65,10 +66,10 @@ import {
   snoozeReservationReminders,
   type ReservationRow,
 } from '@/lib/actions/reservations'
-import { watchReservationQueue } from '@/lib/reservation-queue-watcher'
+import { RESERVATION_RELOAD_MS, watchReservationQueue } from '@/lib/reservation-queue-watcher'
 import { createReservationReminderCoordinator, type ReminderStorage } from '@/lib/reservation-reminders'
 import { resolveReservationCustomerCall, type ReservationCustomerCallTask } from '@/lib/actions/reservation-customer-calls'
-import { readCustomerCalls, readDebtCustomers, readOpenSessions, readPreorderQueue, readReservationQueue, readStoreBankAccount } from '@/lib/pos-browser-reads'
+import { readCustomerCalls, readDebtCustomers, readPreorderQueue, readStoreBankAccount } from '@/lib/pos-browser-reads'
 import { buildCollectPayload } from '@/lib/collect-payment'
 import {
   cancelPreorder,
@@ -345,48 +346,56 @@ export default function PosClient({
   }
 
   // ─── Tải dữ liệu ─────────────────────────────────────────────────────────
-  const reload = useCallback(async () => {
-    const res = await readOpenSessions(supabase, storeId)
-    if (res.ok) {
-      setSessions(res.sessions)
-      setError((current) => applyReloadError(current, null))
-    } else {
-      setError((current) => applyReloadError(current, res.error))
-    }
-  }, [supabase, storeId])
+  // Mỗi nguồn một bộ nghe, đều chung MỘT kênh và một nhịp hỏi bù của quán (lib/store-changes.ts).
+  // `reload…()` = đọc lại ngay sau một thao tác, xong khi dữ liệu trên màn đã mới hơn lúc gọi.
+  type Watcher = { refresh: () => Promise<void>; dispose: () => void }
+  const sessionWatch = useRef<Watcher | null>(null)
+  // router.refresh() đưa mảng mới xuống: chỉ dùng bản lúc vào trang, không dựng lại bộ nghe.
+  const [firstSessions] = useState(initialSessions)
+  const reservationWatch = useRef<Watcher | null>(null)
+  const preorderWatch = useRef<Watcher | null>(null)
+  const customerCallWatch = useRef<Watcher | null>(null)
+  const reload = useCallback(async () => { await sessionWatch.current?.refresh() }, [])
+  const reloadReservations = useCallback(async () => { await reservationWatch.current?.refresh() }, [])
+  const reloadPreorders = useCallback(async () => { await preorderWatch.current?.refresh() }, [])
+  const reloadCustomerCalls = useCallback(async () => { await customerCallWatch.current?.refresh() }, [])
 
-  const reloadReservations = useCallback(async () => {
-    if (!reservationsEnabled) return
-    const result = await readReservationQueue(supabase, storeId, queueRange())
-    if (result.ok) {
-      setReservations(result.reservations)
-      setError((current) => applyReloadError(current, null))
-    } else {
-      setError((current) => applyReloadError(current, result.error))
-    }
-  }, [reservationsEnabled, supabase, storeId])
-
-  const reloadPreorders = useCallback(async () => {
-    if (!reservationsEnabled) return
-    const result = await readPreorderQueue(supabase, storeId)
-    if (result.ok) {
-      setPreorders(result.rows)
-      setError((current) => applyReloadError(current, null))
-    } else setError((current) => applyReloadError(current, result.error))
-  }, [reservationsEnabled, supabase, storeId])
-
-  const reloadCustomerCalls = useCallback(async () => {
-    if (!reservationsEnabled) return
-    const result = await readCustomerCalls(supabase, storeId)
-    if (result.ok) setCustomerCalls(result.value)
-    else setError((current) => applyReloadError(current, result.error))
-  }, [reservationsEnabled, supabase, storeId])
+  useEffect(() => {
+    const onError = (message: string | null) => setError((current) => applyReloadError(current, message))
+    const watcher = sessionWatch.current = watchOpenSessions({
+      client: supabase, storeId, initial: firstSessions, onSessions: setSessions, onError, onConnected: setConnected,
+    })
+    return () => watcher.dispose()
+  }, [storeId, supabase, firstSessions])
 
   useEffect(() => {
     if (!reservationsEnabled) return
-    const timer = window.setInterval(() => void reloadCustomerCalls(), 15_000)
-    return () => window.clearInterval(timer)
-  }, [reservationsEnabled, reloadCustomerCalls])
+    const onError = (message: string | null) => setError((current) => applyReloadError(current, message))
+    const queue = reservationWatch.current = watchReservationQueue({
+      client: supabase, storeId, range: queueRange, onRows: setReservations, onError,
+    })
+    const preorders = preorderWatch.current = watchStoreChanges({
+      client: supabase, storeId, topics: ['dat_mon', 'dat_ban', 'so_do'], everyMs: RESERVATION_RELOAD_MS,
+      load: async (_keys, stale) => {
+        const result = await readPreorderQueue(supabase, storeId)
+        if (stale()) return
+        if (result.ok) setPreorders(result.rows)
+        onError(result.ok ? null : result.error)
+        return result.ok
+      },
+    })
+    const calls = customerCallWatch.current = watchStoreChanges({
+      client: supabase, storeId, topics: ['dat_ban'], everyMs: RESERVATION_RELOAD_MS,
+      load: async (_keys, stale) => {
+        const result = await readCustomerCalls(supabase, storeId)
+        if (stale()) return
+        if (result.ok) setCustomerCalls(result.value)
+        else onError(result.error)
+        return result.ok
+      },
+    })
+    return () => { queue.dispose(); preorders.dispose(); calls.dispose() }
+  }, [reservationsEnabled, storeId, supabase])
 
   const resolveCustomerCall = async (taskId: string, outcome: 'called' | 'unreachable') => {
     setCustomerCallBusy(true)
@@ -395,32 +404,6 @@ export default function PosClient({
     await reloadCustomerCalls()
     setCustomerCallBusy(false)
   }
-
-  useEffect(() => {
-    const watcher = watchCashierSessions({ client: supabase, storeId, reload, onConnected: setConnected })
-    return () => watcher.dispose()
-  }, [storeId, reload, supabase])
-
-  useEffect(() => {
-    if (!reservationsEnabled) return
-    const watcher = watchReservationQueue({
-      client: supabase,
-      storeId,
-      load: async () => readReservationQueue(supabase, storeId, queueRange()),
-      onRows: setReservations,
-      onError: (message) => setError((current) => applyReloadError(current, message)),
-      onConnected: () => undefined,
-    })
-    return () => watcher.dispose()
-  }, [reservationsEnabled, storeId, supabase])
-
-  useEffect(() => {
-    if (!reservationsEnabled) return
-    const timer = window.setInterval(() => { void reloadPreorders() }, 5_000)
-    const onFocus = () => { void reloadPreorders() }
-    window.addEventListener('focus', onFocus)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus) }
-  }, [reservationsEnabled, reloadPreorders])
 
   useEffect(() => {
     if (reservationsEnabled) reminders.sync(reservations, reminderAudioUnlocked)

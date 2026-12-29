@@ -1,207 +1,78 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReservationRow } from './actions/reservations'
 import { watchReservationQueue } from './reservation-queue-watcher'
+import { fakeChangesClient } from './testing/fake-changes-client'
 
-function reservation(id: string): ReservationRow {
-  return {
-    reservationId: id,
-    storeId: 'store-1',
-    status: 'confirmed',
-    customerName: 'Nguyễn Văn A',
-    customerPhone: '0900000000',
-    partySize: 2,
-    arrivalAt: '2026-09-20T12:00:00.000Z',
-    note: null,
-    requestedArrivalAt: null,
-    requestedPartySize: null,
-    changeNote: null,
-    createdAt: '2026-09-19T00:00:00.000Z',
-    updatedAt: '2026-09-19T00:00:00.000Z',
-    tableIds: [],
-    tableNumbers: [],
-    suggestedTableCount: 1,
-    planningHoldMinutes: 180,
-    sessionId: null,
-    already: false,
-    reminderSnoozedUntil: null,
-    reminderSnoozedBy: null,
-  }
-}
+const row = (id: string, store = 'store-1') => ({ reservation_id: id, store_id: store, status: 'confirmed', customer_name: 'Nguyễn Văn A' })
+const range = () => ({ recentSince: new Date(Date.now()).toISOString(), futureUntil: 'mai' })
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => { resolve = done })
-  return { promise, resolve }
-}
+describe('hàng đợi đặt bàn', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(async () => { await vi.advanceTimersByTimeAsync(5_000); vi.useRealTimers() })
 
-function fakeEvents() {
-  const listeners = new Map<string, Set<() => void>>()
-  return {
-    addEventListener(type: string, listener: () => void) {
-      const set = listeners.get(type) ?? new Set()
-      set.add(listener)
-      listeners.set(type, set)
-    },
-    removeEventListener(type: string, listener: () => void) {
-      listeners.get(type)?.delete(listener)
-    },
-    emit(type: string) {
-      for (const listener of listeners.get(type) ?? []) listener()
-    },
-  }
-}
-
-function fakeClient() {
-  let change: (() => void) | undefined
-  let status: ((value: string) => void) | undefined
-  const channel = {
-    on: vi.fn((_event: string, _filter: unknown, callback: () => void) => {
-      change = callback
-      return channel
-    }),
-    subscribe: vi.fn((callback: (value: string) => void) => {
-      status = callback
-      return channel
-    }),
-  }
-  return {
-    client: {
-      realtime: { setAuth: vi.fn(async () => {}) },
-      channel: vi.fn(() => channel),
-      removeChannel: vi.fn(async () => undefined),
-    },
-    emitChange: () => change?.(),
-    emitStatus: (value: string) => status?.(value),
-  }
-}
-
-afterEach(() => { vi.useRealTimers() })
-
-describe('reservation queue watcher', () => {
-  it('poll mỗi 2 giây dù realtime không phát event', async () => {
-    vi.useFakeTimers()
-    const socket = fakeClient()
-    const events = fakeEvents()
-    const load = vi.fn(async () => ({ ok: true as const, reservations: [reservation('from-poll')] }))
-    const onRows = vi.fn()
-
-    const watcher = watchReservationQueue({
-      client: socket.client as never,
-      storeId: 'store-1',
-      load,
-      onRows,
-      onError: vi.fn(),
-      onConnected: vi.fn(),
-      eventTarget: events,
-    })
-    await vi.advanceTimersByTimeAsync(100)
-    await vi.advanceTimersByTimeAsync(2_000)
-
-    expect(onRows).toHaveBeenCalledTimes(2)
-    expect(onRows).toHaveBeenLastCalledWith([reservation('from-poll')])
-    watcher.dispose()
-  })
-
-  it('refresh queue khi socket nối lại hoặc người vận hành quay về tab', async () => {
-    vi.useFakeTimers()
-    const socket = fakeClient()
-    const events = fakeEvents()
-    const load = vi.fn(async () => ({ ok: true as const, reservations: [] }))
+  async function setup(answer: () => { data: unknown; error: { message: string } | null }) {
+    const fake = fakeChangesClient({ list_reservation_queue: answer })
+    const onRows = vi.fn<(rows: ReservationRow[]) => void>()
+    const onError = vi.fn()
     const onConnected = vi.fn()
-
-    const watcher = watchReservationQueue({
-      client: socket.client as never,
-      storeId: 'store-1',
-      load,
-      onRows: vi.fn(),
-      onError: vi.fn(),
-      onConnected,
-      eventTarget: events,
-    })
-    await vi.advanceTimersByTimeAsync(0) // kênh chỉ mở sau khi gắn xong phiên đăng nhập
-    socket.emitStatus('SUBSCRIBED')
-    await vi.advanceTimersByTimeAsync(100)
-    events.emit('focus')
-    await vi.advanceTimersByTimeAsync(100)
-
-    expect(onConnected).toHaveBeenCalledWith(true)
-    expect(load).toHaveBeenCalledTimes(2)
-    watcher.dispose()
-  })
-
-  it('áp snapshot đang chạy rồi tải lại khi event đến', async () => {
-    vi.useFakeTimers()
-    const socket = fakeClient()
-    const first = deferred<{ ok: true; reservations: ReservationRow[] }>()
-    const load = vi.fn()
-      .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce({ ok: true as const, reservations: [reservation('fresh')] })
-    const onRows = vi.fn()
-
-    const watcher = watchReservationQueue({
-      client: socket.client as never,
-      storeId: 'store-1',
-      load,
-      onRows,
-      onError: vi.fn(),
-      onConnected: vi.fn(),
-      eventTarget: fakeEvents(),
-    })
-    await vi.advanceTimersByTimeAsync(100)
-    socket.emitChange()
-    first.resolve({ ok: true, reservations: [reservation('stale')] })
-    await vi.advanceTimersByTimeAsync(100)
-
-    expect(onRows).toHaveBeenCalledTimes(2)
-    expect(onRows).toHaveBeenNthCalledWith(1, [reservation('stale')])
-    expect(onRows).toHaveBeenNthCalledWith(2, [reservation('fresh')])
-    watcher.dispose()
-  })
-
-  it('dispose ngừng polling/listener và đóng channel', async () => {
-    vi.useFakeTimers()
-    const socket = fakeClient()
-    const events = fakeEvents()
-    const load = vi.fn(async () => ({ ok: true as const, reservations: [] }))
-
-    const watcher = watchReservationQueue({
-      client: socket.client as never,
-      storeId: 'store-1',
-      load,
-      onRows: vi.fn(),
-      onError: vi.fn(),
-      onConnected: vi.fn(),
-      eventTarget: events,
-    })
-    await vi.advanceTimersByTimeAsync(100)
-    watcher.dispose()
-    events.emit('focus')
-    socket.emitChange()
-    await vi.advanceTimersByTimeAsync(4_000)
-
-    expect(load).toHaveBeenCalledTimes(1)
-    expect(socket.client.removeChannel).toHaveBeenCalledTimes(1)
-  })
-
-  it('áp snapshot sau khi tải chậm hơn chu kỳ poll', async () => {
-    vi.useFakeTimers()
-    const socket = fakeClient()
-    const first = deferred<{ ok: true; reservations: ReservationRow[] }>()
-    const load = vi.fn().mockReturnValue(first.promise)
-    const onRows = vi.fn()
-    const watcher = watchReservationQueue({
-      client: socket.client as never,
-      storeId: 'store-1',
-      load,
-      onRows,
-      onError: vi.fn(),
-      onConnected: vi.fn(),
-      eventTarget: fakeEvents(),
-    })
-    await vi.advanceTimersByTimeAsync(5_100)
-    first.resolve({ ok: true, reservations: [reservation('slow')] })
+    const watcher = watchReservationQueue({ client: fake.client, storeId: 'store-1', range, onRows, onError, onConnected })
     await vi.advanceTimersByTimeAsync(0)
-    expect(onRows).toHaveBeenCalledWith([reservation('slow')])
-    watcher.dispose()
+    return { ...fake, watcher, onRows, onError, onConnected, ids: () => onRows.mock.lastCall![0].map((r) => r.reservationId) }
+  }
+
+  it('đặt bàn đổi hoặc bàn đổi tên thì đọc lại; bill đổi thì không', async () => {
+    let rows = [row('a')]
+    const s = await setup(() => ({ data: rows, error: null }))
+    expect(s.ids()).toEqual(['a'])
+    rows = [row('a'), row('b')]
+    s.change('dat_ban')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(s.ids()).toEqual(['a', 'b'])
+    s.change('phien', 'x')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(s.calls('list_reservation_queue')).toHaveLength(2)
+    s.change('so_do')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(s.calls('list_reservation_queue')).toHaveLength(3)
+    s.watcher.dispose()
+  })
+
+  it('không ai sửa gì vẫn đọc lại mỗi phút, khoảng ngày trôi theo giờ', async () => {
+    const s = await setup(() => ({ data: [], error: null }))
+    await vi.advanceTimersByTimeAsync(180_500)
+    const asked = s.calls('list_reservation_queue').map((a) => a.p_recent_since)
+    expect(asked).toHaveLength(4)
+    expect(new Set(asked).size).toBe(4)
+    s.watcher.dispose()
+  })
+
+  it('bỏ dòng của quán khác', async () => {
+    const s = await setup(() => ({ data: [row('a'), row('la', 'store-2')], error: null }))
+    expect(s.ids()).toEqual(['a'])
+    s.watcher.dispose()
+  })
+
+  it('đọc hỏng thì báo lỗi, giữ hàng đợi cũ, rồi tự đọc lại', async () => {
+    let broken = false
+    const s = await setup(() => broken ? { data: null, error: { message: 'kẹt' } } : { data: [row('a')], error: null })
+    broken = true
+    s.change('dat_ban')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(s.onError).toHaveBeenLastCalledWith('kẹt')
+    expect(s.onRows).toHaveBeenCalledTimes(1)
+    broken = false
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(s.onError).toHaveBeenLastCalledWith(null)
+    expect(s.onRows).toHaveBeenCalledTimes(2)
+    s.watcher.dispose()
+  })
+
+  it('báo tình trạng kết nối', async () => {
+    const s = await setup(() => ({ data: [], error: null }))
+    s.status('SUBSCRIBED')
+    expect(s.onConnected).toHaveBeenLastCalledWith(true)
+    s.status('CHANNEL_ERROR')
+    expect(s.onConnected).toHaveBeenLastCalledWith(false)
+    s.watcher.dispose()
   })
 })

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { STAFF_CALL_POLL_MS, watchStaffCalls } from './staff-call-watcher'
+import { watchStaffCalls } from './staff-call-watcher'
+import { fakeChangesClient } from './testing/fake-changes-client'
 import type { ServiceRequestRow } from './actions/service-requests'
 
 const row = (id = 'r1', patch: Partial<ServiceRequestRow> = {}): ServiceRequestRow => ({
@@ -9,67 +10,55 @@ const row = (id = 'r1', patch: Partial<ServiceRequestRow> = {}): ServiceRequestR
   resolved_at: null, resolved_by: null, ...patch,
 })
 
-async function setup(rows: ServiceRequestRow[] = []) {
-  let event!: () => void
-  const channel = {
-    on: vi.fn((_kind: string, _filter: unknown, callback: () => void) => { event = callback; return channel }),
-    subscribe: vi.fn(() => channel),
-  }
-  const rpc = vi.fn(async (): Promise<{ data: ServiceRequestRow[] | null; error: { message: string } | null }> => ({ data: rows, error: null }))
-  const client = { realtime: { setAuth: vi.fn(async () => {}) }, channel: vi.fn(() => channel), removeChannel: vi.fn(), rpc }
+type Answer = { data: ServiceRequestRow[] | null; error: { message: string } | null }
+async function setup() {
+  const answer = { now: { data: [], error: null } as Answer }
+  const fake = fakeChangesClient({ list_open_service_requests: () => answer.now })
   const onRows = vi.fn(), onError = vi.fn(), onNew = vi.fn()
-  const watcher = watchStaffCalls({ client: client as never, storeId: 's1', initial: [], onRows, onError, onNew })
-  // Kênh chỉ mở sau khi gắn xong phiên đăng nhập (lib/realtime-auth.ts).
+  const watcher = watchStaffCalls({ client: fake.client, storeId: 's1', initial: [], onRows, onError, onNew })
   await vi.advanceTimersByTimeAsync(0)
-  return { watcher, rpc, onRows, onError, onNew, event: () => event() }
+  return { ...fake, watcher, answer, onRows, onError, onNew }
 }
 
-describe('thanh Gọi nhân viên ở /staff', () => {
+describe('chuông Gọi nhân viên ở POS và /staff', () => {
   beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
+  afterEach(async () => { await vi.advanceTimersByTimeAsync(5_000); vi.useRealTimers() })
 
-  it('mỗi lần hỏi chỉ một lượt gọi thẳng vào cơ sở dữ liệu, đúng quán', async () => {
+  it('đọc thẳng vào cơ sở dữ liệu, đúng quán; không có gì xảy ra thì 4 phút không đọc lại', async () => {
     const s = await setup()
-    await vi.advanceTimersByTimeAsync(150)
-    expect(s.rpc.mock.calls).toEqual([['list_open_service_requests', { p_store_id: 's1' }]])
+    await vi.advanceTimersByTimeAsync(240_000)
+    expect(s.calls('list_open_service_requests')).toEqual([{ p_store_id: 's1' }])
     s.watcher.dispose()
   })
 
-  it('không có gì xảy ra thì 5 giây hỏi một lần: 1 phút không quá 13 lượt', async () => {
+  it('khách bấm gọi thì hiện và kêu ngay; bấm lại lần nữa thì kêu lần nữa', async () => {
     const s = await setup()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(STAFF_CALL_POLL_MS).toBe(5_000)
-    expect(s.rpc.mock.calls.length).toBeGreaterThanOrEqual(12)
-    expect(s.rpc.mock.calls.length).toBeLessThanOrEqual(13)
-    s.watcher.dispose()
-  })
-
-  it('khách bấm gọi thì tải ngay theo tín hiệu trực tiếp, không chờ nhịp 5 giây', async () => {
-    const s = await setup()
-    await vi.advanceTimersByTimeAsync(1_000)
-    s.rpc.mockResolvedValue({ data: [row()], error: null })
-    s.event()
-    await vi.advanceTimersByTimeAsync(150)
+    s.answer.now = { data: [row()], error: null }
+    s.change('goi')
+    await vi.advanceTimersByTimeAsync(100)
     expect(s.onRows).toHaveBeenLastCalledWith([row()])
-    expect(s.onNew).toHaveBeenCalledWith([row()])
+    expect(s.onNew).toHaveBeenCalledTimes(1)
+    s.change('goi') // tin trùng, không ai gọi thêm: không kêu
+    await vi.advanceTimersByTimeAsync(100)
+    expect(s.onNew).toHaveBeenCalledTimes(1)
+    s.answer.now = { data: [row('r1', { last_ping_at: '2026-12-28T01:05:00Z', ping_count: 2 })], error: null }
+    s.change('goi')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(s.onNew).toHaveBeenCalledTimes(2)
     s.watcher.dispose()
   })
 
-  it('mất tín hiệu trực tiếp thì nhịp dự phòng vẫn báo, chậm nhất hơn 5 giây', async () => {
+  it('cơ sở dữ liệu trả lỗi thì báo lỗi, không xoá thẻ đang hiện, rồi tự đọc lại', async () => {
     const s = await setup()
-    await vi.advanceTimersByTimeAsync(1_000)
-    s.rpc.mockResolvedValue({ data: [row()], error: null })
-    await vi.advanceTimersByTimeAsync(STAFF_CALL_POLL_MS + 150)
-    expect(s.onNew).toHaveBeenCalledWith([row()])
-    s.watcher.dispose()
-  })
-
-  it('cơ sở dữ liệu trả lỗi thì báo lỗi, không xoá thẻ đang hiện', async () => {
-    const s = await setup()
-    s.rpc.mockResolvedValue({ data: null, error: { message: 'Không có quyền' } })
-    await vi.advanceTimersByTimeAsync(150)
+    s.onRows.mockClear()
+    s.answer.now = { data: null, error: { message: 'Không có quyền' } }
+    s.change('goi')
+    await vi.advanceTimersByTimeAsync(100)
     expect(s.onError).toHaveBeenLastCalledWith('Không có quyền')
     expect(s.onRows).not.toHaveBeenCalled()
+    s.answer.now = { data: [row()], error: null }
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(s.onNew).toHaveBeenCalledWith([row()])
     s.watcher.dispose()
   })
 

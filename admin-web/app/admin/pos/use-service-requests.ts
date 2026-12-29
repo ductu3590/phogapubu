@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { resolveServiceRequest, type ServiceRequestRow } from '@/lib/actions/service-requests'
-import { readServiceRequests } from '@/lib/pos-browser-reads'
 import { createClient } from '@/lib/supabase/client'
 import { playBell } from '@/lib/bell'
-import { watchServiceRequests } from '@/lib/service-request-queue'
+import { watchStaffCalls } from '@/lib/staff-call-watcher'
 
 // Yêu cầu "Gọi nhân viên" cho /admin/pos — cùng watcher + chuông với ServiceRequestQueue của POS cũ,
 // chỉ đưa dữ liệu lên trang để gộp vào danh sách Việc cần xử lý.
@@ -17,19 +16,13 @@ export function useServiceRequests(storeId: string, initialRequests: ServiceRequ
   const busy = useRef(false)
 
   useEffect(() => {
-    // Đọc định kỳ thẳng từ trình duyệt, không qua server action (xem lib/pos-browser-reads.ts).
-    const client = createClient()
-    const watcher = watchServiceRequests({
-      client, storeId, load: () => readServiceRequests(client, storeId),
+    const watcher = watchStaffCalls({
+      client: createClient(), storeId,
       initial: initialError ? null : initialRequests,
-      onRows: setRequests, onError: setError, onNew: () => playBell(), onConnected: () => undefined,
+      onRows: setRequests, onError: setError, onNew: () => playBell(),
     })
-    refresh.current = watcher.refresh
-    window.addEventListener('focus', watcher.refresh)
-    return () => {
-      watcher.dispose()
-      window.removeEventListener('focus', watcher.refresh)
-    }
+    refresh.current = () => void watcher.refresh()
+    return () => watcher.dispose()
   }, [storeId, initialRequests, initialError])
 
   /** Trả lỗi (nếu có). Chỉ ảnh chụp server sau RPC thành công mới gỡ thẻ, không gỡ tại chỗ. */

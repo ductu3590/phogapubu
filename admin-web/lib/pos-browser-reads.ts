@@ -5,7 +5,7 @@
 // đọc thẳng từ trình duyệt không mở thêm quyền nào. Ghi (thu tiền, duyệt…) vẫn đi server action.
 
 import type { createClient } from '@/lib/supabase/client'
-import type { ListSessionsResult, OpenTableSession } from '@/lib/actions/table-session'
+import type { OpenTableSession } from '@/lib/actions/table-session'
 import type { FloorResult } from '@/lib/actions/floor-layout'
 import { FLOOR_READ_NETWORK_ERROR, parseFloorSnapshot } from '@/lib/floor-canvas'
 import { addItemsRpcFailure } from '@/lib/pos-add-items'
@@ -18,7 +18,8 @@ import type { PrintRequest } from '@/lib/print/print-request'
 import { parseCashShiftReport, parseCashShiftState, type CashShiftReport, type CashShiftState } from '@/lib/cash-shift'
 import { CASH_BOOK_CATEGORY_COLUMNS, parseCashBookCategories, type CashBookCategory } from '@/lib/cash-book'
 import { parseDebtList, type DebtCustomerSummary } from '@/lib/debts'
-import { toCustomerCallTask, toPreorderRow, toReservationRow, type PreorderRpcRow, type ReservationRpcRow } from './reservation-rows'
+import type { StaffReservedTable } from '@/lib/actions/staff-reservations'
+import { toCustomerCallTask, toPreorderRow, toReservationRow, toStaffReservedTables, type PreorderRpcRow, type ReservationRpcRow } from './reservation-rows'
 
 type BrowserClient = ReturnType<typeof createClient>
 
@@ -30,7 +31,15 @@ export async function readFloorLayout(client: BrowserClient): Promise<FloorResul
   return { ok: true, snapshot: parseFloorSnapshot(data) }
 }
 
-export async function readOpenSessions(client: BrowserClient, storeId: string): Promise<ListSessionsResult> {
+export type ReadSessionsResult =
+  | { ok: true; sessions: OpenTableSession[]; idleTimeoutMinutes: number | null }
+  | { ok: false; error: string }
+
+const withIdleTimeout = (data: unknown, idleTimeoutMinutes: number | null) =>
+  ((data ?? []) as Omit<OpenTableSession, 'idle_timeout_minutes'>[])
+    .map((session) => ({ ...session, idle_timeout_minutes: idleTimeoutMinutes }))
+
+export async function readOpenSessions(client: BrowserClient, storeId: string): Promise<ReadSessionsResult> {
   const [sessions, workflow] = await Promise.all([
     client.rpc('list_open_table_sessions', { p_store_id: storeId }),
     client.rpc('get_public_store_workflow', { p_store_id: storeId }),
@@ -40,9 +49,16 @@ export async function readOpenSessions(client: BrowserClient, storeId: string): 
   const rawTimeout = (workflow.error ? null : workflow.data as { table_session_idle_timeout_minutes?: unknown } | null)
     ?.table_session_idle_timeout_minutes
   const idleTimeoutMinutes = typeof rawTimeout === 'number' && Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : null
-  const rows = ((sessions.data ?? []) as unknown as Omit<OpenTableSession, 'idle_timeout_minutes'>[])
-    .map((session) => ({ ...session, idle_timeout_minutes: idleTimeoutMinutes }))
-  return { ok: true, sessions: rows }
+  return { ok: true, sessions: withIdleTimeout(sessions.data, idleTimeoutMinutes), idleTimeoutMinutes }
+}
+
+/** Chỉ những phiên này (mig 171). Phiên đã đóng thì không có trong kết quả. Hạn chờ lấy của lần đọc đầy đủ gần nhất. */
+export async function readOpenSessionsPart(
+  client: BrowserClient, storeId: string, sessionIds: string[], idleTimeoutMinutes: number | null,
+): Promise<ReadSessionsResult> {
+  const { data, error } = await client.rpc('read_open_sessions', { p_store_id: storeId, p_session_ids: sessionIds })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true, sessions: withIdleTimeout(data, idleTimeoutMinutes), idleTimeoutMinutes }
 }
 
 export async function readServiceRequests(client: BrowserClient, storeId: string): Promise<
@@ -78,6 +94,15 @@ export async function readCustomerCalls(client: BrowserClient, storeId: string):
   const { data, error } = await client.rpc('list_reservation_customer_calls', { p_store_id: storeId })
   if (error || !Array.isArray(data)) return { ok: false, error: error?.message ?? 'Dữ liệu việc gọi nhắc khách không hợp lệ' }
   return { ok: true, value: data.map((item) => toCustomerCallTask(item as Record<string, unknown>)) }
+}
+
+/** Bàn có khách đặt sắp đến, cho màn Đặt món của nhân viên (mig 084). */
+export async function readStaffReservedTables(client: BrowserClient, storeId: string): Promise<
+  { ok: true; rows: StaffReservedTable[] } | { ok: false; error: string }
+> {
+  const { data, error } = await client.rpc('list_staff_upcoming_reserved_tables', { p_store_id: storeId })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true, rows: toStaffReservedTables(data) }
 }
 
 export type PrintProblemJob = {

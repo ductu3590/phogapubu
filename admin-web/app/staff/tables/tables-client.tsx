@@ -1,7 +1,7 @@
 'use client'
 
 import { printDocument } from '@/lib/print/print-document'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ellipsis, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import SessionInfoForm from '@/components/session-info-form'
 import VoidRequestForm from './void-request-form'
@@ -12,12 +12,11 @@ import { Banner, EmptyState } from '@/components/ui/feedback'
 import { TABLE_STATE } from '@/components/ui/status'
 import { tableVisualState } from '@/lib/table-status'
 import { cn } from '@/lib/utils'
-import { openAuthedChannel } from '@/lib/realtime-auth'
+import { watchOpenSessions } from '@/lib/open-sessions-watch'
 import { createClient } from '@/lib/supabase/client'
 import {
   addTableToSession,
   closeTableSession,
-  listOpenTableSessions,
   type OpenTableSession,
   type SessionOrderItem,
   type SessionOrderRow,
@@ -32,10 +31,6 @@ import { staffOrderStatusLabel } from '@/lib/staff-order-display'
 import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
 import { canRequestVoid, cutQuantity, pendingVoid } from '@/lib/void-request'
-import { coalesceLoad } from '@/lib/coalesce-load'
-
-// Duyệt một yêu cầu huỷ bắn hai sự kiện liền nhau (đơn, phiên): chờ một nhịp để chỉ tải lại một lần.
-const REALTIME_DEBOUNCE_MS = 300
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
@@ -101,59 +96,19 @@ export default function TablesClient({
   // Form trong ngăn kéo đang gửi (tên khách / ghi chú, xin huỷ món): không cho đóng (X, Esc, bấm nền).
   const [formSaving, setFormSaving] = useState(false)
 
-  // Realtime: KHÔNG cộng dồn tại chỗ mà tải lại CẢ danh sách. Tổng tiền phải do server tính —
-  // nhiều nguồn cùng đổi một phiên (khách gọi thêm, bếp đổi trạng thái, nhân viên khác chốt
-  // bill), cộng tay ở client là mời hai số lệch nhau, và optimistic + event realtime cùng đến
-  // sẽ đếm đôi.
-  // coalesceLoad: gọi lúc đang tải thì tải thêm một lượt, `await reload()` luôn thấy dữ liệu sau lúc gọi.
-  const [reload] = useState(() => coalesceLoad(async () => {
-    const res = await listOpenTableSessions()
-    if (res.ok) {
-      setSessions(res.sessions)
-      setError(null)
-    } else {
-      setError(res.error)
-    }
-  }))
-
+  // KHÔNG cộng dồn tại chỗ: tổng tiền phải do server tính — nhiều nguồn cùng đổi một phiên (khách gọi thêm, bếp đổi
+  // trạng thái, nhân viên khác sửa bill), cộng tay ở client là mời hai số lệch nhau. Bill nào đổi thì đọc lại bill đó.
+  const watch = useRef<ReturnType<typeof watchOpenSessions> | null>(null)
+  // router.refresh() đưa mảng mới xuống: chỉ dùng bản lúc vào trang, không dựng lại bộ nghe.
+  const [firstSessions] = useState(initialSessions)
+  /** Xong khi danh sách trên màn đã mới hơn lúc gọi. */
+  const reload = useCallback(async () => { await watch.current?.refresh() }, [])
   useEffect(() => {
-    const supabase = createClient()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const reloadSoon = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => void reload(), REALTIME_DEBOUNCE_MS)
-    }
-    const closeChannel = openAuthedChannel(supabase, () => supabase
-      .channel(`staff-tables-${storeId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'table_sessions', filter: `store_id=eq.${storeId}` },
-        reloadSoon,
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders', filter: `store_id=eq.${storeId}` },
-        reloadSoon,
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'session_tables' },
-        reloadSoon,
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          setConnected(true)
-          // Nối lại sau khi rớt mạng có thể đã lỡ sự kiện → tải lại cho chắc.
-          void reload()
-        } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
-          setConnected(false)
-        }
-      }))
-    return () => {
-      clearTimeout(timer)
-      closeChannel()
-    }
-  }, [storeId, reload])
+    const watcher = watch.current = watchOpenSessions({
+      client: createClient(), storeId, initial: firstSessions, onSessions: setSessions, onError: setError, onConnected: setConnected,
+    })
+    return () => watcher.dispose()
+  }, [storeId, firstSessions])
 
   // Bàn trống = bàn không nằm trong phiên nào đang mở.
   const freeTables = useMemo(() => {

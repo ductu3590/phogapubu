@@ -60,6 +60,6 @@ describe('useFloorLayout báo kết quả cho màn gọi', () => {
   })
   it('refresh: đọc ném không thành lỗi rơi', async () => {
     mocks.read.mockRejectedValue(new TypeError('Failed to fetch'))
-    await expect(hook().refresh()).resolves.toBeUndefined()
+    await expect(hook().refresh()).resolves.toBe(false)
   })
 })

@@ -3,56 +3,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { readPrintStatus, type PrintStatus } from '@/lib/pos-browser-reads'
+import { watchStoreChanges } from '@/lib/store-changes'
 
-const AGENT_POLL_MS = 5_000
-const BROWSER_POLL_MS = 60_000
+// Máy in tắt không ghi gì vào cơ sở dữ liệu, chỉ thấy được qua giờ nó báo lần cuối → phải hỏi theo nhịp.
+const EVERY_MS = 60_000
+/** Đang mất máy in: hỏi dày hơn để băng đỏ tắt sớm khi máy in chạy lại. */
+const OFFLINE_EVERY_MS = 15_000
 
 // Trạng thái phần mềm in + phiếu lỗi cho băng đỏ POS. Đọc thẳng từ TRÌNH DUYỆT (không qua server action, xem
-// lib/pos-browser-reads.ts và CLAUDE.md 2026-10-04): 5 giây một lần khi `agent`, 60 giây khi `browser`
-// (để biết quán vừa bật phần mềm in ở máy khác), và đọc lại khi cửa sổ focus. Lỗi đọc: giữ trạng thái cũ.
+// lib/pos-browser-reads.ts). Phiếu lỗi thì cơ sở dữ liệu báo ngay. Lỗi đọc: giữ trạng thái cũ.
 export function usePrintStatus(storeId: string): { status: PrintStatus | null; reload: () => Promise<void> } {
   const client = useMemo(() => createClient(), [])
   const [status, setStatus] = useState<PrintStatus | null>(null)
-  const inflight = useRef(false)
-  // Đọc lại ngay sau một thao tác (In lại / Bỏ qua) mà đang có lượt đọc chạy: xếp MỘT lượt nữa, không bỏ qua
-  const again = useRef(false)
-  const alive = useRef(true)
+  const watch = useRef<ReturnType<typeof watchStoreChanges> | null>(null)
+  const offline = status?.mode === 'agent' && !status.agent_online
 
-  const reload = useCallback(async () => {
-    if (inflight.current) {
-      again.current = true
-      return
-    }
-    inflight.current = true
-    try {
-      do {
-        again.current = false
-        try {
-          const res = await readPrintStatus(client, storeId)
-          if (alive.current && res.ok) setStatus(res.status)
-        } catch {
-          // mất mạng thoáng qua: giữ trạng thái cũ
-        }
-      } while (again.current && alive.current)
-    } finally {
-      inflight.current = false
-    }
-  }, [client, storeId])
-
-  const mode = status?.mode ?? 'browser'
   useEffect(() => {
-    alive.current = true
-    const first = window.setTimeout(() => void reload(), 0)
-    const timer = window.setInterval(() => void reload(), mode === 'agent' ? AGENT_POLL_MS : BROWSER_POLL_MS)
-    const onFocus = () => void reload()
-    window.addEventListener('focus', onFocus)
-    return () => {
-      alive.current = false
-      window.clearTimeout(first)
-      window.clearInterval(timer)
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [reload, mode])
+    const watcher = watch.current = watchStoreChanges({
+      client, storeId, topics: ['in', 'so_do'], everyMs: offline ? OFFLINE_EVERY_MS : EVERY_MS,
+      load: async (_keys, stale) => {
+        const res = await readPrintStatus(client, storeId)
+        if (res.ok && !stale()) setStatus(res.status)
+        return res.ok
+      },
+    })
+    return () => watcher.dispose()
+  }, [client, storeId, offline])
 
+  const reload = useCallback(async () => { await watch.current?.refresh() }, [])
   return { status, reload }
 }

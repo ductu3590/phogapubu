@@ -45,7 +45,7 @@ export default async function BillsScreen({ searchParams, inModal }: { searchPar
   return (
     <div className="flex-1 overflow-y-auto bg-background">
       {/* Tự làm mới khi có đơn / thanh toán thay đổi — không bắt F5. */}
-      <OrdersRealtime storeId={operator.storeId} channelKey="admin-bills" />
+      <OrdersRealtime storeId={operator.storeId} />
       <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
         <BillsTabs showShifts={shiftList.required || shiftList.shifts.length > 0} shifts={shiftList.shifts}>
         {res.ok ? (

@@ -1,14 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { openAuthedChannel } from '@/lib/realtime-auth'
+import { useEffect, useState } from 'react'
+import { watchStoreChanges } from '@/lib/store-changes'
 import { createClient } from '@/lib/supabase/client'
 import { paymentBadge } from '@/lib/order-payment-badge'
 import { Badge, StatusDot } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/feedback'
 import { orderStatusTone } from '@/components/ui/status'
 import { isPosManualPending, shortOrderCode, staffOrderStatusLabel } from '@/lib/staff-order-display'
-import { mapStaffOrderRow, STAFF_ORDER_SELECT, ACTIVE_STATUSES, type StaffOrder } from './types'
+import { mapStaffOrderRow, mergeStaffOrders, STAFF_ORDER_SELECT, ACTIVE_STATUSES, type StaffOrder } from './types'
 
 const dong = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 
@@ -25,86 +25,51 @@ export default function StaffOrdersClient({
 }) {
   const [orders, setOrders] = useState<StaffOrder[]>(initialOrders)
   const [connected, setConnected] = useState(true)
-  const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null)
-  const wasErrored = useRef(false)
 
   useEffect(() => {
-    if (!supabaseRef.current) supabaseRef.current = createClient()
-    const supabase = supabaseRef.current
+    const client = createClient()
 
-    async function fetchOne(id: string): Promise<StaffOrder | null> {
-      const { data } = await supabase.from('orders').select(STAFF_ORDER_SELECT).eq('id', id).single()
-      return data ? mapStaffOrderRow(data) : null
-    }
-
-    // Reconnect: kéo lại toàn bộ danh sách 1 lần để bù các sự kiện lỡ khi mất kết nối.
-    async function refetchAll() {
+    // Đơn đang xử lý hôm nay; `pick` thu hẹp vào những đơn vừa đổi.
+    async function read(pick?: { column: 'session_id' | 'id'; values: string[] }): Promise<StaffOrder[] | null> {
       const todayStart = new Date()
       todayStart.setHours(0, 0, 0, 0)
-      const { data } = await supabase
+      let query = client
         .from('orders')
         .select(STAFF_ORDER_SELECT)
         .eq('store_id', storeId)
         .in('status', ACTIVE_STATUSES)
         .gte('created_at', todayStart.toISOString())
-        .order('created_at', { ascending: false })
-      if (data) setOrders(data.map(mapStaffOrderRow))
+      if (pick) query = query.in(pick.column, pick.values)
+      const { data, error } = await query.order('created_at', { ascending: false })
+      return error ? null : (data ?? []).map(mapStaffOrderRow)
     }
 
-    const closeChannel = openAuthedChannel(supabase, () => supabase
-      .channel(`staff-orders-${storeId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'orders', filter: `store_id=eq.${storeId}` },
-        async (payload) => {
-          const row = payload.new as { id: string; status: string }
-          if (!ACTIVE_STATUSES.includes(row.status)) return
-          const o = await fetchOne(row.id)
-          if (o) setOrders((prev) => (prev.some((p) => p.id === o.id) ? prev : [o, ...prev]))
-        },
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `store_id=eq.${storeId}` },
-        (payload) => {
-          const row = payload.new as {
-            id: string; status: string; payment_method: string
-            payment_received_at: string | null; zalopay_trans_id: string | null
-          }
-          setOrders((prev) =>
-            prev
-              .map((o) =>
-                o.id === row.id
-                  ? {
-                      ...o,
-                      status: row.status,
-                      paymentMethod: row.payment_method,
-                      paymentReceivedAt: row.payment_received_at ?? null,
-                      zalopayTransId: row.zalopay_trans_id ?? null,
-                    }
-                  : o,
-              )
-              // Đã thanh toán xong / huỷ → rời danh sách "đang xử lý"
-              .filter((o) => ACTIVE_STATUSES.includes(o.status)),
-          )
-        },
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          setConnected(true)
-          if (wasErrored.current) {
-            wasErrored.current = false
-            refetchAll()
-          }
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          setConnected(false)
-          wasErrored.current = true
+    const watcher = watchStoreChanges({
+      client,
+      storeId,
+      topics: ['phien', 'don'],
+      keyed: ['phien', 'don'],
+      onConnected: setConnected,
+      load: async (keys, stale) => {
+        if (!keys) {
+          const rows = await read()
+          if (stale()) return
+          if (rows) setOrders(rows)
+          return rows !== null
         }
-      }))
-
-    return () => {
-      closeChannel()
-    }
+        const sessionIds = keys.phien ?? []
+        const orderIds = keys.don ?? []
+        const parts = await Promise.all([
+          sessionIds.length ? read({ column: 'session_id', values: sessionIds }) : [],
+          orderIds.length ? read({ column: 'id', values: orderIds }) : [],
+        ])
+        if (stale()) return
+        const [bySession, byId] = parts
+        if (!bySession || !byId) return false
+        setOrders((prev) => mergeStaffOrders(prev, { sessionIds, orderIds }, [...bySession, ...byId]))
+      },
+    })
+    return () => watcher.dispose()
   }, [storeId])
 
   return (

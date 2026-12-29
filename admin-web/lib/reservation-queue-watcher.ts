@@ -1,57 +1,44 @@
-import type { ReservationRow } from './actions/reservations'
-import { watchRealtime, type WatchEventTarget } from './realtime-watch'
+import type { ReservationQueueRange, ReservationRow } from './actions/reservations'
+import { readReservationQueue } from './pos-browser-reads'
+import type { WatchEventTarget } from './realtime-watch'
+import { watchStoreChanges } from './store-changes'
 import type { createClient } from './supabase/client'
 
-type ReservationQueueClient = ReturnType<typeof createClient>
+/** Khách "sắp đến", "trễ hẹn" đổi theo GIỜ dù không ai sửa gì → vẫn đọc lại mỗi phút. */
+export const RESERVATION_RELOAD_MS = 60_000
 
-export type ReservationQueueLoadResult =
-  | { ok: true; reservations: ReservationRow[] }
-  | { ok: false; error: string }
-
-export type ReservationQueueEventTarget = WatchEventTarget
-
-// Hàng đợi đặt bàn (POS + trang Đặt bàn): nghe bảng reservations rồi tải lại snapshot.
-export function watchReservationQueue({
-  client,
-  storeId,
-  load,
-  onRows,
-  onError,
-  onConnected,
-  eventTarget,
-  fallbackIntervalMs = 2_000,
-}: {
-  client: ReservationQueueClient
+// Hàng đợi đặt bàn (POS + trang Đặt bàn): đặt bàn đổi thì đọc lại cả hàng đợi.
+export function watchReservationQueue({ client, storeId, range, onRows, onError, onConnected, eventTarget }: {
+  client: ReturnType<typeof createClient>
   storeId: string
-  load: () => Promise<ReservationQueueLoadResult>
+  /** Tính lại ở mỗi lượt đọc: khoảng ngày trôi theo giờ hiện tại. */
+  range: () => ReservationQueueRange
   onRows: (rows: ReservationRow[]) => void
   onError: (error: string | null) => void
-  onConnected: (connected: boolean) => void
-  eventTarget?: ReservationQueueEventTarget
-  fallbackIntervalMs?: number
+  onConnected?: (connected: boolean) => void
+  eventTarget?: WatchEventTarget
 }) {
-  return watchRealtime({
+  return watchStoreChanges({
     client,
-    channel: `reservation-queue-${storeId}`,
-    sources: [{ table: 'reservations', filter: `store_id=eq.${storeId}` }],
-    load: async (stopped) => {
+    storeId,
+    topics: ['dat_ban', 'so_do'], // so_do: tên bàn đã gán
+    everyMs: RESERVATION_RELOAD_MS,
+    onConnected,
+    eventTarget,
+    load: async (_keys, stale) => {
       try {
-        const result = await load()
-        if (stopped()) return
+        const result = await readReservationQueue(client, storeId, range())
+        if (stale()) return
         if (!result.ok) {
           onError(result.error)
-        } else {
-          onRows(result.reservations.filter((reservation) => reservation.storeId === storeId))
-          onError(null)
+          return false
         }
+        onRows(result.reservations.filter((reservation) => reservation.storeId === storeId))
+        onError(null)
       } catch {
-        if (!stopped()) onError('Không tải được hàng đợi đặt bàn. Kiểm tra mạng rồi thử lại.')
+        if (!stale()) onError('Không tải được hàng đợi đặt bàn. Kiểm tra mạng rồi thử lại.')
+        return false
       }
     },
-    onConnected,
-    debounceMs: 100,
-    intervalMs: fallbackIntervalMs,
-    loadOnStart: true,
-    eventTarget,
   })
 }
