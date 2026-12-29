@@ -5,7 +5,7 @@
 // Logic dữ liệu / thao tác giữ nguyên của POS cũ: cùng server action, cùng watcher realtime, cùng chuông.
 
 import { printDocument } from '@/lib/print/print-document'
-import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, printVoidSlip, reprintRequest, voidSlipFailure } from './print-actions'
+import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, printVoidSlip, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Bell, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check, Layers, ListTodo, TriangleAlert, UserPlus, UserRound, Volume2, X, Zap } from 'lucide-react'
 import { TableStateLegend } from '@/components/ui/badge'
@@ -699,8 +699,8 @@ export default function PosClient({
   }
 
   // Phiếu huỷ in nền sau khi món đã bỏ: lỗi in lên băng của trang, hộp vẫn đóng như bỏ món thành công.
-  const reportSlip = (slip: Promise<string | null>) => {
-    void slip.then((slipError) => { if (slipError) reportActionError(voidSlipFailure(slipError)) })
+  const reportSlip = (slip: Promise<string | null>, failure: (error: string) => string) => {
+    void slip.then((slipError) => { if (slipError) reportActionError(failure(slipError)) })
   }
 
   const onPrint = (list: OpenTableSession[]) => {
@@ -763,7 +763,7 @@ export default function PosClient({
     try {
       return await saveBillEdit(async () => {
         const res = await voidOrderItem(orderItemId, voidType, reason)
-        if (res.ok && print) reportSlip(printVoidSlip(orderItemId, null, printDocument))
+        if (res.ok && print) reportSlip(printVoidSlip(orderItemId, null, printDocument), voidSlipFailure)
         return res
       }, reload)
     } finally {
@@ -776,7 +776,7 @@ export default function PosClient({
     try {
       return await saveBillEdit(async () => {
         const res = await setOrderItemQuantity(orderItemId, quantity, reason)
-        if (res.ok && print) reportSlip(printQuantityCut(orderItemId, res.changeId, printDocument))
+        if (res.ok && print) reportSlip(printQuantityCut(orderItemId, res.changeId, printDocument), quantitySlipFailure)
         return res
       }, reload)
     } finally {

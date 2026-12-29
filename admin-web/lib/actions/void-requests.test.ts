@@ -85,6 +85,29 @@ describe.each([
     await expect(call()).resolves.toEqual({ ok: false, error: BILL_EDIT_CONNECTION_ERROR })
   })
 
+  it.each([
+    ['57014', 'canceling statement due to statement timeout'],
+    ['40P01', 'deadlock detected'],
+    ['PGRST202', 'Could not find the function in the schema cache'],
+  ])('lỗi hạ tầng có mã %s: câu chung tiếng Việt', async (code, message) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.rpc.mockResolvedValue({ data: null, error: { message, code } })
+    await expect(call()).resolves.toEqual({ ok: false, error: 'Máy chủ đang bận, thử lại sau ít giây.' })
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['fetch failed', new TypeError('fetch failed')],
+    ['ECONNRESET', new Error('read ECONNRESET')],
+    ['không phải Error', 'boom'],
+  ])('kiểm quyền gặp lỗi mạng (%s): không lộ tiếng Anh, không gọi RPC', async (_case, thrown) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.requireOperator.mockRejectedValue(thrown)
+    mocks.requirePos.mockRejectedValue(thrown)
+    await expect(call()).resolves.toEqual({ ok: false, error: BILL_EDIT_CONNECTION_ERROR })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+
   it('gọi mạng bị reject: không ném, báo lỗi kết nối', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mocks.rpc.mockRejectedValue(new Error('fetch failed'))

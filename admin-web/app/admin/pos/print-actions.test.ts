@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BILL_EDIT_CONNECTION_ERROR } from '@/lib/pos-bill-history'
-import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, reprintRequest, voidSlipFailure } from './print-actions'
+import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
 
 const deps = (over: { confirm?: unknown; print?: unknown } = {}) => ({
   confirmOrder: vi.fn(async () => (over.confirm ?? { ok: true, already: false }) as never),
@@ -43,6 +43,16 @@ describe('printAddedItems', () => {
     d.printDocument.mockRejectedValueOnce(new Error('network'))
     expect(await printAddedItems('o1', d.printDocument)).toBe('network')
   })
+})
+
+describe('mất mạng lúc xếp phiếu', () => {
+  it.each(['Failed to fetch', 'TypeError: fetch failed', 'NetworkError when attempting to fetch resource.', 'Load failed'])(
+    '%s: báo mất kết nối, dù in ném hay trả lỗi', async (message) => {
+      const d = deps({ print: { ok: false, error: message } })
+      expect(await printAddedItems('o1', d.printDocument)).toBe('mất kết nối')
+      d.printDocument.mockRejectedValueOnce(new TypeError(message))
+      expect(await printAddedItems('o1', d.printDocument)).toBe('mất kết nối')
+    })
 })
 
 describe('reprintRequest', () => {
@@ -112,5 +122,9 @@ describe('voidSlipFailure', () => {
   it('nói rõ món đã huỷ, chỉ thiếu phiếu; không ra hai dấu chấm', () => {
     expect(voidSlipFailure('Hàng đợi đầy')).toBe('Đã huỷ món nhưng chưa in được phiếu huỷ: Hàng đợi đầy. Nhớ báo bếp.')
     expect(voidSlipFailure('Không tìm thấy phiếu.')).toBe('Đã huỷ món nhưng chưa in được phiếu huỷ: Không tìm thấy phiếu. Nhớ báo bếp.')
+  })
+  it('sửa số lượng: chỉ nói đã lưu số lượng — hộp cũ có thể đã lưu một lần TĂNG', () => {
+    expect(quantitySlipFailure('mất kết nối')).toBe('Đã lưu số lượng nhưng chưa in được phiếu huỷ: mất kết nối. Nhớ báo bếp.')
+    expect(quantitySlipFailure('Không tìm thấy phiếu.')).toBe('Đã lưu số lượng nhưng chưa in được phiếu huỷ: Không tìm thấy phiếu. Nhớ báo bếp.')
   })
 })

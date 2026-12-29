@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OpenTableSession, SessionOrderItem, SessionOrderRow } from '@/lib/actions/table-session'
-import { canRequestVoid, pendingVoid, pendingVoidCount, type VoidRequest } from './void-request'
+import { canRequestVoid, cutQuantity, pendingVoid, pendingVoidCount, type VoidRequest } from './void-request'
 
 const request = (status: VoidRequest['status']): VoidRequest => ({
   id: 'r1', quantity: 1, reason: 'Hết đồ', status, requested_at: '2026-12-29T10:00:00Z', requested_by_name: 'Lan',
@@ -22,6 +22,14 @@ describe('pendingVoid', () => {
     expect(pendingVoid(item({ void_request: null }))).toBeNull()
     expect(pendingVoid(item({ void_request: request('rejected') }))).toBeNull()
     expect(pendingVoid(item({ void_request: request('pending') }))).toEqual(request('pending'))
+  })
+})
+
+describe('cutQuantity', () => {
+  it('cộng các lần giảm, bỏ qua lần tăng; DB cũ không trả trường thì 0', () => {
+    const change = (old_quantity: number, new_quantity: number) => ({ old_quantity, new_quantity, reason: 'x', changed_at: '2026-12-29T10:00:00Z' })
+    expect(cutQuantity(item())).toBe(0)
+    expect(cutQuantity(item({ qty_changes: [change(5, 3), change(3, 6), change(6, 5)] }))).toBe(3)
   })
 })
 

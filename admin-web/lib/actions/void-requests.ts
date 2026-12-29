@@ -9,20 +9,29 @@ import { BILL_EDIT_CONNECTION_ERROR } from '@/lib/pos-bill-history'
 
 type Failure = { ok: false; error: string }
 
+const SERVER_BUSY = 'Máy chủ đang bận, thử lại sau ít giây.'
+
 async function callRpc(fn: string, args: Record<string, unknown>): Promise<{ ok: true; data: unknown } | Failure> {
   try {
     const supabase = await createClient()
     const { data, error } = await supabase.rpc(fn, args)
     if (!error) return { ok: true, data }
-    // Không tới được DB thì message là chữ tiếng Anh của hạ tầng, không cho lên màn hình.
-    return { ok: false, error: addItemsRpcFailure(error).uncertain ? BILL_EDIT_CONNECTION_ERROR : error.message }
+    // P0001 = câu RPC tự RAISE (tiếng Việt), trả nguyên văn. Còn lại là chữ tiếng Anh của hạ tầng, không cho lên màn hình.
+    if (error.code === 'P0001') return { ok: false, error: error.message }
+    console.warn(error)
+    return { ok: false, error: addItemsRpcFailure(error).uncertain ? BILL_EDIT_CONNECTION_ERROR : SERVER_BUSY }
   } catch (e) {
     console.warn(e)
     return { ok: false, error: BILL_EDIT_CONNECTION_ERROR }
   }
 }
 
-const denied = (e: unknown): Failure => ({ ok: false, error: e instanceof Error ? e.message : 'Không có quyền' })
+/** Câu từ chối của requireOperator… là tiếng Việt có dấu; message không dấu là lỗi mạng / hạ tầng lúc kiểm quyền. */
+function denied(e: unknown): Failure {
+  if (e instanceof Error && /[à-ỹđ]/i.test(e.message)) return { ok: false, error: e.message }
+  console.warn(e)
+  return { ok: false, error: BILL_EDIT_CONNECTION_ERROR }
+}
 
 export async function requestItemVoid(
   orderItemId: string,

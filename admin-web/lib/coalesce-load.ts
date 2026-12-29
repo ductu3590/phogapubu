@@ -21,6 +21,8 @@ export function coalesceLoad(load: () => Promise<unknown>): () => Promise<unknow
       next = null
       return start()
     })
+    // Người gọi chỉ `void reload()` thì lượt bù hỏng không được thành lỗi rơi; ai chờ `next` vẫn nhận lỗi.
+    next.catch(() => {})
     return next
   }
 }

@@ -130,6 +130,23 @@ describe('xin huỷ món trên thẻ bàn', () => {
     expect(html).toContain('Xin lại')
   })
 
+  it('thu ngân đã huỷ một phần: ghi Đã huỷ ×tổng các lần giảm, nút Xin huỷ vẫn còn', () => {
+    const change = (old_quantity: number, new_quantity: number) =>
+      ({ old_quantity, new_quantity, reason: 'Hết đồ', changed_at: '2026-09-14T01:10:00Z' })
+    const html = card([order([item({ quantity: 3, qty_changes: [change(5, 3), change(3, 4), change(4, 3)] })])])
+    expect(html).toContain('Lạc rang ×3')
+    expect(html).toContain('Đã huỷ ×3')
+    expect(button(html, 'Xin huỷ Lạc rang')).toBeDefined()
+    // Đang xin tiếp, hoặc bàn hết hạn: vẫn thấy phần đã huỷ
+    expect(card([order([item({ quantity: 3, qty_changes: [change(5, 3)], void_request: request('pending') })])])).toContain('Đã huỷ ×2')
+    expect(card([order([item({ quantity: 3, qty_changes: [change(5, 3)] })])], {})).toContain('Đã huỷ ×2')
+    // Chỉ tăng, không có lịch sử, hoặc cả dòng đã bỏ / tặng thì không ghi
+    for (const patch of [
+      { qty_changes: [change(1, 3)] }, { qty_changes: [] }, {},
+      { qty_changes: [change(5, 3)], void_type: 'cancelled' as const }, { qty_changes: [change(5, 3)], void_type: 'gift' as const },
+    ]) expect(card([order([item(patch)])])).not.toContain('Đã huỷ ×')
+  })
+
   it('món đã huỷ gạch ngang, món tặng ghi Tặng, đều không có nút', () => {
     const cancelled = card([order([item({ void_type: 'cancelled' })])])
     expect(cancelled).toMatch(/line-through[^>]*>Lạc rang ×1</)

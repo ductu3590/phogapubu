@@ -4,13 +4,17 @@ import type { PrintRequest } from '@/lib/print/print-request'
 type PrintResult = { ok: true } | { ok: false; error: string }
 type PrintDocument = (req: PrintRequest) => Promise<PrintResult>
 
+// Chrome / Node / Firefox / Safari mỗi nơi một câu khi không tới được máy chủ.
+const NETWORK_FAILURE = /failed to fetch|fetch failed|networkerror|load failed/i
+const printReason = (message: string) => (NETWORK_FAILURE.test(message) ? 'mất kết nối' : message)
+
 /** In sau khi việc chính đã lưu: trả câu lỗi hoặc null, không ném. */
 async function printError(req: PrintRequest, printDocument: PrintDocument): Promise<string | null> {
   try {
     const result = await printDocument(req)
-    return result.ok ? null : result.error
+    return result.ok ? null : printReason(result.error)
   } catch (e) {
-    return e instanceof Error ? e.message : 'Không in được phiếu'
+    return e instanceof Error ? printReason(e.message) : 'Không in được phiếu'
   }
 }
 
@@ -74,7 +78,11 @@ export async function printQuantityCut(orderItemId: string, changeId: string | n
   return printVoidSlip(orderItemId, changeId, printDocument)
 }
 
+const slipFailure = (saved: string, error: string) =>
+  `${saved} nhưng chưa in được phiếu huỷ: ${error.replace(/\.$/, '')}. Nhớ báo bếp.`
+
 /** Câu báo khi món đã huỷ mà phiếu không ra. */
-export function voidSlipFailure(error: string): string {
-  return `Đã huỷ món nhưng chưa in được phiếu huỷ: ${error.replace(/\.$/, '')}. Nhớ báo bếp.`
-}
+export const voidSlipFailure = (error: string) => slipFailure('Đã huỷ món', error)
+
+/** Như trên, cho hộp Số lượng: hộp mở từ lúc bill còn cũ có thể vừa lưu một lần TĂNG, nên không nói "đã huỷ". */
+export const quantitySlipFailure = (error: string) => slipFailure('Đã lưu số lượng', error)

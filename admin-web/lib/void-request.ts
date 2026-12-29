@@ -15,6 +15,11 @@ export function pendingVoid(item: Pick<SessionOrderItem, 'void_request'>): VoidR
   return item.void_request?.status === 'pending' ? item.void_request : null
 }
 
+/** Phần đã huỷ của một dòng còn lại trên bill: tổng các lần giảm số lượng, kể cả thu ngân tự giảm. */
+export function cutQuantity(item: Pick<SessionOrderItem, 'qty_changes'>): number {
+  return (item.qty_changes ?? []).reduce((n, c) => n + Math.max(0, c.old_quantity - c.new_quantity), 0)
+}
+
 /** Chỉ để ẩn / hiện nút; request_item_void kiểm lại ở server. */
 export function canRequestVoid(order: SessionOrderRow, item: SessionOrderItem): boolean {
   return !order.payment_received_at

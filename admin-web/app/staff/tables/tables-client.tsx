@@ -30,8 +30,11 @@ import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import { staffOrderStatusLabel } from '@/lib/staff-order-display'
 import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
-import { canRequestVoid, pendingVoid } from '@/lib/void-request'
+import { canRequestVoid, cutQuantity, pendingVoid } from '@/lib/void-request'
 import { coalesceLoad } from '@/lib/coalesce-load'
+
+// Duyệt một yêu cầu huỷ bắn hai sự kiện liền nhau (đơn, phiên): chờ một nhịp để chỉ tải lại một lần.
+const REALTIME_DEBOUNCE_MS = 300
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
@@ -114,22 +117,27 @@ export default function TablesClient({
 
   useEffect(() => {
     const supabase = createClient()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const reloadSoon = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void reload(), REALTIME_DEBOUNCE_MS)
+    }
     const channel = supabase
       .channel(`staff-tables-${storeId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'table_sessions', filter: `store_id=eq.${storeId}` },
-        () => void reload(),
+        reloadSoon,
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders', filter: `store_id=eq.${storeId}` },
-        () => void reload(),
+        reloadSoon,
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'session_tables' },
-        () => void reload(),
+        reloadSoon,
       )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
@@ -141,6 +149,7 @@ export default function TablesClient({
         }
       })
     return () => {
+      clearTimeout(timer)
       void supabase.removeChannel(channel)
     }
   }, [storeId, reload])
@@ -421,6 +430,7 @@ function OrderList({ session, disabled, onRequestVoid }: {
                 const pending = pendingVoid(it)
                 const cancelled = it.void_type === 'cancelled'
                 const gift = !cancelled && (it.void_type === 'gift' || it.is_gift)
+                const cut = it.void_type ? 0 : cutQuantity(it)
                 const rejected = !it.void_type && it.void_request?.status === 'rejected'
                 // Phiên hết hạn (needs_review): thu ngân xử lý, không xin huỷ ở đây.
                 const canAsk = !session.needs_review && canRequestVoid(o, it)
@@ -429,6 +439,7 @@ function OrderList({ session, disabled, onRequestVoid }: {
                     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       <p className={cancelled ? 'text-muted line-through' : 'text-foreground/80'}>{it.name} ×{it.quantity}</p>
                       {toppingText(it) && <p className="text-[12px] text-muted">{toppingText(it)}</p>}
+                      {cut > 0 && <p className="text-muted tabular">Đã huỷ ×{cut}</p>}
                       {rejected && <p className="text-error-text">Không được duyệt</p>}
                     </div>
                     {cancelled && <span className="shrink-0 text-muted">Đã huỷ</span>}
