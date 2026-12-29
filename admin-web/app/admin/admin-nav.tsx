@@ -39,7 +39,7 @@ export function adminRailItems(kitchenEnabled = true, reservationsEnabled = fals
     ]
   }
   // Thu ngân (PA-2): POS · Món (chỉ bật/tắt Tạm hết) · Hoá đơn · Công nợ · Thu chi (chỉ phiếu của mình, không
-  // ghi / huỷ ở trang) · Kho (chỉ xem tồn) · Báo cáo (4 tab bán hàng); Cài đặt ở chân rail.
+  // ghi / huỷ ở trang) · Kho (chỉ xem tồn) · Báo cáo (5 tab bán hàng); Cài đặt ở chân rail.
   if (role === 'store_cashier') {
     return [
       { href: '/admin/pos', label: 'POS', icon: <LayoutGrid /> },

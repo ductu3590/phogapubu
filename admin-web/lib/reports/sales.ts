@@ -1,5 +1,6 @@
 // Báo cáo bán hàng (mig 117, 168): kiểu dữ liệu + đọc JSON của 5 RPC report_sales_by_item / _by_category / _by_hour /
-// report_voids / report_abandoned_tables. Tiền đã tính ở server — ở đây chỉ đổi tên trường / ép kiểu, không cộng trừ lại (trừ % hiển thị).
+// report_voids / report_abandoned_tables. Tiền đã tính ở server — ở đây chỉ đổi tên trường / ép kiểu; tổng và doanh thu không tính lại (chỉ tính
+// % hiển thị và phần lệch của lượt ở Bàn đã bỏ).
 import { callerName, orderCallerLabel } from '@/lib/order-caller'
 import type { SalesTab } from './tabs'
 
@@ -23,12 +24,13 @@ export type VoidRow = {
 export type VoidTotals = { cancelledAmount: number; giftAmount: number; reducedAmount: number; count: number }
 
 // Bàn đã bỏ (mig 168): tiền KHÔNG thu. `amount` của lượt / bàn là total_amount (đã trừ giảm giá), tiền từng món
-// chưa trừ — không bao giờ cộng tiền món ra tổng.
+// chưa trừ nên tiền bàn / tổng luôn lấy từ server; tiền món chỉ cộng lại để ra phần lệch của lượt (lotAdjustment).
 export type AbandonedItem = {
   name: string; toppings: string[]; quantity: number; amount: number; voided: boolean; gift: boolean
 }
 export type AbandonedLot = {
-  createdAt: string; createdByName: string | null; orderSource: string; amount: number; items: AbandonedItem[]
+  createdAt: string; createdByName: string | null; orderSource: string; turnNo: number | null
+  amount: number; items: AbandonedItem[]
 }
 export type AbandonedRow = {
   sessionId: string; closedAt: string; openedAt: string; tableLabel: string; customerName: string | null
@@ -105,9 +107,11 @@ const abandonedItem = (r: Obj): AbandonedItem => ({
   quantity: num(r.quantity), amount: num(r.amount), voided: r.voided === true, gift: r.gift === true,
 })
 
+const turnNo = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null)
+
 const abandonedLot = (r: Obj): AbandonedLot => ({
   createdAt: str(r.created_at), createdByName: strOrNull(r.created_by_name), orderSource: str(r.order_source),
-  amount: num(r.amount), items: objs(r.items).map(abandonedItem),
+  turnNo: turnNo(r.turn_no), amount: num(r.amount), items: objs(r.items).map(abandonedItem),
 })
 
 const abandonedRow = (r: Obj): AbandonedRow => ({
@@ -116,6 +120,13 @@ const abandonedRow = (r: Obj): AbandonedRow => ({
   closedByName: strOrNull(r.closed_by_name), itemsQty: num(r.items_qty), amount: num(r.amount),
   orders: objs(r.orders).map(abandonedLot),
 })
+
+/** Tên lượt, cùng quy tắc với POS (bill-panel orderLabel): ghi tay / đặt trước không mang số. Thiếu số thì bỏ số. */
+export function lotTitle(source: string, turn: number | null): string {
+  if (source === 'pos') return 'Ghi tay'
+  if (source === 'reservation_preorder') return 'Món đặt trước'
+  return turn === null ? 'Lượt' : `Lượt #${String(turn).padStart(2, '0')}`
+}
 
 /** Người gọi một lượt: có tên thì dùng tên; khách tự quét → 'Khách'; món đặt trước → 'Đặt trước'. */
 export function lotCallerLabel(source: string, name: string | null): string {

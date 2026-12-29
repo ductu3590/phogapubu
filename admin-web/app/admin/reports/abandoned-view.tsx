@@ -4,7 +4,9 @@ import { ChevronDown, Trash2, Utensils, Wallet } from 'lucide-react'
 import { EmptyState } from '@/components/ui/feedback'
 import { cn, formatVND } from '@/lib/utils'
 import { deltaPercent } from '@/lib/reports/compare'
-import { lotAdjustment, lotCallerLabel, type AbandonedLot, type AbandonedRow, type AbandonedTotals } from '@/lib/reports/sales'
+import {
+  lotAdjustment, lotCallerLabel, lotTitle, type AbandonedLot, type AbandonedRow, type AbandonedTotals, type ReportHead,
+} from '@/lib/reports/sales'
 import { KpiCard } from './kpi-card'
 import { EMPTY_TEXT, formatClock, formatQty } from './report-format'
 
@@ -12,9 +14,9 @@ import { EMPTY_TEXT, formatClock, formatQty } from './report-format'
 // KHÔNG thu. Dùng <details> nên bấm mở được trên điện thoại.
 
 /** Một lượt gọi: "Lượt #01 · 18:05 · Lan" + các món; món đã bỏ riêng gạch ngang. */
-function Lot({ lot, index }: { lot: AbandonedLot; index: number }) {
+function Lot({ lot }: { lot: AbandonedLot }) {
   const adj = lotAdjustment(lot)
-  const title = [`Lượt #${String(index + 1).padStart(2, '0')}`, formatClock(lot.createdAt), lotCallerLabel(lot.orderSource, lot.createdByName)].join(' · ')
+  const title = [lotTitle(lot.orderSource, lot.turnNo), formatClock(lot.createdAt), lotCallerLabel(lot.orderSource, lot.createdByName)].join(' · ')
   return (
     <li className="px-4 py-3">
       <p className="text-[13px] font-semibold tabular text-muted">{title}</p>
@@ -41,12 +43,12 @@ function Lot({ lot, index }: { lot: AbandonedLot; index: number }) {
   )
 }
 
-export default function AbandonedView({ totals, rows, prev, compareLabel }: {
-  totals: AbandonedTotals; rows: AbandonedRow[]; prev?: AbandonedTotals | null; compareLabel?: string
+export default function AbandonedView({ head, totals, rows, prev, compareLabel }: {
+  head: ReportHead; totals: AbandonedTotals; rows: AbandonedRow[]; prev?: AbandonedTotals | null; compareLabel?: string
 }) {
   const d = (cur: number, p: number | undefined) => deltaPercent(cur, p)
-  // Kỳ nhiều ngày thì giờ bỏ kèm ngày.
-  const withDate = new Set(rows.map((r) => formatClock(r.closedAt, true).slice(0, 5))).size > 1
+  // Kỳ dài hơn một ngày, hoặc một ngày kinh doanh vắt qua nửa đêm, thì giờ bỏ kèm ngày.
+  const withDate = head.from !== head.to || new Set(rows.map((r) => formatClock(r.closedAt, true).slice(0, 5))).size > 1
 
   return (
     <div className="space-y-4">
@@ -79,7 +81,7 @@ export default function AbandonedView({ totals, rows, prev, compareLabel }: {
                   <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
                 </summary>
                 <ul className="divide-y divide-border border-t border-border bg-background">
-                  {r.orders.map((lot, i) => <Lot key={i} lot={lot} index={i} />)}
+                  {r.orders.map((lot, i) => <Lot key={i} lot={lot} />)}
                 </ul>
               </details>
             ))}

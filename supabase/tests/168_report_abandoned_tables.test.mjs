@@ -195,6 +195,22 @@ test('quyền: thu ngân và quản lý xem được; phục vụ, quán khác, 
     db.query('SELECT report_abandoned_tables($1, $2::date, $2::date)', [s1, D]), 'anon'), /permission denied/)
 })
 
+test('số lượt: đặt trước / ghi tay không mang số; lượt bị từ chối và đơn đã thu vẫn được đếm', async () => {
+  const day = '2026-04-10'
+  const s = await session({ closedAt: at(day, '20:00:00'), openedAt: at(day, '17:00:00') })
+  const add = async (hms, source, extra = {}) =>
+    line(await order(s, { total: 1000, createdAt: at(day, hms), source, ...extra }), { name: source, price: 1000 })
+  await add('17:00:00', 'reservation_preorder')
+  await add('17:10:00', 'customer_zalo', { rejectedAt: at(day, '17:11:00') })
+  await add('17:20:00', 'staff')
+  await add('17:30:00', 'pos')
+  await add('17:40:00', 'customer_zalo', { status: 'paid', paidAt: at(day, '17:50:00') })
+  await add('17:45:00', 'staff')
+  const [row] = (await report(day)).rows
+  assert.deepEqual(row.orders.map((o) => [o.order_source, o.turn_no]),
+    [['reservation_preorder', null], ['staff', 2], ['pos', null], ['staff', 4]])
+})
+
 test('kỳ sai thì báo lỗi', async () => {
   await assert.rejects(report(NEXT, D), /Kỳ báo cáo không hợp lệ/)
   await assert.rejects(report(null, D), /Thiếu quán hoặc kỳ/)

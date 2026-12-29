@@ -7,7 +7,7 @@ import { suggestSlug } from '@/lib/slugify'
 import { periodLabel } from './period'
 import { REPORT_TABS, type ReportTab } from './tabs'
 import {
-  VOID_TYPE_LABEL, hourLabel, lotAdjustment, lotCallerLabel, percentOf, type SalesReport, type SalesSummary,
+  VOID_TYPE_LABEL, hourLabel, lotAdjustment, lotCallerLabel, lotTitle, percentOf, type SalesReport, type SalesSummary,
 } from './sales'
 import {
   avgPerBill, revenueRowLabel, shownPeriod,
@@ -147,8 +147,8 @@ function abandonedSheet(ws: ExcelJS.Worksheet, r: Extract<SalesReport, { tab: 'a
   }
   const rows: Cell[][] = []
   for (const t of r.rows) {
-    t.orders.forEach((lot, i) => {
-      const head: Cell[] = [time(t.closedAt), t.tableLabel, t.customerName, t.closedByName, `#${String(i + 1).padStart(2, '0')}`,
+    for (const lot of t.orders) {
+      const head: Cell[] = [time(t.closedAt), t.tableLabel, t.customerName, t.closedByName, lotTitle(lot.orderSource, lot.turnNo),
         time(lot.createdAt), lotCallerLabel(lot.orderSource, lot.createdByName)]
       for (const x of lot.items) {
         const name = x.toppings.length ? `${x.name} (${x.toppings.join(', ')})` : x.name
@@ -158,12 +158,12 @@ function abandonedSheet(ws: ExcelJS.Worksheet, r: Extract<SalesReport, { tab: 'a
       }
       const adj = lotAdjustment(lot)
       if (adj) rows.push([...head, adj.label, null, adj.amount, null])
-    })
+    }
   }
   addTable(
     ws,
     [{ header: 'Giờ bỏ', width: 18 }, { header: 'Bàn', width: 14 }, { header: 'Khách', width: 20 }, { header: 'Người bỏ', width: 18 },
-      { header: 'Lượt', width: 7 }, { header: 'Giờ gọi', width: 18 }, { header: 'Người gọi', width: 16 }, { header: 'Món', width: 34 },
+      { header: 'Lượt', width: 15 }, { header: 'Giờ gọi', width: 18 }, { header: 'Người gọi', width: 16 }, { header: 'Món', width: 34 },
       { header: 'SL', width: 7 }, { header: 'Tiền', width: 14, fmt: MONEY }, { header: 'Ghi chú', width: 16 }],
     rows,
     ['Tổng', null, null, null, null, null, null, null, sum(rows.map((x) => Number(x[8] ?? 0))), sum(rows.map((x) => Number(x[9])))],

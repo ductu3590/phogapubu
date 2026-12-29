@@ -242,22 +242,23 @@ describe('Bàn đã bỏ', () => {
     sessionId: 's1', closedAt: '2026-11-20T12:42:00Z', openedAt: '2026-11-20T11:00:00Z', tableLabel: 'S23',
     customerName: 'Anh Hùng', closedByName: 'Thu ngân', itemsQty: 7, amount: 175000,
     orders: [
-      { createdAt: '2026-11-20T11:05:00Z', createdByName: 'Lan', orderSource: 'staff', amount: 165000, items: [
+      { createdAt: '2026-11-20T11:05:00Z', createdByName: 'Lan', orderSource: 'staff', turnNo: 2 as number | null, amount: 165000, items: [
         item('Bia hơi', 5, 75000), item('Gà nướng', 1, 120000, { toppings: ['Sốt cay'] }), item('Món bỏ', 3, 0, { voided: true }),
       ] },
-      { createdAt: '2026-11-20T11:30:00Z', createdByName: null, orderSource: 'customer_zalo', amount: 10000, items: [item('Trà đá', 1, 10000)] },
+      { createdAt: '2026-11-20T11:30:00Z', createdByName: null, orderSource: 'customer_zalo', turnNo: 3 as number | null, amount: 10000, items: [item('Trà đá', 1, 10000)] },
     ],
   }
   const TOTALS = { tables: 1, itemsQty: 7, amount: 175000 }
+  const HEAD1 = { from: '2026-11-20', to: '2026-11-20', periodFrom: '', periodTo: '' }
 
   it('ba thẻ, mỗi bàn một <details>, mở ra từng lượt, món đã bỏ gạch ngang', () => {
-    const html = renderToStaticMarkup(<AbandonedView totals={TOTALS} rows={[ROW]} />)
+    const html = renderToStaticMarkup(<AbandonedView head={HEAD1} totals={TOTALS} rows={[ROW]} />)
     for (const l of ['Bàn đã bỏ', 'Tiền không thu', 'Số món']) expect(html).toContain(l)
     expect(count(html, '<details')).toBe(1)
     const summary = html.slice(html.indexOf('<summary'), html.indexOf('</summary>'))
     for (const l of ['19:42', 'S23', 'Anh Hùng', '7 món', '175.000đ', 'Thu ngân']) expect(summary).toContain(l)
-    expect(html).toContain('Lượt #01 · 18:05 · Lan')
-    expect(html).toContain('Lượt #02 · 18:30 · Khách')
+    expect(html).toContain('Lượt #02 · 18:05 · Lan')
+    expect(html).toContain('Lượt #03 · 18:30 · Khách')
     expect(html).toContain('Sốt cay')
     expect(html).toMatch(/line-through[^>]*>[^<]*(<[^>]+>)?[^<]*Món bỏ/)
     expect(count(html, 'line-through')).toBe(1)
@@ -267,19 +268,33 @@ describe('Bàn đã bỏ', () => {
     expect(html).not.toContain('so với')
   })
 
+  it('nhãn lượt theo quy tắc POS; kỳ dài hơn một ngày thì giờ bỏ kèm ngày', () => {
+    const lot = (orderSource: string, turnNo: number | null) => ({ ...ROW.orders[1], orderSource, turnNo })
+    const rows = [{ ...ROW, orders: [lot('reservation_preorder', null), lot('pos', null), lot('staff', null)] }]
+    const html = renderToStaticMarkup(<AbandonedView head={HEAD1} totals={TOTALS} rows={rows} />)
+    expect(html).toContain('Món đặt trước · 18:30')
+    expect(html).toContain('Ghi tay · 18:30')
+    expect(html).toContain('Lượt · 18:30')
+    expect(html).not.toContain('Lượt #')
+    expect(html).not.toMatch(/20[-/]11 /)
+    const week = renderToStaticMarkup(<AbandonedView head={{ ...HEAD1, from: '2026-11-14' }} totals={TOTALS} rows={[ROW]} />)
+    expect(week).toMatch(/20[-/]11 19:42/)
+  })
+
   it('so kỳ trước: tăng là xấu (chip đỏ)', () => {
-    const prev = { tables: 2, itemsQty: 14, amount: 100000 }
-    const html = renderToStaticMarkup(<AbandonedView totals={TOTALS} rows={[ROW]} prev={prev} compareLabel="so với hôm qua" />)
+    const prev = { tables: 2, itemsQty: 5, amount: 100000 }
+    const html = renderToStaticMarkup(<AbandonedView head={HEAD1} totals={TOTALS} rows={[ROW]} prev={prev} compareLabel="so với hôm qua" />)
     expect(html).toContain('so với hôm qua')
     expect(html).toMatch(/bg-critical-bg text-critical[^>]*>↑ 75,0%/)
     expect(html).toMatch(/bg-success-bg text-success[^>]*>↓ 50,0%/)
+    expect(html).toMatch(/bg-critical-bg text-critical[^>]*>↑ 40,0%/)
   })
 
   it('không có tên khách thì không hiện chữ thừa; kỳ trống báo rỗng', () => {
-    const html = renderToStaticMarkup(<AbandonedView totals={TOTALS} rows={[{ ...ROW, customerName: null, closedByName: null }]} />)
+    const html = renderToStaticMarkup(<AbandonedView head={HEAD1} totals={TOTALS} rows={[{ ...ROW, customerName: null, closedByName: null }]} />)
     expect(html).not.toContain('Anh Hùng')
     expect(html).not.toContain('null')
-    const empty = renderToStaticMarkup(<AbandonedView totals={{ tables: 0, itemsQty: 0, amount: 0 }} rows={[]} />)
+    const empty = renderToStaticMarkup(<AbandonedView head={HEAD1} totals={{ tables: 0, itemsQty: 0, amount: 0 }} rows={[]} />)
     expect(empty).toContain('Chưa có dữ liệu trong kỳ này')
     expect(empty).not.toContain('<details')
     expect(empty).not.toContain('NaN')
@@ -351,7 +366,7 @@ describe('toolbar', () => {
     for (const l of ['Theo món', 'Theo danh mục', 'Theo giờ', 'Món huỷ', 'Bàn đã bỏ']) expect(count(tabs, `>${l}<`), l).toBe(1) // một thanh duy nhất
     expect(html).not.toContain('Loại báo cáo (điện thoại)')
     expect(html).toContain('>Bán hàng<')
-    expect(html).toContain('>Tài chính<') // đủ 8 tab
+    expect(html).toContain('>Tài chính<') // đủ 9 tab
     const cashier = renderToStaticMarkup(<ReportToolbar {...base} tabs={reportTabsFor(false)} exportHref="/x" />)
     expect(cashier).toContain('>Bán hàng<')
     expect(cashier).not.toContain('>Tài chính<') // thu ngân chỉ thấy 5 tab bán hàng

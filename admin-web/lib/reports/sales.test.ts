@@ -3,7 +3,7 @@ import {
   VOID_TYPE_LABEL,
   hourLabel,
   discountGap,
-  parseSalesReport, lotCallerLabel,
+  parseSalesReport, lotCallerLabel, lotTitle,
   percentOf,
   sortItemRows,
   type SalesItemRow,
@@ -130,7 +130,7 @@ describe('Bàn đã bỏ', () => {
       rows: [{
         session_id: 's1', closed_at: '2026-11-20T12:42:00Z', opened_at: '2026-11-20T11:00:00Z', table_label: 'S23',
         customer_name: 'Anh Hùng', closed_by_name: null, items_qty: 5, amount: 70000,
-        orders: [{ created_at: '2026-11-20T11:05:00Z', created_by_name: null, order_source: 'customer_zalo', amount: 70000,
+        orders: [{ created_at: '2026-11-20T11:05:00Z', created_by_name: null, order_source: 'customer_zalo', turn_no: 2, amount: 70000,
           items: [{ name: 'Bia hơi', toppings: ['Đá', 3], quantity: 5, amount: 75000, voided: false, gift: false }] }],
       }],
     })
@@ -140,7 +140,7 @@ describe('Bàn đã bỏ', () => {
       rows: [{
         sessionId: 's1', closedAt: '2026-11-20T12:42:00Z', openedAt: '2026-11-20T11:00:00Z', tableLabel: 'S23',
         customerName: 'Anh Hùng', closedByName: null, itemsQty: 5, amount: 70000,
-        orders: [{ createdAt: '2026-11-20T11:05:00Z', createdByName: null, orderSource: 'customer_zalo', amount: 70000,
+        orders: [{ createdAt: '2026-11-20T11:05:00Z', createdByName: null, orderSource: 'customer_zalo', turnNo: 2, amount: 70000,
           items: [{ name: 'Bia hơi', toppings: ['Đá'], quantity: 5, amount: 75000, voided: false, gift: false }] }],
       }],
     })
@@ -155,11 +155,22 @@ describe('Bàn đã bỏ', () => {
     expect(r.tab === 'abandoned' && r.rows).toEqual([
       { sessionId: '', closedAt: '', openedAt: '', tableLabel: '—', customerName: null, closedByName: null, itemsQty: 0, amount: 0, orders: [] },
       { sessionId: '', closedAt: '', openedAt: '', tableLabel: '—', customerName: null, closedByName: null, itemsQty: 0, amount: 0, orders: [
-        { createdAt: '', createdByName: null, orderSource: '', amount: 0, items: [] },
-        { createdAt: '', createdByName: null, orderSource: '', amount: 0,
+        { createdAt: '', createdByName: null, orderSource: '', turnNo: null, amount: 0, items: [] },
+        { createdAt: '', createdByName: null, orderSource: '', turnNo: null, amount: 0,
           items: [{ name: '', toppings: [], quantity: 0, amount: 0, voided: false, gift: false }] },
       ] },
     ])
+  })
+
+  it('nhãn lượt: ghi tay / đặt trước không mang số; thiếu turn_no thì không bịa số', () => {
+    expect(lotTitle('pos', null)).toBe('Ghi tay')
+    expect(lotTitle('reservation_preorder', 3)).toBe('Món đặt trước')
+    expect(lotTitle('staff', 2)).toBe('Lượt #02')
+    expect(lotTitle('customer_zalo', null)).toBe('Lượt')
+    for (const turn_no of [undefined, null, 'x', 0, -1, 1.5]) {
+      const r = parseSalesReport('abandoned', { rows: [{ orders: [{ turn_no }] }] })
+      expect(r.tab === 'abandoned' && r.rows[0].orders[0].turnNo).toBeNull()
+    }
   })
 
   it('tên người gọi: có tên dùng tên; khách tự gọi "Khách"; đặt món trước "Đặt trước"', () => {

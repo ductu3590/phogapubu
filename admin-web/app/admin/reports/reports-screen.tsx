@@ -102,7 +102,7 @@ function ReportBody({ report, compare }: { report: ReportData; compare: Compare 
     }
     case 'abandoned': {
       const prev = prevOf(compare, 'abandoned')
-      return <AbandonedView totals={report.totals} rows={report.rows} prev={prev?.totals} compareLabel={compare.label} />
+      return <AbandonedView head={report.head} totals={report.totals} rows={report.rows} prev={prev?.totals} compareLabel={compare.label} />
     }
     case 'revenue': {
       // Chế độ tháng: compare.prev = null nên không có chip (RevenueView cũng tự chặn).

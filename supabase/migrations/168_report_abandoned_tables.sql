@@ -7,6 +7,8 @@
 -- 3) Đây là tiền KHÔNG thu: không cộng vào báo cáo doanh thu nào.
 -- 4) Tên người theo operator_display_name (mig 156): không bao giờ rơi về email. Khách tự gọi → null.
 -- Chỉ thêm hàm mới (CREATE FUNCTION, không OR REPLACE), không vá hàm đang chạy.
+-- 5) orders[].turn_no = số lượt như POS / Mini App / phiếu in (orderRound): theo giờ tạo trên MỌI đơn của phiên, kể cả
+--    đơn bị từ chối và đơn đã thu; ghi tay (pos) và món đặt trước (reservation_preorder) không mang số (null).
 -- Lưu ý khi đọc JSON:
 -- - Món trong một lượt xếp theo id của dòng món, KHÔNG phải theo thứ tự gọi.
 -- - Tiền từng món chưa trừ giảm giá nên tổng tiền món có thể lệch 'amount' của lượt (total_amount).
@@ -60,6 +62,15 @@ BEGIN
         AND od.payment_received_at IS NULL
         AND od.rejected_at IS NULL
     ),
+    -- Số lượt: đánh trên mọi đơn của phiên (không chỉ đơn hiện trong báo cáo), hoà giờ thì theo id.
+    n AS (
+      SELECT od.id, row_number() OVER (PARTITION BY od.session_id ORDER BY od.created_at, od.id)::integer AS turn_no
+      FROM s
+      JOIN public.orders od ON od.session_id = s.id
+      WHERE od.store_id = p_store_id
+        AND od.order_source IS DISTINCT FROM 'pos'
+        AND od.order_source IS DISTINCT FROM 'reservation_preorder'
+    ),
     -- Mỗi đơn: danh sách món. Món đã bỏ riêng / món tặng tiền 0; món đã bỏ không đếm vào số lượng.
     l AS (
       SELECT oi.order_id,
@@ -91,11 +102,13 @@ BEGIN
                'created_at', o.created_at,
                'created_by_name', public.operator_display_name(o.created_by),
                'order_source', o.order_source,
+               'turn_no', n.turn_no,
                'amount', o.amount,
                'items', COALESCE(l.items, '[]'::jsonb)
              ) ORDER BY o.created_at, o.id) AS orders
       FROM o
       LEFT JOIN l ON l.order_id = o.id
+      LEFT JOIN n ON n.id = o.id
       GROUP BY o.session_id
       HAVING COUNT(l.order_id) > 0
     )

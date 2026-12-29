@@ -8,7 +8,7 @@ import { buildReportWorkbook, reportWorkbookFileName } from '@/lib/reports/repor
 import { createClient } from '@/lib/supabase/server'
 
 // Xuất Excel trang Báo cáo: GET /admin/reports/export?tab=&period=&from=&to=&grain= → file .xlsx (một sheet theo tab).
-// 4 tab bán hàng: chủ quán + thu ngân + quản lý (isPosRole). 4 tab tài chính: chỉ chủ quán + quản lý
+// 5 tab bán hàng: chủ quán + thu ngân + quản lý (isPosRole). 4 tab tài chính: chỉ chủ quán + quản lý
 // (isBackOfficeRole) — tab tài chính ở vai khác trả 403, KHÔNG lặng lẽ kẹp về file Theo món.
 // Kỳ kẹp theo ngày kinh doanh như trang; số liệu lấy từ RPC (tự kiểm quyền theo auth.uid()); tên quán đọc theo
 // store của operator — KHÔNG nhận store_id từ URL. Lỗi trả chữ thường (401 / 403 / 400 / 500), không chuyển hướng.
