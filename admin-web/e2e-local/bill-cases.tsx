@@ -90,6 +90,27 @@ export const CASES: Record<string, () => Props> = {
   'in-thu': () => ({ bill: base(), testMode: true }),
 }
 
+/** Ca khó cho khổ 72mm: tên dài (có từ không dấu cách), tiền tám chín chữ số, đủ mọi dòng tiền. */
+const DAI = 'BiaHoiHaNoiThungHaiMuoiBonLonLoaiDacBietUongTaiCho'
+export const billDai = (): Props => {
+  const bill = nhieuMam()
+  bill.store = { name: `Vườn bia Yên Garden Lào Cai ${DAI}`, address: `${store.address} ${DAI}`, phone: '0826325523 - 0912345678 - 02143123456' }
+  bill.sessions[0].tables = `Bàn 12, Bàn 13, Bàn 14 ${DAI}`
+  bill.sessions[0].items = [
+    { name: 'Lẩu gà lá é nấu măng chua kèm rau rừng Tây Bắc (nồi lớn 6 người ăn)', quantity: 100, price: 1_234_567, line_total: 123_456_700 },
+    { name: DAI, quantity: 100, price: 9_000_000, line_total: 900_000_000 },
+  ]
+  bill.sessions[0].qty_changes = [{ name: DAI, old_quantity: 120, new_quantity: 100, reason: 'Bấm nhầm', changed_at: PRINTED_AT }]
+  bill.sessions[0].subtotal = 1_023_456_700
+  bill.sessions[0].discount = 23_456_700
+  bill.grand_discount = 23_456_700
+  bill.grand_total = 1_000_090_000
+  bill.payments = [{ instrument: 'bank', amount: 500_090_000 }, { instrument: 'debt', amount: 500_000_000 }]
+  bill.debt_customer_name = `Công ty ${DAI}`
+  return { bill, qr: { ...QR, accountName: `CONG TY ${DAI.toUpperCase()}` } }
+}
+export const renderBill = (props: Props) => renderToStaticMarkup(<PrintBill {...props} />)
+
 /** HTML của một hoá đơn mẫu; extra đè thêm prop. */
 export const renderCase = (name: string, extra: Partial<Props> = {}) =>
-  renderToStaticMarkup(<PrintBill {...CASES[name]()} {...extra} />)
+  renderBill({ ...CASES[name](), ...extra })

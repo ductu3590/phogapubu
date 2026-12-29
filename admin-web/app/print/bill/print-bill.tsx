@@ -2,30 +2,12 @@
 
 import { useEffect } from 'react'
 import type { SessionsBill } from '@/lib/actions/table-session'
-import { paymentRows } from '@/lib/collect-payment'
+import { parseBillTemplate, type BillTemplate } from '@/lib/bill-template'
 import { useAutoPrint } from '@/lib/print/use-auto-print'
-import VietQrCode from '@/components/vietqr-code'
 import type { BillQr } from '@/lib/bill-qr'
+import { BillBlockView, blockHasContent, type BillBlockContext } from './bill-blocks'
 
-// 44mm vì khung SVG có lề 4 module mỗi bên: mã nhỏ nhất (33 module) ở 44mm có phần mã 35,4mm; ở 42mm chỉ 33,8mm.
-export const QR_PRINT_MM = 44
-
-const dong = (n: number) => n.toLocaleString('vi-VN')
-
-// Thời gian khách ngồi, vd "1g 20p" — chỉ để thu ngân/khách đối chiếu, không dùng tính tiền.
-const thoiGianNgoi = (tuIso: string, denIso: string) => {
-  const ph = Math.round((new Date(denIso).getTime() - new Date(tuIso).getTime()) / 60000)
-  if (!Number.isFinite(ph) || ph < 1) return null
-  return ph >= 60 ? `${Math.floor(ph / 60)}g ${ph % 60}p` : `${ph}p`
-}
-
-const gio = (iso: string) =>
-  new Date(iso).toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+export { QR_PRINT_MM } from './bill-blocks'
 
 /** Lỗi in khi giảm giá lớn hơn tiền hàng (của một mâm hoặc cả bill) — tổng in ra sẽ thấp hơn thật hoặc âm. */
 export const LOI_GIAM_GIA_IN = 'Giảm giá lớn hơn tiền hàng — sửa lại giảm giá ở POS'
@@ -51,12 +33,15 @@ export default function PrintBill({
   testMode = false,
   autoPrint = true,
   qr = null,
+  template,
 }: {
   bill: SessionsBill
   /** VietQR của bill CHƯA thu (số tiền = phần còn phải thu). Bill đã thu / phiếu in thử: không có. */
   qr?: BillQr | null
   testMode?: boolean
   autoPrint?: boolean
+  /** Mẫu của quán; không truyền = mẫu gốc. Làm sạch lại ngay tại đây nên mẫu hỏng vẫn in đủ món, đủ tiền. */
+  template?: BillTemplate
 }) {
   // Chặn ở MỌI đường in (POS, /staff/tables, Báo cáo): giảm giá sai thì báo lỗi, không in phiếu, không tự in.
   const loiGiam = billDiscountError(bill)
@@ -90,7 +75,12 @@ export default function PrintBill({
   // grand_total đã là tiền SAU giảm → tiền hàng = grand_total + giảm giá (đúng phép tính ở get_sessions_bill).
   const tienHang = bill.grand_total + giamGia
   // Nhãn "(10%)" chỉ khi MỌI mâm giảm cùng một mức %; còn lại in "Giảm giá" trơn.
-  const nhan = billDiscountLabel(bill)
+  const nhanGiam = billDiscountLabel(bill)
+
+  const mau = parseBillTemplate(template)
+  const ctx: BillBlockContext = { bill, template: mau, qr, testMode, data: { sessions: phien, nhieuMam, soMon, giamGia, tienHang, nhanGiam } }
+  // Lọc khối rỗng TRƯỚC khi vẽ: vạch ngang phụ thuộc khối nào thật sự đứng đầu tờ.
+  const khoi = mau.blocks.filter((b) => blockHasContent(b, ctx))
 
   return (
     <>
@@ -103,7 +93,7 @@ export default function PrintBill({
         }
         .bill { width: 72mm; margin: 0 auto; color: #000;
                 font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-                font-size: 12px; line-height: 1.35; }
+                font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
         .bill hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
         .qr { text-align: center; break-inside: avoid; margin-top: 6px; }
         .qr svg { display: block; margin: 4px auto; }
@@ -136,115 +126,10 @@ export default function PrintBill({
       )}
 
       <div className="bill">
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{bill.store.name}</div>
-          {bill.store.address?.trim() && <div className="diachi">{bill.store.address.trim()}</div>}
-          {bill.store.phone?.trim() && <div>ĐT: {bill.store.phone.trim()}</div>}
-        </div>
+        {khoi.map((b, i) => <BillBlockView key={b.id} block={b} first={i === 0} ctx={ctx} />)}
 
         <hr />
-        <div style={{ textAlign: 'center', fontWeight: 700 }}>
-          {testMode ? 'PHIẾU IN THỬ' : nhieuMam ? 'HOÁ ĐƠN TỔNG' : 'HOÁ ĐƠN'}
-        </div>
-        <div className="row">
-          <span className="name">In lúc</span>
-          <span className="num">{gio(bill.printed_at)}</span>
-        </div>
-
-        {phien.map((s) => (
-          <div key={s.session_id}>
-            <hr />
-            <div style={{ fontWeight: 700 }}>
-              {s.tables}
-              {s.is_open_ordering && nhieuMam ? ' (mâm)' : ''}
-            </div>
-            <div style={{ fontSize: 11 }}>
-              Mở lúc {gio(s.opened_at)}
-              {thoiGianNgoi(s.opened_at, bill.printed_at) && <> · Ngồi {thoiGianNgoi(s.opened_at, bill.printed_at)}</>}
-            </div>
-            <div style={{ marginTop: 4 }}>
-              {s.items.map((it, i) => (
-                <div key={i}>
-                  <div className="row">
-                    <span className="name">{it.name}</span>
-                    <span className="num">{dong(it.line_total)}</span>
-                  </div>
-                  <div style={{ fontSize: 11, paddingLeft: 8 }}>
-                    {it.void_type ? (
-                      // Chỉ còn món tặng (0đ). Lý do chỉ để báo cáo, không in cho khách.
-                      <>{it.quantity} × TẶNG</>
-                    ) : (
-                      <>{it.quantity} × {dong(it.price)}{it.is_gift && ' · Tặng'}</>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {s.items.length === 0 && <div style={{ fontSize: 11 }}>(chưa gọi món)</div>}
-            </div>
-            {(s.qty_changes?.length ?? 0) > 0 && (
-              <div style={{ marginTop: 4, fontSize: 11 }}>
-                <div style={{ fontWeight: 700 }}>Điều chỉnh số lượng:</div>
-                {s.qty_changes!.map((c, i) => (
-                  <div key={i} style={{ paddingLeft: 8 }}>
-                    {c.name}: {c.old_quantity} → {c.new_quantity}
-                  </div>
-                ))}
-              </div>
-            )}
-            {nhieuMam && (
-              <div className="row" style={{ marginTop: 3 }}>
-                <span className="name">Cộng {s.tables}</span>
-                <span className="num">{dong(s.subtotal)}</span>
-              </div>
-            )}
-          </div>
-        ))}
-
-        <hr />
-        <div className="row" style={{ fontSize: 11 }}>
-          <span className="name">Tổng số món</span>
-          <span className="num">{soMon}</span>
-        </div>
-        {giamGia > 0 && (
-          <>
-            <div className="row" style={{ marginTop: 2 }}>
-              <span className="name">Tổng tiền hàng</span>
-              <span className="num">{dong(tienHang)}</span>
-            </div>
-            <div className="row">
-              <span className="name">Giảm giá{nhan ? ` (${nhan})` : ''}</span>
-              <span className="num">-{dong(giamGia)}</span>
-            </div>
-          </>
-        )}
-        <div className="row" style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
-          <span className="name">{giamGia > 0 ? 'Khách cần trả' : 'TỔNG CỘNG'}</span>
-          <span className="num">{dong(bill.grand_total)}đ</span>
-        </div>
-        {/* Mig 112a: in lại bill đã thu → từng khoản, tiền khách đưa, tiền thối. Bill chưa thu: không có dòng nào. */}
-        {paymentRows({ payments: bill.payments, cashGiven: bill.cash_given, changeAmount: bill.change_amount, debtCustomerName: bill.debt_customer_name ?? null }).map((p) => (
-          <div key={p.label} className="row">
-            <span className="name">{p.label}</span>
-            <span className="num">{dong(p.amount)}</span>
-          </div>
-        ))}
-        {qr && !testMode && (
-          <div className="qr">
-            <div style={{ fontWeight: 700 }}>Chuyển khoản {dong(qr.amount)}đ</div>
-            <VietQrCode payload={qr.payload} size={`${QR_PRINT_MM}mm`} />
-            <div>{qr.bankName} · {qr.accountNumber}</div>
-            <div>{qr.accountName}</div>
-            <div>Nội dung: {qr.memo}</div>
-          </div>
-        )}
-
-        <hr />
-        <div style={{ textAlign: 'center', fontSize: 11 }}>
-          {testMode ? <>Không phải hoá đơn — không tạo đơn</> : <>Cảm ơn quý khách — hẹn gặp lại!</>}
-        </div>
-
-        <hr />
-        {/* Quảng bá MEVO: dòng giới thiệu + website (không in logo — anh Tú bỏ 2026-10-12). */}
+        {/* Quảng bá MEVO, luôn ở cuối, không thuộc mẫu: dòng giới thiệu + website (không in logo — anh Tú bỏ 2026-10-12). */}
         <div className="mevo">
           <div style={{ fontWeight: 700 }}>MEVO · Menu Evolution</div>
           <div>Quét QR gọi món, thanh toán nhanh ngay trên Zalo — giải pháp cho quán ăn Việt.</div>

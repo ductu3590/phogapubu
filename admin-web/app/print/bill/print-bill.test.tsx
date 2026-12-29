@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { VIETQR_QUIET_ZONE } from '@/components/vietqr-code'
 import PrintBill, { QR_PRINT_MM, billDiscountError, billDiscountLabel, LOI_GIAM_GIA_IN } from './print-bill'
 import { buildTestBill } from '@/lib/print/test-bill'
+import { DEFAULT_BILL_TEMPLATE, moveBlock, parseBillTemplate, type BillTemplate, type BlockId } from '@/lib/bill-template'
 
 const now = new Date('2026-10-09T12:00:00.000Z')
 const store = { name: 'Bia lẩu Bảo Lương', address: '236 Bảo Lương, Ngã 5 Bảo Lương, P. Yên Bái, Lào Cai', phone: '0826325523' }
@@ -239,5 +240,103 @@ describe('hoá đơn in — công nợ (mig 123)', () => {
     const bill = { ...buildTestBill(store, now), payments: [{ instrument: 'cash' as const, amount: 100_000 }, { instrument: 'debt' as const, amount: 200_000 }], debt_customer_name: 'Cty Hoà Bình' }
     const html = renderToStaticMarkup(<PrintBill bill={bill} />)
     for (const t of ['Ghi nợ — Cty Hoà Bình', '200.000']) expect(html).toContain(t)
+  })
+})
+
+describe('hoá đơn vẽ theo mẫu', () => {
+  const HET: BlockId[] = ['store_name', 'address', 'phone', 'title', 'printed_at', 'core', 'qr', 'footer']
+  const mau = (blocks: object[], core?: object) => parseBillTemplate({ blocks, core })
+  const ve = (template: unknown, them: Partial<Parameters<typeof PrintBill>[0]> = {}) => {
+    const html = renderToStaticMarkup(<PrintBill bill={buildTestBill(store, now)} qr={qr} autoPrint={false} template={template as BillTemplate} {...them} />)
+    return html.slice(html.indexOf('<div class="bill">'))
+  }
+  const viTri = (html: string, ...chu: string[]) => chu.map((c) => html.indexOf(c))
+
+  it('không truyền mẫu = mẫu gốc', () => {
+    expect(ve(undefined)).toBe(ve(DEFAULT_BILL_TEMPLATE))
+  })
+
+  it.each([
+    ['null', null], ['chuỗi rác', 'x'], ['mảng', [1]], ['{}', {}], ['blocks rác', { blocks: [null, 3, { id: 'logo' }], core: 5 }],
+    ['ẩn hết', { blocks: HET.map((id) => ({ id, show: false })) }],
+    ['ẩn hết, chưa làm sạch', { version: 1, blocks: [{ id: 'core', show: false }], core: {} }],
+    ['cỡ rất lớn, đảo ngược', { blocks: [...HET].reverse().map((id) => ({ id, size: 'xl', bold: true })), core: { table: { size: 'xl' }, itemSize: 'xl', totalSize: 'xl' } }],
+  ])('mẫu %s: vẫn đủ món, số món, tổng tiền', (_, template) => {
+    const html = ve(template)
+    for (const t of [store.name, 'Bàn mẫu', 'Món mẫu 1', '50.000', 'Món mẫu 2', '150.000', 'TỔNG CỘNG', '200.000đ', 'MEVO · Menu Evolution']) expect(html).toContain(t)
+    expect(html).toMatch(/Tổng số món<\/span><span class="num">3</)
+    const [mon, soMon, tong, mevo] = viTri(html, 'Món mẫu 1', 'Tổng số món', 'TỔNG CỘNG', 'MEVO · Menu')
+    expect([mon, soMon, tong, mevo]).toEqual([mon, soMon, tong, mevo].sort((a, b) => a - b))
+  })
+
+  it('ẩn khối nào thì mất đúng dòng đó', () => {
+    const html = ve(mau(['address', 'phone', 'title', 'printed_at', 'qr', 'footer'].map((id) => ({ id, show: false }))))
+    for (const t of ['236 Bảo Lương', 'diachi', 'ĐT:', 'HOÁ ĐƠN', 'In lúc', '<svg', 'Cảm ơn quý khách']) expect(html).not.toContain(t)
+    expect(ve(mau([{ id: 'address', show: false }]))).toContain('ĐT: 0826325523')
+  })
+
+  it('thứ tự khối theo mẫu', () => {
+    const html = ve(mau([{ id: 'title' }, { id: 'core' }, { id: 'footer' }, { id: 'store_name' }, { id: 'qr' }]))
+    const v = viTri(html, 'HOÁ ĐƠN', 'Món mẫu 1', 'Cảm ơn', store.name, '<svg', 'MEVO · Menu')
+    expect(v).toEqual([...v].sort((a, b) => a - b))
+    expect(v[0]).toBeGreaterThan(0)
+  })
+
+  it('vạch ngang đi theo khối; khối đầu tờ không có vạch', () => {
+    const soVach = (html: string) => html.split('<hr/>').length - 1
+    expect(soVach(ve(null))).toBe(5) // tiêu đề, bàn, tổng tiền, lời cuối, MEVO
+    for (const id of ['title', 'core', 'footer'] as const) {
+      const html = ve(moveBlock(DEFAULT_BILL_TEMPLATE, id, 0))
+      expect(soVach(html)).toBe(4)
+      expect(html).not.toMatch(/^<div class="bill">(<div[^>]*>)*<hr\/>/)
+    }
+    // Địa chỉ, SĐT xếp đầu nhưng quán chưa có: khối kế tiếp mới là khối đầu tờ.
+    const bill = buildTestBill({ ...store, address: null, phone: null }, now)
+    expect(soVach(ve(mau([{ id: 'address' }, { id: 'title' }, { id: 'store_name' }]), { bill }))).toBe(4)
+  })
+
+  it('cỡ, đậm, căn vào đúng khối', () => {
+    const html = ve(mau(
+      [{ id: 'store_name', size: 'xl', bold: false, align: 'left' }, { id: 'printed_at', align: 'right', size: 'sm' }],
+      { table: { size: 'lg', bold: false }, itemSize: 'xl', totalSize: 'xl' },
+    ))
+    expect(html).toContain(`<div style="text-align:left;font-size:20px;font-weight:400">${store.name}</div>`)
+    expect(html).toMatch(/<div style="text-align:right;font-size:11px;font-weight:400">In lúc \d/)
+    expect(html).toContain('<div style="font-size:15px;font-weight:400">Bàn mẫu')
+    expect(html).toContain('<div style="font-size:14px">Mở lúc')
+    expect(html).toContain('font-size:23px') // TỔNG CỘNG = cỡ chính + 3
+    expect(html).toContain('font-size:19px') // dòng phụ = cỡ chính − 1
+  })
+
+  it('ẩn giờ vào bàn: tên bàn vẫn còn', () => {
+    const html = ve(mau([], { table: { showTime: false } }))
+    expect(html).toContain('Bàn mẫu')
+    expect(html).not.toContain('Mở lúc')
+  })
+
+  it('lời cuối in đúng chữ quán gõ, không thành thẻ HTML', () => {
+    const html = ve(mau([{ id: 'footer', text: '<b>Cảm ơn</b> & hẹn gặp\nWifi: 123' }]))
+    expect(html).toContain('&lt;b&gt;Cảm ơn&lt;/b&gt; &amp; hẹn gặp\nWifi: 123')
+    expect(html).not.toContain('<b>')
+    expect(html).toContain('white-space:pre-line')
+  })
+
+  it('in thử: luôn có PHIẾU IN THỬ dù mẫu ẩn tiêu đề; lời quán đặt thì in, ẩn thì ẩn; không có QR', () => {
+    const an = ve(mau([{ id: 'title', show: false }, { id: 'footer', show: false }]), { testMode: true })
+    expect(an).toContain('PHIẾU IN THỬ')
+    expect(an).not.toContain('Không phải hoá đơn')
+    expect(an).not.toContain('Cảm ơn')
+    expect(an).not.toContain('<svg')
+    const rieng = ve(mau([{ id: 'footer', text: 'Hẹn gặp lại' }]), { testMode: true })
+    expect(rieng).toContain('Hẹn gặp lại')
+    expect(rieng).not.toContain('Không phải hoá đơn')
+    expect(ve(null, { testMode: true })).toContain('Không phải hoá đơn — không tạo đơn')
+  })
+
+  it('giảm giá sai vẫn chặn in dù có mẫu', () => {
+    const bill = { ...buildTestBill(store, now), grand_total: -1 }
+    const html = renderToStaticMarkup(<PrintBill bill={bill} template={DEFAULT_BILL_TEMPLATE} />)
+    expect(html).toContain(LOI_GIAM_GIA_IN)
+    expect(html).not.toContain('TỔNG CỘNG')
   })
 })
