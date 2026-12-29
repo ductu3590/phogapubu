@@ -267,6 +267,20 @@ describe('hoá đơn vẽ theo mẫu', () => {
     expect(html).toMatch(/Tổng số món<\/span><span class="num">3</)
     const [mon, soMon, tong, mevo] = viTri(html, 'Món mẫu 1', 'Tổng số món', 'TỔNG CỘNG', 'MEVO · Menu')
     expect([mon, soMon, tong, mevo]).toEqual([mon, soMon, tong, mevo].sort((a, b) => a - b))
+
+    // Bill đã thu có giảm giá: mẫu rác cũng không được làm rơi dòng tiền nào.
+    const daThu = {
+      ...buildTestBill(store, now), grand_discount: 20_000, grand_total: 180_000,
+      payments: [{ instrument: 'cash' as const, amount: 130_000 }, { instrument: 'bank' as const, amount: 50_000 }],
+      cash_given: 150_000, change_amount: 20_000,
+    }
+    daThu.sessions[0].discount = 20_000
+    const thu = ve(template, { bill: daThu })
+    const dongTien: [string, string][] = [
+      ['Tổng tiền hàng', '200.000'], ['Giảm giá', '-20.000'], ['Khách cần trả', '180.000đ'],
+      ['Tiền mặt', '130.000'], ['Chuyển khoản', '50.000'], ['Khách đưa', '150.000'], ['Tiền thối', '20.000'],
+    ]
+    for (const [nhan, tien] of dongTien) expect(thu).toContain(`<span class="name">${nhan}</span><span class="num">${tien}</span>`)
   })
 
   it('ẩn khối nào thì mất đúng dòng đó', () => {
@@ -318,7 +332,7 @@ describe('hoá đơn vẽ theo mẫu', () => {
     const html = ve(mau([{ id: 'footer', text: '<b>Cảm ơn</b> & hẹn gặp\nWifi: 123' }]))
     expect(html).toContain('&lt;b&gt;Cảm ơn&lt;/b&gt; &amp; hẹn gặp\nWifi: 123')
     expect(html).not.toContain('<b>')
-    expect(html).toContain('white-space:pre-line')
+    expect(html).toContain('white-space:pre-wrap')
   })
 
   it('in thử: luôn có PHIẾU IN THỬ dù mẫu ẩn tiêu đề; lời quán đặt thì in, ẩn thì ẩn; không có QR', () => {

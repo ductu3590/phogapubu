@@ -119,8 +119,8 @@ export function BillBlockView({ block: b, first, ctx }: { block: BillBlock; firs
       return (
         <>
           {!first && <hr />}
-          {/* pre-line: quán xuống dòng ở lời cuối thì giấy cũng xuống dòng. */}
-          <div style={{ ...kieu(b), whiteSpace: 'pre-line' }}>
+          {/* pre-wrap: xuống dòng và khoảng trắng quán gõ ở lời cuối được giữ nguyên trên giấy. */}
+          <div style={{ ...kieu(b), whiteSpace: 'pre-wrap' }}>
             {testMode && b.text === DEFAULT_BILL_FOOTER ? 'Không phải hoá đơn — không tạo đơn' : b.text}
           </div>
         </>

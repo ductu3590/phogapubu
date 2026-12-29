@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import PrintBill from '@/app/print/bill/print-bill'
 import { buildTestBill } from '@/lib/print/test-bill'
 
-// Sáu hoá đơn mẫu để so ảnh. File này do Vite nạp (xem render-bill.ts), không nạp thẳng trong Playwright:
+// Các hoá đơn mẫu để so ảnh. File này do Vite nạp (xem render-bill.ts), không nạp thẳng trong Playwright:
 // Playwright dịch JSX sang kiểu riêng của nó nên React không vẽ được.
 
 type Props = ComponentProps<typeof PrintBill>
@@ -88,6 +88,7 @@ export const CASES: Record<string, () => Props> = {
   'da-thu': () => ({ bill: daThu() }),
   'co-qr': () => ({ bill: base(), qr: QR }),
   'in-thu': () => ({ bill: base(), testMode: true }),
+  'khong-dia-chi': () => ({ bill: { ...base(), store: { name: store.name, address: null, phone: null } } }),
 }
 
 /** Ca khó cho khổ 72mm: tên dài (có từ không dấu cách), tiền tám chín chữ số, đủ mọi dòng tiền. */

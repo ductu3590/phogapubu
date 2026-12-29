@@ -8,7 +8,7 @@ import { closeRenderer, openRenderer } from './render-bill'
 // fixtures/bill-goc/*.html vẽ bằng mã TRƯỚC khi có mẫu hoá đơn. Chỉ ghi lại khi cố ý đổi tờ hoá đơn của mọi quán:
 //   GHI_BILL_GOC=1 npx playwright test -c playwright.local.config.ts
 const GOC = path.join(__dirname, 'fixtures/bill-goc')
-const TEN = ['thuong', 'nhieu-mam', 'giam-gia', 'da-thu', 'co-qr', 'in-thu']
+const TEN = ['thuong', 'nhieu-mam', 'giam-gia', 'da-thu', 'co-qr', 'in-thu', 'khong-dia-chi']
 
 let r: Awaited<ReturnType<typeof openRenderer>>
 test.beforeAll(async () => { r = await openRenderer() })
@@ -21,7 +21,7 @@ async function shoot(page: Page, bill: string) {
   return page.screenshot({ fullPage: true })
 }
 
-test('đủ sáu hoá đơn mẫu', () => {
+test('đủ bảy hoá đơn mẫu', () => {
   expect(Object.keys(r.CASES)).toEqual(TEN)
 })
 
