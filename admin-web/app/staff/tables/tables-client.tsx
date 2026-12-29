@@ -1,7 +1,7 @@
 'use client'
 
 import { printDocument } from '@/lib/print/print-document'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Ellipsis, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import SessionInfoForm from '@/components/session-info-form'
 import VoidRequestForm from './void-request-form'
@@ -31,11 +31,21 @@ import { staffOrderStatusLabel } from '@/lib/staff-order-display'
 import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
 import { canRequestVoid, pendingVoid } from '@/lib/void-request'
+import { coalesceLoad } from '@/lib/coalesce-load'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
 const gio = (iso: string) =>
   new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+
+// Hai dòng cùng món khác topping phải phân biệt được, không thì xin huỷ nhầm dòng (khác cả giá).
+const toppingText = (item: SessionOrderItem) =>
+  item.toppings?.length ? '+ ' + item.toppings.map((t) => t.name).join(', ') : ''
+
+const itemLabel = (item: SessionOrderItem) => [item.name, toppingText(item)].filter(Boolean).join(' ')
+
+export const voidSheetTitle = (item: SessionOrderItem, tableNumber: string) =>
+  `Xin huỷ: ${itemLabel(item)} ×${item.quantity} · ${tableNumber}`
 
 // Bàn trả sau thu CẢ BÀN một lần và chỉ ở POS — màn nhân viên chỉ nhắc, không có nút thu.
 const POS_ONLY_HINT = 'Thu tiền ở POS (Thanh toán)'
@@ -86,27 +96,21 @@ export default function TablesClient({
   const [connected, setConnected] = useState(false)
   // Form trong ngăn kéo đang gửi (tên khách / ghi chú, xin huỷ món): không cho đóng (X, Esc, bấm nền).
   const [formSaving, setFormSaving] = useState(false)
-  const reloading = useRef(false)
 
   // Realtime: KHÔNG cộng dồn tại chỗ mà tải lại CẢ danh sách. Tổng tiền phải do server tính —
   // nhiều nguồn cùng đổi một phiên (khách gọi thêm, bếp đổi trạng thái, nhân viên khác chốt
   // bill), cộng tay ở client là mời hai số lệch nhau, và optimistic + event realtime cùng đến
   // sẽ đếm đôi.
-  const reload = useCallback(async () => {
-    if (reloading.current) return
-    reloading.current = true
-    try {
-      const res = await listOpenTableSessions()
-      if (res.ok) {
-        setSessions(res.sessions)
-        setError(null)
-      } else {
-        setError(res.error)
-      }
-    } finally {
-      reloading.current = false
+  // coalesceLoad: gọi lúc đang tải thì tải thêm một lượt, `await reload()` luôn thấy dữ liệu sau lúc gọi.
+  const [reload] = useState(() => coalesceLoad(async () => {
+    const res = await listOpenTableSessions()
+    if (res.ok) {
+      setSessions(res.sessions)
+      setError(null)
+    } else {
+      setError(res.error)
     }
-  }, [])
+  }))
 
   useEffect(() => {
     const supabase = createClient()
@@ -217,7 +221,7 @@ export default function TablesClient({
           : sheet.kind === 'info'
             ? `Tên khách và ghi chú · ${sheet.session.table_number}`
             : sheet.kind === 'void'
-              ? `Xin huỷ: ${sheet.item.name} ×${sheet.item.quantity} · ${sheet.session.table_number}`
+              ? voidSheetTitle(sheet.item, sheet.session.table_number)
               : ''
 
   const renderSession = (s: OpenTableSession) => {
@@ -424,6 +428,7 @@ function OrderList({ session, disabled, onRequestVoid }: {
                   <li key={it.id} className="flex min-h-11 items-center justify-between gap-2 py-0.5">
                     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       <p className={cancelled ? 'text-muted line-through' : 'text-foreground/80'}>{it.name} ×{it.quantity}</p>
+                      {toppingText(it) && <p className="text-[12px] text-muted">{toppingText(it)}</p>}
                       {rejected && <p className="text-error-text">Không được duyệt</p>}
                     </div>
                     {cancelled && <span className="shrink-0 text-muted">Đã huỷ</span>}
@@ -432,7 +437,7 @@ function OrderList({ session, disabled, onRequestVoid }: {
                     {canAsk && (
                       <Button
                         className="shrink-0 md:min-h-11"
-                        aria-label={`${rejected ? 'Xin lại' : 'Xin'} huỷ ${it.name}`}
+                        aria-label={`${rejected ? 'Xin lại' : 'Xin'} huỷ ${itemLabel(it)}`}
                         disabled={disabled}
                         onClick={() => onRequestVoid(o, it)}
                       >

@@ -1,7 +1,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import TablesClient, { MoreActions } from './tables-client'
+import TablesClient, { MoreActions, voidSheetTitle } from './tables-client'
 import type { SessionOrderItem, SessionOrderRow } from '@/lib/actions/table-session'
 import type { OpenTableSession } from '@/lib/actions/table-session'
 
@@ -140,16 +140,38 @@ describe('xin huỷ món trên thẻ bàn', () => {
     for (const html of [cancelled, gift]) expect(html).not.toContain('Xin huỷ')
   })
 
-  it('lượt chưa duyệt, lượt đã thu, bàn hết hạn không có nút', () => {
+  it('lượt chưa duyệt, lượt đã thu, lượt đã huỷ, bàn hết hạn không có nút', () => {
     for (const html of [
       card([order([item()], { status: 'pending', needs_pos_confirmation: true })]),
       card([order([item()], { payment_received_at: '2026-09-14T02:00:00Z' })]),
+      card([order([item()], { status: 'cancelled' })]),
       card([order([item()])], {}),
       card([order([item({ void_request: request('rejected') })])], {}),
     ]) {
       expect(html).toContain('Lạc rang ×1')
       expect(html).not.toContain('Xin huỷ')
       expect(html).not.toContain('Xin lại')
+    }
+  })
+
+  it('hai dòng cùng món khác topping phân biệt được: chữ trên thẻ, tên nút, tiêu đề ngăn kéo', () => {
+    const topping = (name: string) => ({ id: name, name, price: 5000 })
+    const a = item({ id: 'a', name: 'Trà sữa', toppings: [topping('Trân châu'), topping('Thạch')] })
+    const b = item({ id: 'b', name: 'Trà sữa', toppings: [topping('Pudding')] })
+    const html = card([order([a, b])])
+    expect(html).toContain('>+ Trân châu, Thạch<')
+    expect(html).toContain('>+ Pudding<')
+    expect(button(html, 'Xin huỷ Trà sữa \\+ Trân châu, Thạch')).toBeDefined()
+    expect(button(html, 'Xin huỷ Trà sữa \\+ Pudding')).toBeDefined()
+    expect(voidSheetTitle(a, 'Bàn 1')).toBe('Xin huỷ: Trà sữa + Trân châu, Thạch ×1 · Bàn 1')
+    expect(voidSheetTitle(b, 'Bàn 1')).toBe('Xin huỷ: Trà sữa + Pudding ×1 · Bàn 1')
+  })
+
+  it('món không có topping (kể cả thiếu hẳn trường) không thêm dòng phụ', () => {
+    for (const patch of [{ toppings: [] }, { toppings: undefined as unknown as [] }]) {
+      const html = card([order([item(patch)])])
+      expect(button(html, 'Xin huỷ Lạc rang')).toBeDefined()
+      expect(html).not.toContain('>+ ')
     }
   })
 
