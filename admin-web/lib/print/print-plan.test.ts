@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planDocumentJob, planOrderJobs } from './print-plan'
+import { planDocumentJob, planOrderJobs, planVoidJob } from './print-plan'
 import type { PrintRequest } from './print-request'
 
 const base = {
@@ -68,6 +68,17 @@ describe('planOrderJobs', () => {
 
   it('đơn không còn món: chỉ trả [] để action báo lỗi', () => {
     expect(planOrderJobs({ ...base, items: [] })).toEqual([])
+  })
+})
+
+describe('planVoidJob', () => {
+  const request: PrintRequest = { kind: 'void_slip', orderItemId: 'i1', changeId: null }
+  it('một phiếu ở trạm của món, khoá theo lần huỷ; in lại thêm hậu tố', () => {
+    expect(planVoidJob(request, 'nuong', 'Phiếu huỷ món', 'item:i1:1', null)).toEqual({
+      stationId: 'nuong', kind: 'void_slip', ref: { label: 'Phiếu huỷ món', request }, dedupeKey: 'void:item:i1:1',
+    })
+    expect(planVoidJob(request, 'nuong', 'x', 'item:i1:2', null).dedupeKey).toBe('void:item:i1:2')
+    expect(planVoidJob(request, 'nuong', 'x', 'item:i1:1', 'abc').dedupeKey).toBe('void:item:i1:1:rabc')
   })
 })
 

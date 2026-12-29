@@ -45,6 +45,12 @@ describe('readPrintStatus', () => {
     const r = await run({ problem_jobs: [{ ...good, request: { ...order, slip: 'kitchen' } }, { ...good, id: 'j2', request: { ...order, slip: 'x' } }] })
     expect(r.ok && r.status.problem_jobs.map((j) => j.request)).toEqual([{ ...order, slip: 'kitchen' }, order])
   })
+  it('phiếu huỷ món: giữ món, lần giảm số lượng, reprint; mã sai kiểu thì bỏ', async () => {
+    const v = { kind: 'void_slip', orderItemId: 'i1', changeId: null }
+    const requests = [v, { ...v, changeId: 'c1', reprint: true, extra: 'x' }, { ...v, orderItemId: 5 }, { ...v, changeId: 5 }]
+    const r = await run({ problem_jobs: requests.map((request, i) => ({ ...good, id: `j${i}`, kind: 'void_slip', request })) })
+    expect(r.ok && r.status.problem_jobs.map((j) => j.request)).toEqual([v, { ...v, changeId: 'c1', reprint: true }, null, null])
+  })
   it('thiếu trường: mặc định an toàn', async () => {
     const r = await run({})
     expect(r).toEqual({ ok: true, status: { mode: 'browser', agent_online: false, last_seen_at: null, queued_count: 0, problem_jobs: [] } })

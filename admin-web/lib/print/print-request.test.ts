@@ -18,12 +18,19 @@ describe('print-request', () => {
     expect(browserPrintUrl({ kind: 'preorder_job', jobId: 'j1', reprint: true })).toBe('/print/order?job=j1&reprint=1')
   })
 
+  it('phiếu huỷ món: URL mang món, lần giảm số lượng và reprint', () => {
+    expect(browserPrintUrl({ kind: 'void_slip', orderItemId: 'i1', changeId: null })).toBe('/print/void?item=i1')
+    expect(browserPrintUrl({ kind: 'void_slip', orderItemId: 'i 1', changeId: 'c1' })).toBe('/print/void?item=i%201&change=c1')
+    expect(browserPrintUrl({ kind: 'void_slip', orderItemId: 'i1', changeId: null, reprint: true })).toBe('/print/void?item=i1&reprint=1')
+    expect(browserPrintUrl({ kind: 'void_slip', orderItemId: 'i1', changeId: 'c1', reprint: true })).toBe('/print/void?item=i1&change=c1&reprint=1')
+  })
+
   it('reprint không đổi URL hoá đơn', () => {
     expect(browserPrintUrl({ kind: 'bill', sessionIds: ['a'], reprint: true })).toBe('/print/bill?ids=a')
   })
 
   it('AGENT_KINDS có shift_report; bảng kê công nợ chỉ in bằng trình duyệt', () => {
-    for (const k of ['order', 'preorder_job', 'bill', 'day_report', 'shift_report'] as const) expect(AGENT_KINDS.has(k)).toBe(true)
+    for (const k of ['order', 'preorder_job', 'bill', 'day_report', 'shift_report', 'void_slip'] as const) expect(AGENT_KINDS.has(k)).toBe(true)
     expect(AGENT_KINDS.has('debt_statement')).toBe(false)
   })
 })

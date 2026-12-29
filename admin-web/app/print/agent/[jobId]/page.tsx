@@ -6,9 +6,11 @@ import { loadDayReport } from '@/lib/print/load-day-report'
 import { loadShiftReportSlip } from '@/lib/print/load-shift-report'
 import ShiftReportSlip from '@/app/print/shift-report/shift-report-slip'
 import { loadOrderSlip } from '@/lib/print/load-order-slip'
+import { loadVoidSlip, type VoidSlipData } from '@/lib/print/load-void-slip'
 import { asReprint } from '@/lib/print/order-slip-view'
 import { buildTestBill } from '@/lib/print/test-bill'
 import { KitchenSlip, SlipStyles, TableSlip } from '@/app/print/order/print-order'
+import { VoidSlip } from '@/app/print/void/void-slip'
 import PrintBill from '@/app/print/bill/print-bill'
 import DayReportSlip from '@/app/print/day-report/day-report-slip'
 import type { SessionsBill } from '@/lib/actions/table-session'
@@ -44,6 +46,7 @@ type Plan =
   | { kind: 'error'; message: string; retryable: boolean }
   | { kind: 'table_slip'; slip: OrderSlipData }
   | { kind: 'kitchen_ticket'; slip: OrderSlipData; stationName: string | null }
+  | { kind: 'void_slip'; slip: VoidSlipData; reprint: boolean; stationName: string | null }
   | { kind: 'bill'; bill: SessionsBill; qr: Awaited<ReturnType<typeof loadBillQrWithClient>> }
   | { kind: 'shift_report'; props: ShiftSlipProps }
   | { kind: 'day_report'; props: DaySlipProps }
@@ -71,6 +74,9 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
     if (!data) return fail('Phiếu đã hết hạn')
     const job = data as RenderJob
     const ref = job.ref ?? {}
+    // Phiếu in lại (bấm In lại ở POS, hoặc thử lại job lỗi) phải có chữ IN LẠI: phiếu xuống thẳng bếp,
+    // trông như mới thì bếp làm món hai lần.
+    const isReprint = (ref.request as { reprint?: unknown } | undefined)?.reprint === true || ref.retried === true
 
     // Client JWT của người tạo phiếu: dựng khi cần (phiếu bàn giao ca dùng service role + loader tự kiểm; chỉ dựng client
     // này cho phần công nợ trong ca, sau khi loader đã kiểm xong ca)
@@ -85,9 +91,6 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
       if (sep < 0 || !id || (type !== 'order' && type !== 'preorder')) return fail('Phiếu thiếu nguồn đơn')
       const res = await loadOrderSlip(await getClient(), job.store_id, type === 'order' ? { orderId: id } : { preorderJobId: id })
       if (!res.ok) return fromLoader(res)
-      // Phiếu in lại (bấm In lại ở POS, hoặc thử lại job lỗi) phải có chữ IN LẠI: phiếu xuống thẳng bếp,
-      // trông như mới thì bếp làm món hai lần.
-      const isReprint = (ref.request as { reprint?: unknown } | undefined)?.reprint === true || ref.retried === true
       const slipData = isReprint ? asReprint(res.slip) : res.slip
 
       if (job.kind === 'table_slip') {
@@ -100,6 +103,14 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
       const items = slipData.items.filter((it) => keys.has(it.key))
       if (items.length === 0) return fail('Các món trên phiếu đã bị bỏ')
       return { kind: 'kitchen_ticket', slip: { ...slipData, items }, stationName: job.station_name }
+    }
+
+    if (job.kind === 'void_slip') {
+      const { orderItemId, changeId } = (ref.request ?? {}) as { orderItemId?: string; changeId?: string | null }
+      if (!orderItemId) return fail('Phiếu thiếu mã món huỷ')
+      const res = await loadVoidSlip(await getClient(), job.store_id, orderItemId, changeId ?? null)
+      if (!res.ok) return fromLoader(res)
+      return { kind: 'void_slip', slip: res.slip, reprint: isReprint, stationName: job.station_name }
     }
 
     if (job.kind === 'bill') {
@@ -196,6 +207,14 @@ export default async function PrintAgentPage({
           <PrintReady jobId={jobId} />
           <SlipStyles />
           <KitchenSlip slip={plan.slip} stationName={plan.stationName} showPrices={false} />
+        </>
+      )
+    case 'void_slip':
+      return (
+        <>
+          <PrintReady jobId={jobId} />
+          <SlipStyles />
+          <VoidSlip slip={plan.slip} reprint={plan.reprint} stationName={plan.stationName} />
         </>
       )
     case 'bill':

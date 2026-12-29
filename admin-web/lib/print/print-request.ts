@@ -3,6 +3,8 @@ export type PrintRequest = (
   // slip 'kitchen': chỉ in phiếu bếp (không phiếu bàn).
   | { kind: 'order'; orderId: string; slip?: 'kitchen' }
   | { kind: 'preorder_job'; jobId: string }
+  // Phiếu huỷ món (mig 167): changeId null = bỏ cả dòng, có = lần giảm số lượng.
+  | { kind: 'void_slip'; orderItemId: string; changeId: string | null }
   | { kind: 'bill'; sessionIds: string[] }
   | { kind: 'day_report'; date: string }
   | { kind: 'shift_report'; shiftId: string }
@@ -17,6 +19,8 @@ export function browserPrintUrl(req: PrintRequest): string {
       return `/print/order?id=${encodeURIComponent(req.orderId)}${req.slip === 'kitchen' ? '&slip=kitchen' : ''}${req.reprint ? '&reprint=1' : ''}`
     case 'preorder_job':
       return `/print/order?job=${encodeURIComponent(req.jobId)}${req.reprint ? '&reprint=1' : ''}`
+    case 'void_slip':
+      return `/print/void?item=${encodeURIComponent(req.orderItemId)}${req.changeId ? `&change=${encodeURIComponent(req.changeId)}` : ''}${req.reprint ? '&reprint=1' : ''}`
     case 'bill':
       return `/print/bill?ids=${req.sessionIds.map(encodeURIComponent).join(',')}`
     case 'day_report':
@@ -32,6 +36,7 @@ export function browserPrintUrl(req: PrintRequest): string {
 export const AGENT_KINDS: ReadonlySet<PrintRequest['kind']> = new Set<PrintRequest['kind']>([
   'order',
   'preorder_job',
+  'void_slip',
   'bill',
   'day_report',
   'shift_report',

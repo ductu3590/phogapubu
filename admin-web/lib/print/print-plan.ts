@@ -2,7 +2,7 @@ import type { PrintRequest } from './print-request'
 
 export type PlannedJob = {
   stationId: string
-  kind: 'kitchen_ticket' | 'table_slip' | 'bill' | 'day_report' | 'shift_report'
+  kind: 'kitchen_ticket' | 'table_slip' | 'bill' | 'day_report' | 'shift_report' | 'void_slip'
   ref: Record<string, unknown>
   dedupeKey: string
 }
@@ -69,6 +69,22 @@ export function planOrderJobs(input: {
     dedupeKey: `${input.sourceKey}:table${suffix}`,
   })
   return jobs
+}
+
+/** Phiếu huỷ món ra trạm của món. Khoá theo LẦN huỷ (eventKey): bấm hai lần không ra hai phiếu, bỏ lại thì ra phiếu mới. */
+export function planVoidJob(
+  request: PrintRequest,
+  stationId: string,
+  label: string,
+  eventKey: string,
+  reprintToken: string | null,
+): PlannedJob {
+  return {
+    stationId,
+    kind: 'void_slip',
+    ref: { label, request },
+    dedupeKey: `void:${eventKey}${reprintToken ? `:r${reprintToken}` : ''}`,
+  }
 }
 
 /** Phiếu tài liệu (hoá đơn, báo cáo) ra trạm Quầy. Mỗi lần bấm một khoá riêng: in tạm tính nhiều lần là hợp lệ. */

@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
     adminTables: [] as string[],
   }
   const loadOrderSlip = vi.fn()
+  const loadVoidSlip = vi.fn()
 
   function builder(table: string, rows: () => unknown[]) {
     const b: Record<string, unknown> = {}
@@ -69,7 +70,7 @@ const mocks = vi.hoisted(() => {
     }),
   }
   const requireOperator = vi.fn(async () => state.operator)
-  return { state, calls, admin, session, requireOperator, loadOrderSlip }
+  return { state, calls, admin, session, requireOperator, loadOrderSlip, loadVoidSlip }
 })
 
 vi.mock('@/lib/auth/operator', () => ({ requireOperator: mocks.requireOperator }))
@@ -78,6 +79,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createAdminClient: vi.fn(() => mocks.admin),
 }))
 vi.mock('@/lib/print/load-order-slip', () => ({ loadOrderSlip: mocks.loadOrderSlip }))
+vi.mock('@/lib/print/load-void-slip', () => ({ loadVoidSlip: mocks.loadVoidSlip }))
 
 const { enqueuePrint, retryPrintJob, markPrintedInBrowser, dismissPrintJobs } = await import('./print-jobs')
 
@@ -163,6 +165,62 @@ describe('enqueuePrint', () => {
       }
       mocks.state.rpcResult = { data: null, error: { message: 'Không có quyền xem ca này' } }
       expect(await enqueuePrint({ kind: 'shift_report', shiftId: 'sh1' })).toEqual({ ok: false, error: 'Không có quyền xem ca này' })
+      expect(mocks.calls.upsert).toHaveLength(0)
+    })
+  })
+
+  describe('void_slip', () => {
+    const request = { kind: 'void_slip', orderItemId: 'i1', changeId: null } as const
+    const voidSlip = (over: Record<string, unknown> = {}) => ({
+      ok: true as const,
+      slip: {
+        eventKey: 'item:i1:1', menuItemId: 'm1', tableLabel: 'Bàn 5', itemName: 'Lạc rang', toppings: [], quantity: 1, reason: null,
+        requestedByName: null, decidedByName: 'Thu', at: '2026-12-29T03:05:00Z', ...over,
+      },
+    })
+    beforeEach(() => { mocks.loadVoidSlip.mockResolvedValue(voidSlip()) })
+
+    it('xếp đúng một phiếu ra trạm của món, khoá theo lần huỷ, ref lưu yêu cầu sạch', async () => {
+      const raw = { ...request, extra: 'x' } as unknown as Parameters<typeof enqueuePrint>[0]
+      expect(await enqueuePrint(raw)).toEqual({ ok: true, queued: 1 })
+      expect(mocks.loadVoidSlip).toHaveBeenCalledWith(mocks.session, 'store-1', 'i1', null)
+      expect(mocks.calls.upsert[0].rows).toEqual([{
+        store_id: 'store-1', station_id: 'st-nuong', kind: 'void_slip', dedupe_key: 'void:item:i1:1', created_by: 'u1',
+        ref: { label: 'Phiếu huỷ món · Bàn 5 · Lạc rang ×1', request },
+      }])
+      expect(mocks.calls.filters).toContainEqual({ table: 'menu_items', col: 'store_id', val: 'store-1' })
+    })
+
+    it('món chưa gán trạm hoặc đã xoá khỏi menu: ra Bếp mặc định', async () => {
+      for (const menuItemId of ['m2', null]) {
+        mocks.loadVoidSlip.mockResolvedValue(voidSlip({ menuItemId }))
+        await enqueuePrint(request)
+        expect(mocks.calls.upsert.at(-1)?.rows.map((r) => r.station_id)).toEqual(['st-bep'])
+      }
+    })
+
+    it('giảm số lượng và in lại: đọc theo lần sửa, khoá có hậu tố riêng, ref giữ reprint', async () => {
+      mocks.loadVoidSlip.mockResolvedValue(voidSlip({ eventKey: 'change:c1' }))
+      await enqueuePrint({ ...request, changeId: 'c1', reprint: true })
+      expect(mocks.loadVoidSlip).toHaveBeenCalledWith(mocks.session, 'store-1', 'i1', 'c1')
+      const [row] = mocks.calls.upsert[0].rows
+      expect(row.dedupe_key).toMatch(/^void:change:c1:r[0-9a-f-]{36}$/)
+      expect((row.ref as { request: object }).request).toEqual({ ...request, changeId: 'c1', reprint: true })
+    })
+
+    it('nhân viên phục vụ: từ chối, không đọc phiếu', async () => {
+      mocks.state.operator = { userId: 'u2', role: 'store_staff', storeId: 'store-1' }
+      expect(await enqueuePrint(request)).toEqual({ ok: false, error: 'Bạn không có quyền in phiếu này' })
+      expect(mocks.loadVoidSlip).not.toHaveBeenCalled()
+    })
+
+    it('mã sai kiểu / rỗng, đọc phiếu lỗi: từ chối, không xếp hàng', async () => {
+      for (const bad of [{ ...request, orderItemId: 5 }, { ...request, orderItemId: ' ' }, { ...request, changeId: 5 }, { ...request, changeId: '' }]) {
+        expect((await enqueuePrint(bad as unknown as Parameters<typeof enqueuePrint>[0])).ok).toBe(false)
+      }
+      expect(mocks.loadVoidSlip).not.toHaveBeenCalled()
+      mocks.loadVoidSlip.mockResolvedValue({ ok: false, error: 'Món này chưa bị bỏ, không có phiếu huỷ' })
+      expect(await enqueuePrint(request)).toEqual({ ok: false, error: 'Món này chưa bị bỏ, không có phiếu huỷ' })
       expect(mocks.calls.upsert).toHaveLength(0)
     })
   })
