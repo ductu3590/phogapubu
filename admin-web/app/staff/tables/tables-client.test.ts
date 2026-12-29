@@ -2,11 +2,13 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import TablesClient, { MoreActions } from './tables-client'
+import type { SessionOrderItem, SessionOrderRow } from '@/lib/actions/table-session'
 import type { OpenTableSession } from '@/lib/actions/table-session'
 
 vi.stubGlobal('React', React)
 vi.mock('@/lib/actions/table-session', () => ({}))
 vi.mock('@/lib/actions/service-requests', () => ({}))
+vi.mock('@/lib/actions/void-requests', () => ({}))
 
 const session: OpenTableSession = {
   session_id: 'session1', table_id: 't1', table_number: 'Bàn 1', tables: [{ id: 't1', table_number: 'Bàn 1' }],
@@ -81,5 +83,77 @@ describe('tên khách và ghi chú của bàn', () => {
   })
   it('phiên hết hạn không có dòng sửa', () => {
     expect(more(true, { status: 'closed', needs_review: true })).not.toContain(INFO_ROW)
+  })
+})
+
+describe('xin huỷ món trên thẻ bàn', () => {
+  const item = (patch: Partial<SessionOrderItem> = {}): SessionOrderItem => ({
+    id: 'i1', name: 'Lạc rang', price: 20000, quantity: 1,
+    toppings: [], void_type: null, void_reason: null, voided_at: null, is_gift: false, ...patch,
+  })
+  const request = (status: 'pending' | 'rejected', quantity = 1) => ({
+    id: 'v1', quantity, reason: 'Hết đồ', status, requested_at: '2026-09-14T01:05:00Z', requested_by_name: null,
+  })
+  const order = (items: SessionOrderItem[], patch: Partial<SessionOrderRow> = {}): SessionOrderRow => ({
+    id: 'o1', status: 'confirmed', order_source: 'customer', created_at: '2026-09-14T01:05:00Z',
+    payment_received_at: null, items, ...patch,
+  } as SessionOrderRow)
+  const card = (orders: SessionOrderRow[], patch: Partial<OpenTableSession> = OPEN) =>
+    render(false, 420, { ...patch, orders })
+  /** Thẻ <button> mở đầu của nút có tên truy cập đúng bằng `name`. */
+  const button = (html: string, name: string) => html.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`))?.[0]
+
+  it('mỗi món một dòng, món xin được có nút Xin huỷ cao tối thiểu 44px; tiền trên thẻ giữ nguyên', () => {
+    const html = card([order([item({ name: 'Bia hơi', quantity: 5 }), item({ id: 'i2' })])])
+    expect(html).toContain('Bia hơi ×5')
+    expect(html).toContain('Lạc rang ×1')
+    expect(html).not.toContain('Bia hơi ×5, ')
+    expect(html).toContain('Đã nhận')
+    for (const name of ['Xin huỷ Bia hơi', 'Xin huỷ Lạc rang']) {
+      expect(button(html, name)).toContain('min-h-11')
+      expect(button(html, name)).toContain('md:min-h-11')
+    }
+    expect(html).toContain('20.000đ')
+  })
+
+  it('đang chờ duyệt: ghi số đang xin, không còn nút', () => {
+    const html = card([order([item({ quantity: 5, void_request: request('pending', 2) })])])
+    expect(html).toContain('Đang xin huỷ ×2')
+    expect(button(html, 'Xin huỷ Lạc rang')).toBeUndefined()
+    expect(html).not.toContain('Xin lại')
+  })
+
+  it('bị từ chối: ghi Không được duyệt và nút Xin lại', () => {
+    const html = card([order([item({ void_request: request('rejected') })])])
+    expect(html).toContain('Không được duyệt')
+    expect(button(html, 'Xin lại huỷ Lạc rang')).toContain('min-h-11')
+    expect(html).toContain('Xin lại')
+  })
+
+  it('món đã huỷ gạch ngang, món tặng ghi Tặng, đều không có nút', () => {
+    const cancelled = card([order([item({ void_type: 'cancelled' })])])
+    expect(cancelled).toMatch(/line-through[^>]*>Lạc rang ×1</)
+    expect(cancelled).toContain('Đã huỷ')
+    const gift = card([order([item({ void_type: 'gift', is_gift: true })])])
+    expect(gift).toContain('>Tặng<')
+    expect(gift).not.toContain('line-through')
+    for (const html of [cancelled, gift]) expect(html).not.toContain('Xin huỷ')
+  })
+
+  it('lượt chưa duyệt, lượt đã thu, bàn hết hạn không có nút', () => {
+    for (const html of [
+      card([order([item()], { status: 'pending', needs_pos_confirmation: true })]),
+      card([order([item()], { payment_received_at: '2026-09-14T02:00:00Z' })]),
+      card([order([item()])], {}),
+      card([order([item({ void_request: request('rejected') })])], {}),
+    ]) {
+      expect(html).toContain('Lạc rang ×1')
+      expect(html).not.toContain('Xin huỷ')
+      expect(html).not.toContain('Xin lại')
+    }
+  })
+
+  it('lượt không có món', () => {
+    expect(card([order([])])).toContain('Không có món')
   })
 })

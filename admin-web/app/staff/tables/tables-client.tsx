@@ -4,6 +4,7 @@ import { printDocument } from '@/lib/print/print-document'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ellipsis, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import SessionInfoForm from '@/components/session-info-form'
+import VoidRequestForm from './void-request-form'
 import { StatusDot } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -17,6 +18,8 @@ import {
   closeTableSession,
   listOpenTableSessions,
   type OpenTableSession,
+  type SessionOrderItem,
+  type SessionOrderRow,
   type SessionTable,
 } from '@/lib/actions/table-session'
 import { assignTrayColors } from '@/lib/tray-colors'
@@ -27,6 +30,7 @@ import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
 import { staffOrderStatusLabel } from '@/lib/staff-order-display'
 import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
+import { canRequestVoid, pendingVoid } from '@/lib/void-request'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
@@ -53,6 +57,7 @@ type Sheet =
   | { kind: 'reset'; session: OpenTableSession }
   | { kind: 'addTable'; session: OpenTableSession }
   | { kind: 'info'; session: OpenTableSession }
+  | { kind: 'void'; session: OpenTableSession; order: SessionOrderRow; item: SessionOrderItem }
 
 export default function TablesClient({
   storeId,
@@ -79,8 +84,8 @@ export default function TablesClient({
   const [sheetError, setSheetError] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Sheet>({ kind: 'none' })
   const [connected, setConnected] = useState(false)
-  // Đang lưu tên khách / ghi chú: không cho đóng ngăn kéo (X, Esc, bấm nền).
-  const [infoSaving, setInfoSaving] = useState(false)
+  // Form trong ngăn kéo đang gửi (tên khách / ghi chú, xin huỷ món): không cho đóng (X, Esc, bấm nền).
+  const [formSaving, setFormSaving] = useState(false)
   const reloading = useRef(false)
 
   // Realtime: KHÔNG cộng dồn tại chỗ mà tải lại CẢ danh sách. Tổng tiền phải do server tính —
@@ -199,7 +204,7 @@ export default function TablesClient({
     await finish()
   }
 
-  const dongSheet = () => { if (!busy && !infoSaving) { setSheetError(null); setSheet({ kind: 'none' }) } }
+  const dongSheet = () => { if (!busy && !formSaving) { setSheetError(null); setSheet({ kind: 'none' }) } }
   const openSheet = (next: Sheet) => { setSheetError(null); setSheet(next) }
 
   const sheetTitle =
@@ -211,7 +216,9 @@ export default function TablesClient({
           ? `Thêm bàn vào ${sheet.session.table_number}`
           : sheet.kind === 'info'
             ? `Tên khách và ghi chú · ${sheet.session.table_number}`
-            : ''
+            : sheet.kind === 'void'
+              ? `Xin huỷ: ${sheet.item.name} ×${sheet.item.quantity} · ${sheet.session.table_number}`
+              : ''
 
   const renderSession = (s: OpenTableSession) => {
         const tray = trayColors.get(s.session_id)
@@ -256,19 +263,11 @@ export default function TablesClient({
           </div>
 
           {s.orders.length > 0 && (
-            <ul className="mb-3 space-y-1 border-t border-border pt-2">
-              {s.orders.map((o) => (
-                <li key={o.id} className="flex items-start justify-between gap-2 text-[13px]">
-                  <span className="min-w-0 text-foreground/80">
-                    {o.items.map((it) => it.name + ' ×' + it.quantity).join(', ') || 'Không có món'}
-                  </span>
-                  <span className="shrink-0 text-muted tabular">
-                    {gio(o.created_at)} {staffOrderStatusLabel(o.status, o.order_source, STATUS_LABEL)}
-                    {o.payment_received_at && ' ✓'}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <OrderList
+              session={s}
+              disabled={busy}
+              onRequestVoid={(order, item) => openSheet({ kind: 'void', session: s, order, item })}
+            />
           )}
 
           <div className="flex items-center gap-2">
@@ -331,7 +330,7 @@ export default function TablesClient({
           placement="side"
           title={sheetTitle}
           onClose={dongSheet}
-          dismissible={!busy && !infoSaving}
+          dismissible={!busy && !formSaving}
           className="md:inset-x-0 md:top-auto md:bottom-0 md:mx-auto md:h-auto md:max-h-[85dvh] md:w-full md:max-w-md md:rounded-none md:rounded-t-2xl"
         >
             {sheet.kind === 'more' && (
@@ -344,7 +343,17 @@ export default function TablesClient({
                 session={sheet.session}
                 onSaved={() => void finish().catch((e) => console.warn(e))}
                 onCancel={dongSheet}
-                onSavingChange={setInfoSaving}
+                onSavingChange={setFormSaving}
+              />
+            )}
+
+            {sheet.kind === 'void' && (
+              <VoidRequestForm
+                key={sheet.item.id}
+                item={sheet.item}
+                // Máy khác đã xin món này trước thì server vẫn trả ok: tải lại để thẻ hiện đúng số đang xin.
+                onSaved={() => void finish().catch((e) => console.warn(e))}
+                onSavingChange={setFormSaving}
               />
             )}
 
@@ -383,6 +392,61 @@ export default function TablesClient({
         </Dialog>
       )}
     </div>
+  )
+}
+
+/** Các lượt gọi trong thẻ bàn, mỗi món một dòng. Nhân viên chỉ XIN huỷ được — bỏ món là việc của POS. */
+function OrderList({ session, disabled, onRequestVoid }: {
+  session: OpenTableSession
+  disabled: boolean
+  onRequestVoid: (order: SessionOrderRow, item: SessionOrderItem) => void
+}) {
+  return (
+    <ul className="mb-3 space-y-2 border-t border-border pt-2">
+      {session.orders.map((o) => (
+        <li key={o.id} className="text-[13px]">
+          <p className="text-muted tabular">
+            {gio(o.created_at)} · {staffOrderStatusLabel(o.status, o.order_source, STATUS_LABEL)}
+            {o.payment_received_at && ' ✓'}
+          </p>
+          {o.items.length === 0 ? (
+            <p className="text-foreground/80">Không có món</p>
+          ) : (
+            <ul>
+              {o.items.map((it) => {
+                const pending = pendingVoid(it)
+                const cancelled = it.void_type === 'cancelled'
+                const gift = !cancelled && (it.void_type === 'gift' || it.is_gift)
+                const rejected = !it.void_type && it.void_request?.status === 'rejected'
+                // Phiên hết hạn (needs_review): thu ngân xử lý, không xin huỷ ở đây.
+                const canAsk = !session.needs_review && canRequestVoid(o, it)
+                return (
+                  <li key={it.id} className="flex min-h-11 items-center justify-between gap-2 py-0.5">
+                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                      <p className={cancelled ? 'text-muted line-through' : 'text-foreground/80'}>{it.name} ×{it.quantity}</p>
+                      {rejected && <p className="text-error-text">Không được duyệt</p>}
+                    </div>
+                    {cancelled && <span className="shrink-0 text-muted">Đã huỷ</span>}
+                    {gift && <span className="shrink-0 text-muted">Tặng</span>}
+                    {!it.void_type && pending && <span className="shrink-0 font-medium text-foreground tabular">Đang xin huỷ ×{pending.quantity}</span>}
+                    {canAsk && (
+                      <Button
+                        className="shrink-0 md:min-h-11"
+                        aria-label={`${rejected ? 'Xin lại' : 'Xin'} huỷ ${it.name}`}
+                        disabled={disabled}
+                        onClick={() => onRequestVoid(o, it)}
+                      >
+                        {rejected ? 'Xin lại' : 'Xin huỷ'}
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
