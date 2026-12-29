@@ -2,6 +2,9 @@
 
 Test trên **Bảo Lương** bằng bản web của nhánh: http://localhost:3100. Xong thì **bỏ bàn** test, không cần thu tiền.
 
+Trên điện thoại thật thì mở link này thay cho localhost:3100 (hỏi đăng nhập Vercel trước, rồi đăng nhập MEVO):
+https://mevo-git-feat-yg-dot-3-do-duc-tus-projects.vercel.app
+
 **Chuẩn bị hai màn cạnh nhau:**
 - **Điện thoại nhân viên:** http://localhost:3100/staff/tables, tài khoản **nhân viên phục vụ** Bảo Lương. Mở trên máy tính thì dùng một
   cửa sổ ẩn danh, thu hẹp lại.
