@@ -25,6 +25,8 @@ export default function ServiceCallBar({ storeId, initialRequests, initialError 
   const [busyId, setBusyId] = useState<string | null>(null)
   const busy = useRef(false)
   const refresh = useRef(() => {})
+  // Trang tự làm mới đưa mảng mới xuống: dựng lại bộ nghe lúc đó có thể nuốt mất tiếng chuông của lượt vừa gọi.
+  const [baseline] = useState(initialError ? null : initialRequests)
 
   // Kiểu chuông "Báo liên tục": không còn ai gọi thì im.
   useEffect(() => { if (requests.length === 0) stopBell() }, [requests.length])
@@ -32,7 +34,7 @@ export default function ServiceCallBar({ storeId, initialRequests, initialError 
   useEffect(() => {
     const watcher = watchStaffCalls({
       client: createClient(), storeId,
-      initial: initialError ? null : initialRequests,
+      initial: baseline,
       onRows: setRequests, onError: setError,
       onNew: () => {
         playBell()
@@ -42,7 +44,7 @@ export default function ServiceCallBar({ storeId, initialRequests, initialError 
     })
     refresh.current = () => void watcher.refresh()
     return () => watcher.dispose()
-  }, [storeId, initialRequests, initialError])
+  }, [storeId, baseline])
 
   const resolve = async (id: string) => {
     if (busy.current) return

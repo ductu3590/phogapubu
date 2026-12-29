@@ -13,17 +13,19 @@ export function useServiceRequests(storeId: string, initialRequests: ServiceRequ
   const [error, setError] = useState(initialError)
   const [busyId, setBusyId] = useState<string | null>(null)
   const refresh = useRef(() => {})
+  // Trang tự làm mới đưa mảng mới xuống: dựng lại bộ nghe lúc đó có thể nuốt mất tiếng chuông của lượt vừa gọi.
+  const [baseline] = useState(initialError ? null : initialRequests)
   const busy = useRef(false)
 
   useEffect(() => {
     const watcher = watchStaffCalls({
       client: createClient(), storeId,
-      initial: initialError ? null : initialRequests,
+      initial: baseline,
       onRows: setRequests, onError: setError, onNew: () => playBell(),
     })
     refresh.current = () => void watcher.refresh()
     return () => watcher.dispose()
-  }, [storeId, initialRequests, initialError])
+  }, [storeId, baseline])
 
   /** Trả lỗi (nếu có). Chỉ ảnh chụp server sau RPC thành công mới gỡ thẻ, không gỡ tại chỗ. */
   const resolve = useCallback(async (id: string): Promise<string | null> => {

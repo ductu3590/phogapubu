@@ -3,7 +3,7 @@
 set -uo pipefail
 export MSYS_NO_PATHCONV=1; H="$(cd "$(dirname "$0")" && pwd)"; bash "$H/dung-may.sh" d >/dev/null 2>&1
 s() { docker exec -i -e PGPASSWORD=thu-tai-noi-bo mevo-tai-d-db psql -h 127.0.0.1 -U "${U:-postgres}" -d postgres -v ON_ERROR_STOP=1 -Atq "$@"; }
-U=supabase_admin s < "$H/du-lieu.sql" >/dev/null; s < "$H/lop-doc-moi.sql" >/dev/null || { echo "HỎNG: nạp SQL"; exit 1; }
+U=supabase_admin s < "$H/du-lieu.sql" >/dev/null || { echo "HỎNG: nạp dữ liệu"; exit 1; }
 Q=10000000-0000-0000-0000-000000000001; NG=20000000-0000-0000-0000-000000000001; LA=20000000-0000-0000-0000-000000000009
 s >/dev/null <<SQL
 insert into auth.users(id,aud,role,email) values ('$LA','authenticated','authenticated','la@thu.test');

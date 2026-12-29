@@ -2,6 +2,8 @@
 # Dựng MỘT máy Supabase giả lập gói Free (Nano) trong Docker để thử tải. Không bao giờ nối tới máy chủ thật.
 #   bash scripts/thu-tai/dung-may.sh <a|b|c>        dựng + nạp toàn bộ migration đã commit
 #   bash scripts/thu-tai/dung-may.sh <a|b|c> xoa    xoá sạch máy đó
+#   DEN=169 …  chỉ nạp migration tới số đó (cách a, b: máy chủ chưa có lớp đọc mới)
+#   CONG=55440 …  mở http://127.0.0.1:55440 như địa chỉ Supabase, để chạy admin-web thật nối vào máy thử
 # RAM / đĩa / chip của Postgres + PostgREST + Auth bị khoá CHUNG trong một cgroup, như chung một máy Nano.
 # Realtime để ngoài: trên Supabase thật nó chạy ở cụm máy riêng, chỉ phần truy vấn của nó rơi vào Postgres.
 set -euo pipefail
@@ -16,7 +18,7 @@ R=public.ecr.aws/supabase
 PG=supabase/postgres:17.6.1.178; REST=$R/postgrest:v16.7; AUTH=$R/gotrue:v2.199.0; RT=$R/realtime:v2.191.0
 root() { docker run --rm --privileged --pid=host alpine:latest nsenter -t 1 -m -- sh -c "$1"; }
 xoa() {
-  for c in db rest auth rt sim; do docker rm -f -v "$P-$c" >/dev/null 2>&1 || true; done
+  for c in db rest auth rt sim cong; do docker rm -f -v "$P-$c" >/dev/null 2>&1 || true; done
   docker network rm "$P" >/dev/null 2>&1 || true
   root "rmdir /sys/fs/cgroup/$CG 2>/dev/null; true"
 }
@@ -51,11 +53,15 @@ docker run -d --name "$P-rt" --network "$P" --network-alias realtime-dev.rt \
   -e DNS_NODES="''" -e RLIMIT_NOFILE=10000 -e APP_NAME=realtime -e SEED_SELF_HOST=true -e RUN_JANITOR=true -e DB_POOL_SIZE=5 "$RT" >/dev/null
 for _ in $(seq 60); do q -Atc "select 1 from auth.users limit 0; select 1 from pg_proc p join pg_namespace n on n.oid=pronamespace where nspname='realtime' and proname='send'" 2>/dev/null | grep -q 1 && break; sleep 1; done
 # Migration đúng từng byte đã commit (Windows đổi LF→CRLF lúc checkout, làm hỏng chuỗi neo).
-git -c core.autocrlf=false archive HEAD supabase/migrations | docker exec -i "$P-db" tar -x -C /tmp
-docker exec -e PGPASSWORD=$PW -e LC_ALL=C "$P-db" bash -c 'cd /tmp/supabase/migrations; n=0; for f in $(ls | LC_ALL=C sort); do o=$(psql -U postgres -h 127.0.0.1 -d postgres -v ON_ERROR_STOP=1 -q -f $f 2>&1 >/dev/null) || { echo "HỎNG $f"; echo "$o" | tail -15; exit 1; }; n=$((n+1)); done; echo "nạp $n migration"'
+git -C "$(git rev-parse --show-toplevel)" -c core.autocrlf=false archive HEAD supabase/migrations | docker exec -i "$P-db" tar -x -C /tmp
+docker exec -e PGPASSWORD=$PW -e LC_ALL=C -e DEN="${DEN:-9999}" "$P-db" bash -c 'cd /tmp/supabase/migrations; n=0; for f in $(ls | LC_ALL=C sort); do s=${f%%[!0-9]*}; [ "$((10#${s:-0}))" -gt "$DEN" ] && continue; o=$(psql -U postgres -h 127.0.0.1 -d postgres -v ON_ERROR_STOP=1 -q -f $f 2>&1 >/dev/null) || { echo "HỎNG $f"; echo "$o" | tail -15; exit 1; }; n=$((n+1)); done; echo "nạp $n migration"'
 docker run -d --name "$P-rest" --network "$P" --network-alias rest --cgroup-parent "/$CG" \
   -e "PGRST_DB_URI=postgres://authenticator:$PW@db:5432/postgres" -e PGRST_DB_SCHEMAS=public -e PGRST_DB_EXTRA_SEARCH_PATH=public,extensions \
   -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET=$SECRET -e PGRST_DB_POOL=10 "$REST" >/dev/null
+if [[ -n "${CONG:-}" ]]; then
+  H="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
+  docker run -d --name "$P-cong" --network "$P" -p "127.0.0.1:$CONG:8000" -v "$H/cong.mjs:/cong.mjs:ro" --entrypoint node "$R/studio:2026.11.30-sha-2135b29" /cong.mjs >/dev/null
+fi
 # Khoá cỡ máy SAU khi nạp xong cho nhanh; số đo chỉ tính từ lúc đã khoá.
 root "cd /sys/fs/cgroup/$CG; for d in 8:32 8:48; do echo \"\$d rbps=$BPS wbps=$BPS riops=$IOPS wiops=$IOPS\" > io.max; done;
   echo $((SWAP_MB*1048576)) > memory.swap.max; echo $((RAM_MB*1048576)) > memory.max; echo '$(awk "BEGIN{print int($CPU*100000)}") 100000' > cpu.max; grep . memory.max memory.swap.max cpu.max io.max; cat cgroup.procs | wc -l; ls -d */ "

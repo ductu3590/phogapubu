@@ -99,13 +99,13 @@ async function mayMoi(n, loai) {
   const hien = () => hienPhien(may, loai, m.phien)
   const taiHet = async () => {
     const t = await rpc(tok, 'pos_changes_since', { p_store_id: Q1, p_cursor: null }); if (!t.data) return
-    const r = await rpc(tok, 'read_open_sessions', { p_store_id: Q1, p_session_ids: null }); if (!r.data) return
+    const [r] = await Promise.all([rpc(tok, 'list_open_table_sessions', { p_store_id: Q1 }), rpc(tok, 'get_public_store_workflow', { p_store_id: Q1 })]); if (!r.data) return
     conTro = t.data.cursor; m.phien = r.data; hien()
   }
   const phu = { goi: () => rpc(tok, 'list_open_service_requests', { p_store_id: Q1 }),
     dat_ban: () => loai === 'pos' ? Promise.all([rpc(tok, 'list_reservation_queue', khoangDat()), rpc(tok, 'list_reservation_customer_calls', { p_store_id: Q1 })]) : banDat(tok),
     dat_mon: () => loai === 'pos' && rpc(tok, 'list_reservation_preorder_queue', { p_store_id: Q1 }), ca: () => loai === 'pos' && rpc(tok, 'get_open_cash_shift', { p_store_id: Q1 }),
-    in: () => loai === 'pos' && rpc(tok, 'get_print_status', { p_store_id: Q1 }), so_do: () => rpc(tok, 'get_public_store_workflow', { p_store_id: Q1 }), thuc_don: () => 0 }
+    in: () => loai === 'pos' && rpc(tok, 'get_print_status', { p_store_id: Q1 }), so_do: () => loai === 'pos' && rpc(tok, 'pos_get_floor_layout', {}), thuc_don: () => 0 }
   const lam = async () => {
     if (dang) return; dang = true
     try { while (viec.size && chay) {
@@ -130,8 +130,8 @@ async function mayMoi(n, loai) {
   m.dut = async () => { m.mat = true; noiDuoc = false; await sock.removeChannel(ch) }; m.lai = () => { m.mat = false; nghe() }
   nghe()
   let dem = Math.floor(Math.random() * 5); lap(3000, () => { if (!noiDuoc || ++dem % 5 === 0) hoi() })     // 15 giây; mất tín hiệu: 3 giây
-  lap(60000, () => { phu.dat_ban(); if (loai === 'pos') phu.in() })                                          // việc đổi theo GIỜ, không theo dữ liệu
-  lap(300000, () => { taiHet(); phu.goi(); if (loai === 'pos') { phu.dat_mon(); phu.ca() } })                  // lưới an toàn 5 phút
+  lap(60000, () => { phu.dat_ban(); if (loai === 'pos') { phu.dat_mon(); phu.in() } })                                          // việc đổi theo GIỜ, không theo dữ liệu
+  lap(300000, () => { taiHet(); phu.goi(); if (loai === 'pos') { phu.ca(); phu.so_do() } })                  // lưới an toàn 5 phút
   for (const k of ['goi', 'dat_ban', 'dat_mon', 'ca', 'in', 'so_do']) phu[k]()
   m.taiHet = taiHet
 }
