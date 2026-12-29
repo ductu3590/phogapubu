@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildWorkQueue, countByFilter, isReviewableOrder, orderRound, waitLabel } from './pos-work-queue'
+import { bellIds, buildWorkQueue, countByFilter, isReviewableOrder, orderRound, waitLabel } from './pos-work-queue'
 import type { TimelineBar } from './pos-timeline'
 
 const NOW = Date.parse('2026-10-03T12:15:00Z')
@@ -124,5 +124,49 @@ describe('gộp gọi nhắc khách vào thẻ đặt bàn', () => {
   it('không thấy đặt bàn tương ứng → giữ thẻ gọi nhắc riêng', () => {
     const items = buildWorkQueue({ ...empty, customerCalls: [{ taskId: 'c1', reservationId: 'x', arrivalAt: ago(-60), dueAt: ago(1) }] })
     expect(items.map((i) => i.kind)).toEqual(['customer-call'])
+  })
+})
+
+describe('xin huỷ món', () => {
+  const voidReq = (id: string, minutes: number, status: 'pending' | 'rejected' = 'pending') => ({
+    id, quantity: 2, reason: 'Khách đổi ý', status, requested_at: ago(minutes), requested_by_name: 'Lan',
+  })
+  const asking = (over: { status?: string } = {}) => ({
+    session_id: 's1', status: 'open', table_number: 'Bàn 1', ...over,
+    orders: [
+      { id: 'o1', status: 'confirmed', created_at: ago(30), order_source: 'staff', items: [
+        { id: 'i1', void_request: voidReq('v1', 2) },
+        { id: 'i2', void_request: voidReq('v2', 9) },
+        { id: 'i3', void_request: voidReq('v3', 9, 'rejected') },
+        { id: 'i4', void_request: null },
+        { id: 'i5' },
+      ] },
+      { id: 'o2', status: 'pending', created_at: ago(1), order_source: 'staff', items: [{ id: 'i6' }] },
+    ],
+  })
+
+  it('mỗi yêu cầu chờ đúng một thẻ, sau lượt món, chờ lâu lên trước; bị từ chối thì không', () => {
+    const items = buildWorkQueue({
+      ...empty,
+      sessions: [asking()],
+      reservations: [{ reservationId: 'late', status: 'confirmed', arrivalAt: ago(25), sessionId: null }],
+      reservationBars: new Map([['late', bar({ state: 'late', lateMinutes: 25, conflict: true })]]),
+    })
+    expect(items.map((i) => i.key)).toEqual(['order:o2', 'void:v2', 'void:v1', 'res:late'])
+    expect(items[2]).toEqual({
+      kind: 'void', key: 'void:v1', filter: 'orders', tone: 'critical', since: NOW - 2 * 60_000,
+      sessionId: 's1', orderId: 'o1', itemId: 'i1', requestId: 'v1',
+    })
+    expect(countByFilter(items)).toEqual({ all: 4, orders: 3, calls: 0, booking: 1 })
+  })
+
+  it('phiên không còn mở thì không có thẻ, không kêu chuông', () => {
+    const closed = asking({ status: 'closed' })
+    expect(buildWorkQueue({ ...empty, sessions: [closed] })).toEqual([])
+    expect(bellIds([closed])).toEqual(new Set())
+  })
+
+  it('chuông: đơn chờ duyệt và yêu cầu huỷ đang chờ', () => {
+    expect(bellIds([asking()])).toEqual(new Set(['o2', 'v1', 'v2']))
   })
 })

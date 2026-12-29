@@ -16,15 +16,18 @@ export default function VoidReasonDialog({ item, type, busy, onClose, onSubmit }
   busy: boolean
   onClose: () => void
   /** ok thì đóng hộp; lỗi thì hiện ngay trong hộp, giữ lý do đã chọn. */
-  onSubmit: (reason: string) => Promise<BillEditResult>
+  onSubmit: (reason: string, print: boolean) => Promise<BillEditResult>
 }) {
   const [choice, setChoice] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const [pressed, setPressed] = useState<'silent' | 'print'>('silent')
   const edit = useBillEdit(busy, onClose)
 
-  const submit = () => {
+  const submit = (print: boolean) => {
     const reason = resolveReason(choice, note)
-    if (reason) void edit.run(() => onSubmit(reason))
+    if (!reason || edit.sending) return
+    setPressed(print ? 'print' : 'silent')
+    void edit.run(() => onSubmit(reason, print))
   }
 
   return (
@@ -34,7 +37,7 @@ export default function VoidReasonDialog({ item, type, busy, onClose, onSubmit }
       choice={choice}
       note={note}
       error={edit.error}
-      sending={edit.sending}
+      sending={edit.sending ? pressed : null}
       busy={busy}
       onChoose={(r) => { setChoice(r); edit.clearError() }}
       onNote={(text) => { setNote(text); edit.clearError() }}
@@ -51,14 +54,15 @@ export function VoidReasonView({ item, type, choice, note, error, sending, busy,
   choice: string | null
   note: string
   error: string | null
-  sending: boolean
+  /** Nút nào đang gửi. */
+  sending: 'silent' | 'print' | null
   busy: boolean
   onChoose: (choice: string) => void
   onNote: (note: string) => void
-  onSubmit: () => void
+  onSubmit: (print: boolean) => void
   onClose: () => void
 }) {
-  const locked = busy || sending
+  const locked = busy || sending !== null
   const reason = resolveReason(choice, note)
   const label = type === 'cancelled' ? 'Bỏ món' : 'Tặng món'
 
@@ -72,9 +76,14 @@ export function VoidReasonView({ item, type, choice, note, error, sending, busy,
         <>
           {error && <p role="alert" className="w-full rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-sm text-critical">{error}</p>}
           <Button onClick={onClose} disabled={locked}>Huỷ</Button>
-          <Button variant={type === 'cancelled' ? 'danger' : 'primary'} isLoading={sending} disabled={!reason || (busy && !sending)} onClick={onSubmit}>
+          <Button variant={type === 'cancelled' ? 'danger' : 'primary'} isLoading={sending === 'silent'} disabled={!reason || (locked && sending !== 'silent')} onClick={() => onSubmit(false)}>
             {label}
           </Button>
+          {type === 'cancelled' && (
+            <Button variant="danger" isLoading={sending === 'print'} disabled={!reason || (locked && sending !== 'print')} onClick={() => onSubmit(true)}>
+              Bỏ &amp; in phiếu huỷ
+            </Button>
+          )}
         </>
       }
     >
@@ -85,7 +94,7 @@ export function VoidReasonView({ item, type, choice, note, error, sending, busy,
         locked={locked}
         onChoose={onChoose}
         onNote={onNote}
-        onEnter={onSubmit}
+        onEnter={() => onSubmit(false)}
       />
     </Dialog>
   )

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   requireOwner: vi.fn(),
   rpc: vi.fn(),
+  from: vi.fn(),
+  getSession: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/operator', () => ({
@@ -10,10 +12,10 @@ vi.mock('@/lib/auth/operator', () => ({
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ rpc: mocks.rpc })),
+  createClient: vi.fn(async () => ({ rpc: mocks.rpc, from: mocks.from, auth: { getSession: mocks.getSession } })),
 }))
 
-const { addManualItems, rejectOrder, voidOrderItem, walkInOrder } = await import('./pos-order')
+const { addManualItems, rejectOrder, setOrderItemQuantity, voidOrderItem, walkInOrder } = await import('./pos-order')
 
 describe('rejectOrder', () => {
   beforeEach(() => {
@@ -75,6 +77,47 @@ describe('voidOrderItem', () => {
       p_void_type: 'gift',
       p_reason: 'a'.repeat(200),
     })
+  })
+})
+
+describe('setOrderItemQuantity: tìm lần sửa vừa lưu để in phiếu huỷ', () => {
+  const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const token = `${b64url({ alg: 'HS256' })}.${b64url({ sub: 'u1' })}.chu-ky`
+  const query = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn() }
+  const saved = { ok: true, orderId: 'o1', totalAmount: 45_000, alreadyApplied: false }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.requireOwner.mockResolvedValue('store-1')
+    mocks.rpc.mockResolvedValue({ data: { order_id: 'o1', total_amount: 45_000 }, error: null })
+    mocks.getSession.mockResolvedValue({ data: { session: { access_token: token } } })
+    for (const step of [query.select, query.eq, query.order, query.limit]) step.mockReturnValue(query)
+    query.maybeSingle.mockResolvedValue({ data: { id: 'c9' }, error: null })
+    mocks.from.mockReturnValue(query)
+  })
+
+  it('trả id dòng mới nhất của món, do chính người này sửa, đúng số mới', async () => {
+    await expect(setOrderItemQuantity('i1', 3, 'Khách gọi nhầm')).resolves.toEqual({ ...saved, changeId: 'c9' })
+    expect(mocks.from).toHaveBeenCalledWith('order_item_quantity_changes')
+    expect(query.eq.mock.calls).toEqual([['order_item_id', 'i1'], ['changed_by', 'u1'], ['new_quantity', 3]])
+    expect(query.order).toHaveBeenCalledWith('changed_at', { ascending: false })
+    expect(query.limit).toHaveBeenCalledWith(1)
+  })
+
+  it.each([
+    ['không thấy dòng nào', () => query.maybeSingle.mockResolvedValue({ data: null, error: null })],
+    ['DB báo lỗi', () => query.maybeSingle.mockResolvedValue({ data: null, error: { message: 'timeout' } })],
+    ['đọc ném lỗi', () => query.maybeSingle.mockRejectedValue(new Error('fetch failed'))],
+    ['không biết ai đang đăng nhập', () => mocks.getSession.mockResolvedValue({ data: { session: null } })],
+  ])('%s: số lượng vẫn là đã lưu, changeId null', async (_name, arrange) => {
+    arrange()
+    await expect(setOrderItemQuantity('i1', 3, 'Khách gọi nhầm')).resolves.toEqual({ ...saved, changeId: null })
+  })
+
+  it('RPC từ chối: trả lỗi, không đọc lịch sử', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'Bill này không còn được điều chỉnh' } })
+    await expect(setOrderItemQuantity('i1', 3, 'x')).resolves.toEqual({ ok: false, error: 'Bill này không còn được điều chỉnh' })
+    expect(mocks.from).not.toHaveBeenCalled()
   })
 })
 

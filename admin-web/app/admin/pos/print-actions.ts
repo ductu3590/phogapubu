@@ -1,18 +1,25 @@
+import { BILL_EDIT_CONNECTION_ERROR } from '@/lib/pos-bill-history'
 import type { PrintRequest } from '@/lib/print/print-request'
 
 type PrintResult = { ok: true } | { ok: false; error: string }
+type PrintDocument = (req: PrintRequest) => Promise<PrintResult>
 
-/** Thu ngân thêm món rồi chọn in: chỉ phiếu bếp của lượt đó. Trả câu lỗi hoặc null — không ném, món đã lưu rồi. */
-export async function printAddedItems(
-  orderId: string,
-  printDocument: (req: PrintRequest) => Promise<PrintResult>,
-): Promise<string | null> {
+/** In sau khi việc chính đã lưu: trả câu lỗi hoặc null, không ném. */
+async function printError(req: PrintRequest, printDocument: PrintDocument): Promise<string | null> {
   try {
-    const result = await printDocument({ kind: 'order', orderId, slip: 'kitchen' })
+    const result = await printDocument(req)
     return result.ok ? null : result.error
   } catch (e) {
     return e instanceof Error ? e.message : 'Không in được phiếu'
   }
+}
+
+/** Thu ngân thêm món rồi chọn in: chỉ phiếu bếp của lượt đó. Trả câu lỗi hoặc null — không ném, món đã lưu rồi. */
+export async function printAddedItems(
+  orderId: string,
+  printDocument: PrintDocument,
+): Promise<string | null> {
+  return printError({ kind: 'order', orderId, slip: 'kitchen' }, printDocument)
 }
 
 /** Nút "In lại" của một lượt: lượt thu ngân thêm tay chỉ có phiếu bếp, lượt khác in lại đủ như cũ. */
@@ -33,17 +40,41 @@ export async function confirmAndPrint(
   orderId: string,
   deps: {
     confirmOrder: (orderId: string) => Promise<{ ok: true; already: boolean } | { ok: false; error: string }>
-    printDocument: (req: PrintRequest) => Promise<PrintResult>
+    printDocument: PrintDocument
   },
 ): Promise<{ ok: false; error: string } | { ok: true; already: boolean; printError: string | null }> {
   const res = await deps.confirmOrder(orderId)
   if (!res.ok) return { ok: false, error: res.error }
-  let printError: string | null = null
-  try {
-    const p = await deps.printDocument({ kind: 'order', orderId })
-    if (!p.ok) printError = p.error
-  } catch (e) {
-    printError = e instanceof Error ? e.message : 'Không in được phiếu'
-  }
-  return { ok: true, already: res.already, printError }
+  return { ok: true, already: res.already, printError: await printError({ kind: 'order', orderId }, deps.printDocument) }
+}
+
+/** Duyệt yêu cầu huỷ món rồi in phiếu huỷ (nếu chọn). Duyệt lỗi → không in; in lỗi → vẫn ok kèm printError. */
+export async function decideAndPrint(
+  requestId: string,
+  print: boolean,
+  deps: {
+    decideItemVoid: (requestId: string, approve: boolean) => Promise<{ ok: true; orderItemId: string; changeId: string | null } | { ok: false; error: string }>
+    printDocument: PrintDocument
+  },
+): Promise<{ ok: false; error: string } | { ok: true; printError: string | null }> {
+  // Server action tự nó không ném, nhưng mất mạng giữa trình duyệt và máy chủ thì có.
+  const res = await deps.decideItemVoid(requestId, true).catch(() => ({ ok: false as const, error: BILL_EDIT_CONNECTION_ERROR }))
+  if (!res.ok) return { ok: false, error: res.error }
+  return { ok: true, printError: print ? await printVoidSlip(res.orderItemId, res.changeId, deps.printDocument) : null }
+}
+
+/** In phiếu huỷ: changeId null = bỏ cả dòng. Trả câu lỗi hoặc null. */
+export function printVoidSlip(orderItemId: string, changeId: string | null, printDocument: PrintDocument): Promise<string | null> {
+  return printError({ kind: 'void_slip', orderItemId, changeId }, printDocument)
+}
+
+/** Phiếu huỷ của một lần giảm số lượng. Không biết lần nào thì thôi: in với changeId null ra phiếu huỷ CẢ dòng. */
+export async function printQuantityCut(orderItemId: string, changeId: string | null, printDocument: PrintDocument): Promise<string | null> {
+  if (!changeId) return 'không tìm thấy lần giảm số lượng vừa lưu'
+  return printVoidSlip(orderItemId, changeId, printDocument)
+}
+
+/** Câu báo khi món đã huỷ mà phiếu không ra. */
+export function voidSlipFailure(error: string): string {
+  return `Đã huỷ món nhưng chưa in được phiếu huỷ: ${error.replace(/\.$/, '')}. Nhớ báo bếp.`
 }

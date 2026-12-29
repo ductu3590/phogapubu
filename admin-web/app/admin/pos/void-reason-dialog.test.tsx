@@ -23,21 +23,23 @@ describe('VoidReasonDialog', () => {
     expect(html).toContain('aria-pressed="false"')
     expect(html).not.toContain('aria-pressed="true"')
     expect(html).toMatch(lockedButton('Bỏ món'))
+    expect(html).toMatch(lockedButton('Bỏ &amp; in phiếu huỷ'))
     expect(html).not.toContain('<input')
   })
 
-  it('tặng món: lý do tặng, nút Tặng món', () => {
+  it('tặng món: lý do tặng, nút Tặng món, không có nút in', () => {
     const html = render('gift')
     expect(html).toContain('Tặng món: Lạc rang ×1')
     for (const r of [...GIFT_REASONS, 'Lý do khác…']) expect(html).toContain(r)
     expect(html).not.toContain('Hết đồ')
     expect(html).toMatch(lockedButton('Tặng món'))
+    expect(html).not.toContain('phiếu huỷ')
   })
 })
 
 describe('VoidReasonView khi lưu không được', () => {
-  const view = (error: string | null) => renderToStaticMarkup(
-    <VoidReasonView item={item} type="cancelled" choice="Hết đồ" note="" error={error} sending={false} busy={false}
+  const view = (error: string | null, sending: 'silent' | 'print' | null = null) => renderToStaticMarkup(
+    <VoidReasonView item={item} type="cancelled" choice="Hết đồ" note="" error={error} sending={sending} busy={sending !== null}
       onChoose={vi.fn()} onNote={vi.fn()} onSubmit={vi.fn()} onClose={vi.fn()} />,
   )
 
@@ -49,5 +51,13 @@ describe('VoidReasonView khi lưu không được', () => {
 
   it('không lỗi thì không có hộp báo', () => {
     expect(view(null)).not.toContain('role="alert"')
+  })
+
+  it('đang lưu: nút vừa bấm quay, nút kia khoá', () => {
+    expect(view(null)).not.toMatch(lockedButton('Bỏ &amp; in phiếu huỷ'))
+    expect(view(null, 'silent')).toMatch(lockedButton('Bỏ &amp; in phiếu huỷ'))
+    expect(view(null, 'silent')).toMatch(/aria-busy="true"[^>]*>(?:(?!<\/button>)[^])*Bỏ món</)
+    expect(view(null, 'print')).toMatch(lockedButton('Bỏ món'))
+    expect(view(null, 'print')).toMatch(/aria-busy="true"[^>]*>(?:(?!<\/button>)[^])*Bỏ &amp; in phiếu huỷ</)
   })
 })

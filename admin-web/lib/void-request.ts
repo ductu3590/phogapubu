@@ -11,7 +11,7 @@ export type VoidRequest = {
   requested_by_name: string | null
 }
 
-export function pendingVoid(item: SessionOrderItem): VoidRequest | null {
+export function pendingVoid(item: Pick<SessionOrderItem, 'void_request'>): VoidRequest | null {
   return item.void_request?.status === 'pending' ? item.void_request : null
 }
 
