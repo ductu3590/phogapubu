@@ -8,7 +8,10 @@ Mở hai cửa sổ trên máy tính này (điện thoại không vào được 
 - **Cửa sổ nhân viên** (Chrome ẩn danh, Ctrl+Shift+N): http://localhost:3055/staff/order, đăng nhập `nguoi3@thu.test`
 - Mật khẩu cả hai ghi ở dòng `MK=` trong `scripts/thu-tai/web.sh`
 
-Trang không mở được thì chạy lại: `bash scripts/thu-tai/mo-thu.sh` (khoảng 2 phút, dữ liệu mẫu làm mới từ đầu).
+Trang không mở được thì mở Docker Desktop rồi chạy lệnh này trong PowerShell (khoảng 2 phút, dữ liệu mẫu làm mới từ đầu, để nguyên cửa sổ đó):
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" D:/Code/mevo/.claude/worktrees/lop-doc-moi/scripts/thu-tai/mo-thu.sh
+```
 
 ## Test 1 — Gọi món qua lại
 1. Cửa sổ nhân viên: chọn bàn B01, gọi một món, gửi.
