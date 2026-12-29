@@ -3,6 +3,11 @@
 --     bỏ → khôi phục → bỏ lại là hai lần, ra hai phiếu.
 --   • print_jobs nhận thêm kind 'void_slip'. Không vá hàm nào đang chạy.
 
+BEGIN;
+-- Đổi ràng buộc ở cuối file cần khoá độc quyền print_jobs. Chờ quá 3 giây thì bỏ cả mig rồi chạy lại: lệnh ALTER đang chờ
+-- khoá chặn mọi lượt hỏi việc của phần mềm in xếp sau nó.
+SET LOCAL lock_timeout = '3s';
+
 CREATE FUNCTION public.get_void_slip(p_order_item_id uuid, p_change_id uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -82,13 +87,12 @@ $function$;
 REVOKE ALL ON FUNCTION public.get_void_slip(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_void_slip(uuid, uuid) TO authenticated;
 
--- Đổi ràng buộc cần khoá độc quyền print_jobs. Để CUỐI file cho khoá giữ ngắn nhất; chờ quá 3 giây thì bỏ cả mig rồi
--- chạy lại, vì lệnh ALTER đang chờ khoá chặn mọi lượt hỏi việc của phần mềm in xếp sau nó.
-SET lock_timeout = '3s';
+-- Khoá giữ tới lúc COMMIT nên để lệnh này CUỐI file.
 ALTER TABLE public.print_jobs
   DROP CONSTRAINT print_jobs_kind_check,
   ADD CONSTRAINT print_jobs_kind_check
     CHECK (kind IN ('kitchen_ticket', 'table_slip', 'bill', 'day_report', 'shift_report', 'test', 'void_slip'));
-RESET lock_timeout;
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;

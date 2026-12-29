@@ -3,11 +3,20 @@
 --     Không lưu phiên: đơn có thể dời sang mâm khác, đọc phiên qua đơn.
 --   • request_item_void (mọi vai của quán) · decide_item_void (thu ngân, quản lý, chủ quán). Duyệt gọi lại
 --     pos_void_order_item / pos_set_order_item_quantity đang chạy, không tự tính tiền.
---   • Trigger trên order_items: thu ngân tự bỏ / tặng món đang có yêu cầu chờ thì yêu cầu đóng theo.
+--   • Trigger trên order_items: thu ngân tự bỏ / tặng món đang có yêu cầu chờ, hoặc tự giảm đủ số đang xin, thì yêu cầu
+--     đóng theo.
 -- Mig 166 cho POS và màn nhân viên đọc yêu cầu.
+--
+-- `pending` KHÔNG có nghĩa là "đang chờ ở POS": bill thu tiền, đơn huỷ hay bàn đóng rồi vẫn để lại dòng pending. Muốn
+-- biết yêu cầu nào còn chờ thì đọc qua list_open_table_sessions (mig 166), đừng đếm thẳng bảng này.
 --
 -- ⚠️ THỨ TỰ KHOÁ: MÓN → YÊU CẦU → PHIÊN → ĐƠN. Các RPC sửa bill (mig 132) khoá món → phiên → đơn và trigger đụng
 -- yêu cầu khi đang giữ món; khoá phiên trước món là deadlock.
+
+BEGIN;
+-- Khoá ngoại và trigger cần khoá stores, orders, order_items tới lúc COMMIT. Chờ quá 3 giây thì bỏ cả mig rồi chạy lại:
+-- lệnh đang chờ khoá chặn mọi lượt ghi đơn xếp sau nó.
+SET LOCAL lock_timeout = '3s';
 
 CREATE TABLE public.order_item_void_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -36,7 +45,7 @@ REVOKE ALL ON public.order_item_void_requests FROM anon, authenticated;
 GRANT SELECT ON public.order_item_void_requests TO authenticated;
 
 -- ============================================================
--- Trigger: món bị bỏ / tặng ở bất kỳ đường nào thì yêu cầu đang chờ đóng theo
+-- Trigger: món bị bỏ / tặng / giảm đủ số đang xin ở bất kỳ đường nào thì yêu cầu đang chờ đóng theo
 -- ============================================================
 CREATE FUNCTION public.close_item_void_request()
 RETURNS trigger
@@ -45,13 +54,15 @@ SECURITY DEFINER
 SET search_path = public
 AS $function$
 BEGIN
-  -- Bỏ món = đúng điều nhân viên xin; tặng món = không huỷ. Khôi phục món sau đó không làm yêu cầu sống lại.
+  -- Bỏ món, hoặc MỘT lần giảm từ số đang xin trở lên = đúng điều nhân viên xin (để chờ tiếp thì duyệt là trừ hai lần);
+  -- tặng món = không huỷ. Giảm ít hơn số xin thì vẫn chờ. Khôi phục món sau đó không làm yêu cầu sống lại.
   UPDATE public.order_item_void_requests
-     SET status = CASE WHEN NEW.void_type = 'cancelled' THEN 'approved' ELSE 'rejected' END,
+     SET status = CASE WHEN NEW.void_type IS NULL OR NEW.void_type = 'cancelled' THEN 'approved' ELSE 'rejected' END,
          decided_by = auth.uid(),
          decided_at = now()
    WHERE order_item_id = NEW.id
-     AND status = 'pending';
+     AND status = 'pending'
+     AND (NEW.void_type IS NOT NULL OR OLD.quantity - NEW.quantity >= quantity);
   RETURN NULL;
 END
 $function$;
@@ -59,9 +70,9 @@ $function$;
 REVOKE ALL ON FUNCTION public.close_item_void_request() FROM PUBLIC, anon, authenticated;
 
 CREATE TRIGGER close_item_void_request
-  AFTER UPDATE OF void_type ON public.order_items
+  AFTER UPDATE OF void_type, quantity ON public.order_items
   FOR EACH ROW
-  WHEN (OLD.void_type IS NULL AND NEW.void_type IS NOT NULL)
+  WHEN (OLD.void_type IS NULL AND (NEW.void_type IS NOT NULL OR NEW.quantity < OLD.quantity))
   EXECUTE FUNCTION public.close_item_void_request();
 
 -- ============================================================
@@ -78,6 +89,7 @@ DECLARE
   v_order public.orders%ROWTYPE;
   v_reason text := btrim(COALESCE(p_reason, ''), E' \t\r\n');
   v_lock_session uuid;
+  v_session public.table_sessions%ROWTYPE;
   v_workflow jsonb;
   v_request uuid;
 BEGIN
@@ -98,9 +110,11 @@ BEGIN
    WHERE order_item_id = v_item.id AND status = 'pending'
      FOR UPDATE;
   SELECT session_id INTO v_lock_session FROM public.orders WHERE id = v_item.order_id;
-  IF v_lock_session IS NOT NULL THEN
-    PERFORM 1 FROM public.table_sessions WHERE id = v_lock_session FOR UPDATE;
+  -- Dừng TRƯỚC khi khoá đơn: món đặt trước chưa có bàn được write_preorder_revision khoá đơn → món, ngược với ở đây.
+  IF v_lock_session IS NULL THEN
+    RAISE EXCEPTION 'Món này chưa gắn với bàn nào, không xin huỷ được';
   END IF;
+  SELECT * INTO v_session FROM public.table_sessions WHERE id = v_lock_session FOR UPDATE;
   SELECT * INTO v_order FROM public.orders WHERE id = v_item.order_id FOR UPDATE;
   -- Đơn vừa dời sang mâm khác giữa hai bước khoá → khoá đang giữ không phải phiên của đơn.
   IF v_order.session_id IS DISTINCT FROM v_lock_session THEN
@@ -113,6 +127,10 @@ BEGIN
     RAISE EXCEPTION 'Bạn không có quyền xin huỷ món';
   END IF;
 
+  -- Chỉ nhận ở bàn list_open_table_sessions còn trả về: đang mở, hoặc hết hạn còn nợ. Bàn khác thì không ai thấy yêu cầu.
+  IF (v_session.status = 'open' OR (v_session.status = 'closed' AND v_session.close_reason = 'expired')) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Bàn đã đóng, không xin huỷ được nữa';
+  END IF;
   -- Cùng điều kiện với các RPC sửa bill: xin được thì phải duyệt được.
   IF v_order.payment_received_at IS NOT NULL
     OR v_order.status = 'cancelled'
@@ -231,3 +249,5 @@ REVOKE ALL ON FUNCTION public.decide_item_void(uuid, boolean) FROM PUBLIC, anon,
 GRANT EXECUTE ON FUNCTION public.decide_item_void(uuid, boolean) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;

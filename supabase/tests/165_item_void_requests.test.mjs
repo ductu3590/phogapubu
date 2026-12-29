@@ -259,10 +259,39 @@ test('duyệt lần hai → lỗi "Yêu cầu này đã được xử lý"', asy
   assert.deepEqual(await storedItem(c), UNTOUCHED)
 })
 
-test('số lượng đã giảm dưới số xin → lỗi "Món đã thay đổi, xem lại bill", món giữ nguyên', async () => {
+test('thu ngân tự giảm đủ số đang xin → yêu cầu thành approved, duyệt sau đó báo lỗi, không trừ hai lần', async () => {
+  for (const [asked, left] of [[2, 3], [2, 1]]) {
+    const b = await bill()
+    const { request_id } = await ask(staff, b.item, asked)
+    await setQuantity(cashier, b.item, left)
+    const [request] = await requests(b)
+    assert.deepEqual([request.status, request.decided_by], ['approved', cashier])
+    assert.equal((await listedItem(b)).void_request, null)
+    await assert.rejects(decide(cashier, request_id, true), /Yêu cầu này đã được xử lý/)
+    assert.deepEqual(await storedItem(b), { ...UNTOUCHED, quantity: left })
+    // Phiếu huỷ (mig 167) tìm người xin theo thời điểm này
+    assert.equal(await value(`SELECT r.decided_at = c.changed_at AS value FROM order_item_void_requests r
+      JOIN order_item_quantity_changes c ON c.order_item_id = r.order_item_id WHERE r.id=$1`, [request_id]), true)
+  }
+})
+
+test('thu ngân tăng số lượng, hoặc sửa cột khác của món → yêu cầu vẫn chờ', async () => {
+  const b = await bill()
+  const { request_id } = await ask(staff, b.item, 1)
+  await setQuantity(cashier, b.item, 8)
+  await db.query("UPDATE order_items SET item_name='Bia tươi', quantity=quantity WHERE id=$1", [b.item])
+  assert.equal((await requests(b))[0].status, 'pending')
+  assert.notEqual((await decide(cashier, request_id, true)).change_id, null)
+  assert.equal((await storedItem(b)).quantity, 7)
+})
+
+test('giảm từng ít một, mỗi lần dưới số xin → vẫn chờ; còn ít hơn số xin thì duyệt lỗi, món giữ nguyên', async () => {
   const b = await bill()
   const { request_id } = await ask(staff, b.item, 3)
-  await setQuantity(cashier, b.item, 2)
+  for (const quantity of [4, 2]) {
+    await setQuantity(cashier, b.item, quantity)
+    assert.equal((await requests(b))[0].status, 'pending')
+  }
   await assert.rejects(decide(cashier, request_id, true), /Món đã thay đổi, xem lại bill/)
   assert.deepEqual(await storedItem(b), { ...UNTOUCHED, quantity: 2 })
   assert.equal((await requests(b))[0].status, 'pending')
@@ -409,6 +438,22 @@ test('bàn hết hạn còn nợ: vẫn xin và duyệt được như các RPC s
   assert.notEqual((await decide(cashier, request_id, true)).change_id, null)
   assert.equal((await storedItem(b)).quantity, 3)
   assert.equal((await listed(b.session)).status, 'closed')
+})
+
+test('không xin được món ở đơn không có bàn, hoặc bàn đã đóng không phải vì hết hạn', async () => {
+  const loose = await bill()
+  await db.query('UPDATE orders SET session_id=NULL WHERE id=$1', [loose.order])
+  await assert.rejects(ask(staff, loose.item, 1), /Món này chưa gắn với bàn nào, không xin huỷ được/)
+  assert.deepEqual(await requests(loose), [])
+
+  // Bỏ bàn (staff_reset) để lại đơn đang nấu: POS và màn nhân viên không còn thấy bàn này
+  for (const reason of ['staff_reset', null]) {
+    const closed = await bill({ status: 'cooking' })
+    await db.query("UPDATE table_sessions SET status='closed', close_reason=$2 WHERE id=$1", [closed.session, reason])
+    assert.equal(await listed(closed.session), undefined)
+    await assert.rejects(ask(staff, closed.item, 1), /Bàn đã đóng, không xin huỷ được nữa/)
+    assert.deepEqual(await requests(closed), [])
+  }
 })
 
 test('xoá món (sửa món đặt trước) thì yêu cầu đi theo, không chặn', async () => {

@@ -76,7 +76,7 @@ before(async () => {
     CREATE TABLE store_workflow_settings(store_id uuid PRIMARY KEY, kitchen_release_policy text, staff_order_release_policy text);
     CREATE TABLE menu_categories(id uuid PRIMARY KEY, store_id uuid NOT NULL, name text);
     CREATE TABLE tables(id uuid PRIMARY KEY, table_number text NOT NULL);
-    CREATE TABLE table_sessions(id uuid PRIMARY KEY, store_id uuid NOT NULL, status text NOT NULL, last_activity_at timestamptz);
+    CREATE TABLE table_sessions(id uuid PRIMARY KEY, store_id uuid NOT NULL, status text NOT NULL, close_reason text, last_activity_at timestamptz);
     CREATE TABLE session_tables(session_id uuid, table_id uuid, is_open boolean NOT NULL DEFAULT true);
     CREATE TABLE orders(
       id uuid PRIMARY KEY, store_id uuid NOT NULL, session_id uuid, table_id uuid, status text NOT NULL, order_source text NOT NULL,
@@ -149,6 +149,13 @@ test('một phần: số lượng = cũ − mới, khoá theo lần sửa, lý d
   const second = await setQuantity(cashier, b.item, 2)
   const later = await slip(cashier, b.item, second)
   assert.deepEqual([later.quantity, later.requested_by_name, later.decided_by_name], [1, null, 'Thu'])
+})
+
+test('thu ngân tự giảm đủ số nhân viên đang xin: phiếu của lần giảm đó ghi tên người xin', async () => {
+  const b = await bill()
+  await ask(staff, b.item, 2, 'Gọi thừa')
+  const got = await slip(cashier, b.item, await setQuantity(cashier, b.item, 3))
+  assert.deepEqual([got.quantity, got.requested_by_name, got.decided_by_name], [2, 'Lan', 'Thu'])
 })
 
 test('thu ngân tự bỏ món, không ai xin, không lý do, không topping: người xin và lý do null, toppings rỗng', async () => {
