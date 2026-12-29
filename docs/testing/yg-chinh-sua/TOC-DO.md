@@ -1,6 +1,6 @@
 # Tốc độ mở Cài đặt / Báo cáo / Kho / Hoá đơn — bài test
 
-Nhánh `feat/yg-toc-do`, chưa lên mevo.vn. Test bằng tài khoản **Bảo Lương**, trên máy tính có chuột.
+Đã lên mevo.vn 2026-12-29 (main `8f3028f`), anh Tú PASS Test 1–5. Test bằng tài khoản **Bảo Lương**, trên máy tính có chuột.
 Bản này đọc và ghi dữ liệu thật của Bảo Lương như bình thường.
 
 Mở ở một trong hai chỗ (đều là bản dựng thật; localhost:3000 KHÔNG thấy được tải sẵn):
@@ -28,7 +28,7 @@ Bấm nhanh vào **Công nợ**, **Thu chi**, rồi các tab trong **Cài đặt
 1. Đăng nhập **thu ngân** Bảo Lương: không có nút Cài đặt; gõ thẳng `/admin/settings` thì về POS.
 2. Đăng xuất rồi gõ `/admin/pos`: về trang đăng nhập.
 
-## Test 5 — Khách gọi nhân viên (mới, 2026-12-28 tối)
+## Test 5 — Khách gọi nhân viên (PASS 2026-12-29)
 Chỉ test khi quán đóng. Mở http://localhost:3100/staff/order bằng tài khoản nhân viên **Bảo Lương**.
 1. Từ Mini App Bảo Lương (hoặc máy khác), bấm **Gọi nhân viên** ở một bàn.
 2. Trên màn nhân viên: thanh có tên bàn hiện lên và kêu chuông. Thử ở cả tab Đặt món, Đang xử lý, Bàn.
