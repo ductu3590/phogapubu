@@ -39,8 +39,9 @@ const REALTIME_DEBOUNCE_MS = 300
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
+// Chốt giờ Việt Nam: trang này vẽ trước ở máy chủ chạy giờ UTC, để trống thì React báo lỗi #418 khi tải trang.
 const gio = (iso: string) =>
-  new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })
 
 // Hai dòng cùng món khác topping phải phân biệt được, không thì xin huỷ nhầm dòng (khác cả giá).
 const toppingText = (item: SessionOrderItem) =>

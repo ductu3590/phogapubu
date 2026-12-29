@@ -25,6 +25,8 @@ vi.mock('@/lib/supabase/client', () => ({
   },
 }))
 
+import type { OpenTableSession } from '@/lib/actions/table-session'
+
 const { default: TablesClient } = await import('./tables-client')
 
 async function mount(): Promise<() => void> {
@@ -71,5 +73,25 @@ describe('màn Bàn nghe Realtime', () => {
     unmount()
     await vi.advanceTimersByTimeAsync(5_000)
     expect(mocks.list).not.toHaveBeenCalled()
+  })
+})
+
+// Máy chủ chạy giờ UTC vẽ trang này trước: giờ phải theo Việt Nam, không thì React báo lỗi #418 khi tải trang.
+describe('giờ trên màn Bàn', () => {
+  const cu = process.env.TZ
+  afterEach(() => { if (cu === undefined) delete process.env.TZ; else process.env.TZ = cu })
+
+  it('giờ mở bàn theo giờ Việt Nam dù tiến trình chạy múi giờ khác', () => {
+    process.env.TZ = 'UTC'
+    const session = {
+      session_id: 's1', table_number: 'Bàn 1', tables: [], orders: [], order_count: 0, total: 0, unpaid_total: 0,
+      opened_at: '2026-12-20T18:30:00.000Z', opened_by: 'staff', is_open_ordering: false, has_host: true,
+      needs_review: false, idle_timeout_minutes: 90,
+    } as unknown as OpenTableSession
+    expect(new Date(session.opened_at).getHours()).toBe(18)
+    const html = renderToStaticMarkup(
+      <TablesClient storeId="s1" canReset={false} paymentTiming="postpay" allTables={[]} initialSessions={[session]} initialError={null} areas={[]} />,
+    )
+    expect(html).toContain('mở lúc 01:30')
   })
 })

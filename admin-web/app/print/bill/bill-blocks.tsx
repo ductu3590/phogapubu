@@ -24,8 +24,10 @@ const thoiGianNgoi = (tuIso: string, denIso: string) => {
   return ph >= 60 ? `${Math.floor(ph / 60)}g ${ph % 60}p` : `${ph}p`
 }
 
+// Chốt giờ Việt Nam: máy chủ chạy giờ UTC, để trống thì chữ máy chủ vẽ lệch 7 tiếng và khác chữ trình duyệt vẽ.
 const gio = (iso: string) =>
   new Date(iso).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
