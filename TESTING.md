@@ -6,6 +6,7 @@
 
 ## Chờ test
 
+- ⏳ [Yên Garden chỉnh sửa Đợt 3 — nhân viên xin huỷ món, phiếu huỷ](docs/testing/yg-chinh-sua/DOT-3.md) — agent ✓ 2.362 test web, 67 test đua, 6 bài trình duyệt Bảo Lương; mig 165–167 đã áp prod 2026-12-29; chờ anh Tú Test 1–5, Test 6 (giấy) sau khi lên mevo.vn; nhánh feat/yg-dot-3, chưa merge main
 - ⏳ [Kênh báo trực tiếp im lặng sau khi tải trang](docs/testing/yg-chinh-sua/KENH-NGHE.md) — agent ✓ 2.237 test admin-web; chưa mở trình duyệt thật; chờ anh Tú Test 1–3
 - ✅ [Tốc độ mở Cài đặt / Báo cáo / Kho / Hoá đơn](docs/testing/yg-chinh-sua/TOC-DO.md) — agent ✓ 2.226 test + bản dựng thật; anh Tú PASS Test 1–4 (2026-12-28), Test 5 (2026-12-29); đã lên mevo.vn 2026-12-29 (main 8f3028f)
 - ⏳ [Yên Garden chỉnh sửa Đợt 2 — sơ đồ theo làn, tên khách, ghi chú bàn](docs/testing/yg-chinh-sua/DOT-2.md) — agent ✓ unit test, test đua, bài trình duyệt; mig 159–164 đã áp; anh Tú PASS Test 1–6 (2026-12-28), đã lên mevo.vn 2026-12-28 và xếp dọc bàn Yên Garden theo lệnh anh Tú; Test 7 (xếp bàn mặt sàn chung), Test 8 (thanh trên POS một hàng) chờ anh xác nhận
