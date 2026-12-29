@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { openAuthedChannel } from '@/lib/realtime-auth'
 import { createClient } from '@/lib/supabase/client'
 import { paymentBadge } from '@/lib/order-payment-badge'
 import { Badge, StatusDot } from '@/components/ui/badge'
@@ -50,7 +51,7 @@ export default function StaffOrdersClient({
       if (data) setOrders(data.map(mapStaffOrderRow))
     }
 
-    const channel = supabase
+    const closeChannel = openAuthedChannel(supabase, () => supabase
       .channel(`staff-orders-${storeId}`)
       .on(
         'postgres_changes',
@@ -99,10 +100,10 @@ export default function StaffOrdersClient({
           setConnected(false)
           wasErrored.current = true
         }
-      })
+      }))
 
     return () => {
-      supabase.removeChannel(channel)
+      closeChannel()
     }
   }, [storeId])
 

@@ -66,6 +66,7 @@ function fakeClient() {
   }
   return {
     client: {
+      realtime: { setAuth: vi.fn(async () => {}) },
       channel: vi.fn(() => channel),
       removeChannel: vi.fn(async () => undefined),
     },
@@ -117,6 +118,7 @@ describe('reservation queue watcher', () => {
       onConnected,
       eventTarget: events,
     })
+    await vi.advanceTimersByTimeAsync(0) // kênh chỉ mở sau khi gắn xong phiên đăng nhập
     socket.emitStatus('SUBSCRIBED')
     await vi.advanceTimersByTimeAsync(100)
     events.emit('focus')

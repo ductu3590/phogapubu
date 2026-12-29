@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { openAuthedChannel } from '@/lib/realtime-auth'
 import { createClient } from '@/lib/supabase/client'
 import { saveFloorCanvas, type FloorResult } from '@/lib/actions/floor-layout'
 import { readFloorLayout } from '@/lib/pos-browser-reads'
@@ -72,11 +73,11 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
     const client = createClient()
     let timer: ReturnType<typeof setTimeout> | undefined
     const schedule = () => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 150) }
-    const channel = client.channel(`floor-layout-${storeId}`)
+    const closeChannel = openAuthedChannel(client, () => client.channel(`floor-layout-${storeId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `id=eq.${storeId}` }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tables', filter: `store_id=eq.${storeId}` }, schedule)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_areas', filter: `store_id=eq.${storeId}` }, schedule)
-      .subscribe(status => { if (status === 'SUBSCRIBED') schedule() })
+      .subscribe(status => { if (status === 'SUBSCRIBED') schedule() }))
     const focus = () => void refresh()
     const invalidateRequests = () => { ++request.current }
     window.addEventListener('focus', focus)
@@ -84,7 +85,7 @@ export function useFloorLayout(storeId: string, initial: FloorSnapshot | null, i
       invalidateRequests()
       clearTimeout(timer)
       window.removeEventListener('focus', focus)
-      void client.removeChannel(channel)
+      closeChannel()
     }
   }, [storeId, refresh])
 

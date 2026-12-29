@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createStaffOrder, type StaffOrderItem } from '@/lib/actions/staff-order'
 import { listOpenTableSessions, type OpenTableSession } from '@/lib/actions/table-session'
+import { openAuthedChannel } from '@/lib/realtime-auth'
 import { createClient } from '@/lib/supabase/client'
 import { assignTrayColors } from '@/lib/tray-colors'
 import { areaColorClasses } from '@/lib/area-colors'
@@ -119,7 +120,7 @@ export default function StaffOrderClient({
   // kiện thì B thấy màu cũ và bấm nhầm bàn.
   useEffect(() => {
     const supabase = createClient()
-    const channel = supabase
+    const closeChannel = openAuthedChannel(supabase, () => supabase
       .channel(`staff-order-tables-${storeId}`)
       .on(
         'postgres_changes',
@@ -135,9 +136,9 @@ export default function StaffOrderClient({
       .subscribe((status) => {
         // Nối lại sau khi rớt mạng có thể đã lỡ sự kiện → tải lại cho chắc.
         if (status === 'SUBSCRIBED') void reloadSessions()
-      })
+      }))
     return () => {
-      void supabase.removeChannel(channel)
+      closeChannel()
     }
   }, [storeId, reloadSessions])
 
@@ -154,7 +155,7 @@ export default function StaffOrderClient({
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => router.refresh(), 400)
     }
-    const channel = supabase
+    const closeChannel = openAuthedChannel(supabase, () => supabase
       .channel(`staff-order-menu-${storeId}-${Math.random().toString(36).slice(2, 10)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items', filter: `store_id=eq.${storeId}` }, bump)
       .subscribe((status) => {
@@ -162,13 +163,13 @@ export default function StaffOrderClient({
         if (status !== 'SUBSCRIBED') return
         if (subscribedOnce) bump()
         subscribedOnce = true
-      })
+      }))
     const onVisible = () => { if (document.visibilityState === 'visible') bump() }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       if (timer) clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
-      void supabase.removeChannel(channel)
+      closeChannel()
     }
   }, [storeId, router])
 

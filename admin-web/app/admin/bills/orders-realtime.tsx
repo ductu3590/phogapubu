@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { openAuthedChannel } from '@/lib/realtime-auth'
 import { createClient } from '@/lib/supabase/client'
 
 // Nghe mọi thay đổi orders của quán → router.refresh() (debounce 500ms) để Server Component tải
@@ -22,17 +23,17 @@ export default function OrdersRealtime({ storeId, channelKey = 'admin-orders' }:
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => router.refresh(), 500)
     }
-    const channel = supabase
+    const closeChannel = openAuthedChannel(supabase, () => supabase
       .channel(`${channelKey}-${storeId}-${Math.random().toString(36).slice(2, 10)}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders', filter: `store_id=eq.${storeId}` },
         bump,
       )
-      .subscribe()
+      .subscribe())
     return () => {
       if (timer.current) clearTimeout(timer.current)
-      supabase.removeChannel(channel)
+      closeChannel()
     }
   }, [storeId, channelKey, router])
 

@@ -1,3 +1,4 @@
+import { openAuthedChannel } from './realtime-auth'
 import type { createClient } from './supabase/client'
 
 type BrowserClient = ReturnType<typeof createClient>
@@ -94,20 +95,22 @@ export function watchRealtime({
     timer = setTimeout(() => void drain(), debounceMs)
   }
 
-  let channel = client.channel(`${channelName}-${++watcherSeq}`)
-  for (const source of sources) {
-    channel = channel.on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: source.table, ...(source.filter ? { filter: source.filter } : {}) },
-      refresh,
-    )
-  }
-  channel.subscribe((status) => {
-    if (stopped) return
-    const connected = status === 'SUBSCRIBED'
-    onConnected(connected)
-    // Nối lại sau khi rớt mạng có thể đã lỡ sự kiện → tải lại cho chắc.
-    if (connected) refresh()
+  const closeChannel = openAuthedChannel(client, () => {
+    let channel = client.channel(`${channelName}-${++watcherSeq}`)
+    for (const source of sources) {
+      channel = channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: source.table, ...(source.filter ? { filter: source.filter } : {}) },
+        refresh,
+      )
+    }
+    return channel.subscribe((status) => {
+      if (stopped) return
+      const connected = status === 'SUBSCRIBED'
+      onConnected(connected)
+      // Nối lại sau khi rớt mạng có thể đã lỡ sự kiện → tải lại cho chắc.
+      if (connected) refresh()
+    })
   })
 
   const target = eventTarget ?? (typeof window === 'undefined'
@@ -136,7 +139,7 @@ export function watchRealtime({
       target?.removeEventListener('focus', onWake)
       target?.removeEventListener('online', onWake)
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
-      void client.removeChannel(channel)
+      closeChannel()
     },
   }
 }
