@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { Bell, BellRing, CalendarDays, CircleCheck, Phone, Printer, TriangleAlert, Users, X } from 'lucide-react'
+import { Bell, BellRing, CalendarDays, CircleCheck, Phone, Printer, Trash2, TriangleAlert, Users, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { getButtonClasses } from '@/components/ui/button-classes'
@@ -18,6 +18,7 @@ import { callerName, orderCallerLabel } from '@/lib/order-caller'
 import { staleOrderLabel } from '@/lib/pos-offline-watch'
 import { countByFilter, waitLabel, type WorkFilter, type WorkItem } from '@/lib/pos-work-queue'
 import type { TrayAssignment } from '@/lib/tray-colors'
+import { pendingVoid } from '@/lib/void-request'
 import { phoneHref } from '../reservations/reservation-ui'
 import { cn } from '@/lib/utils'
 
@@ -47,6 +48,8 @@ export type WorkQueueHandlers = {
   onOpenReservation: (reservationId: string) => void
   onConfirmOrder: (orderId: string) => void
   onRejectOrder: (orderId: string) => void
+  /** Duyệt / không duyệt yêu cầu huỷ món; print = in phiếu huỷ sau khi duyệt. */
+  onDecideVoid: (requestId: string, approve: boolean, print: boolean) => void
   onResolveRequest: (requestId: string) => void
   onConfirmReservation: (reservation: ReservationRow) => void
   onArriveReservation: (reservation: ReservationRow) => void
@@ -196,6 +199,35 @@ export default function WorkQueue({
             <Button icon={<X />} disabled={busy} onClick={() => handlers.onRejectOrder(o.id)} className="border-red-200 bg-red-50 font-semibold text-red-700 hover:bg-red-100 hover:text-red-800">Từ chối</Button>
           </div>
           <Button variant="ghost" onClick={() => handlers.onOpenSession(s.session_id)} className="w-full">Mở bill bàn này</Button>
+        </>,
+      )
+    }
+
+    if (item.kind === 'void') {
+      const s = sessionsById.get(item.sessionId)
+      const i = s?.orders.find((o) => o.id === item.orderId)?.items.find((x) => x.id === item.itemId)
+      const v = i && pendingVoid(i)
+      if (!s || !i || !v) return null
+      const caller = callerName(v.requested_by_name)
+      return card(
+        item,
+        <Trash2 />,
+        <>{sessionName(s)} <span className="font-normal text-muted">· Xin huỷ món</span></>,
+        `${clock(item.since)} · ${waitLabel(item.since, now)}`,
+        <>
+          <span className="mt-1 inline-flex items-center rounded bg-blue-600 px-1.5 text-[11px] leading-5 font-bold text-white">
+            {caller ? `NV: ${caller}` : 'Nhân viên xin'}
+          </span>
+          <p className="mt-2 text-sm font-semibold text-slate-900 tabular [overflow-wrap:anywhere]">{i.name} ×{v.quantity} / {i.quantity}</p>
+          {i.toppings.length > 0 && <p className="text-[12px] text-muted">+ {i.toppings.map((t) => t.name).join(', ')}</p>}
+          <p className="mt-0.5 text-[13px] text-slate-700 [overflow-wrap:anywhere]">Lý do: {v.reason}</p>
+        </>,
+        <>
+          <Button variant="primary" icon={<Printer />} disabled={busy} onClick={() => handlers.onDecideVoid(v.id, true, true)} className="w-full font-bold">Duyệt &amp; in phiếu huỷ</Button>
+          <div className="grid w-full grid-cols-2 gap-2">
+            <Button disabled={busy} onClick={() => handlers.onDecideVoid(v.id, true, false)} className="font-semibold">Duyệt</Button>
+            <Button icon={<X />} disabled={busy} onClick={() => handlers.onDecideVoid(v.id, false, false)} className="border-red-200 bg-red-50 font-semibold text-red-700 hover:bg-red-100 hover:text-red-800">Không duyệt</Button>
+          </div>
         </>,
       )
     }

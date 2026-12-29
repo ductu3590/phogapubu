@@ -48,7 +48,7 @@ describe('nút từ chối đơn chờ xác nhận', () => {
         sessionsById={new Map([[session.session_id, session]])} requestsById={new Map()} reservationsById={new Map()}
         customerCallsById={new Map()} trayColors={new Map()} reminderIds={new Set()} busy={false} requestBusyId={null}
         requestError={null}
-        handlers={{ onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(),
+        handlers={{ onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(), onDecideVoid: vi.fn(),
           onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(), onSnoozeReservation: vi.fn(),
           onResolveCustomerCall: vi.fn() }} />,
     )
@@ -90,7 +90,7 @@ describe('tên người gọi trên thẻ chờ duyệt', () => {
         sessionsById={new Map([[s.session_id, s]])} requestsById={new Map()} reservationsById={new Map()}
         customerCallsById={new Map()} trayColors={new Map()} reminderIds={new Set()} busy={false} requestBusyId={null}
         requestError={null}
-        handlers={{ onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(),
+        handlers={{ onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(), onDecideVoid: vi.fn(),
           onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(), onSnoozeReservation: vi.fn(),
           onResolveCustomerCall: vi.fn() }} />,
     )

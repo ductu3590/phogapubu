@@ -76,6 +76,39 @@ describe('BillLines', () => {
   })
 })
 
+const asking = (quantity: number, status: 'pending' | 'rejected' = 'pending') => ({
+  id: `v${quantity}`, quantity, reason: 'Khách đổi ý', status, requested_at: '2026-12-27T12:30:00Z', requested_by_name: 'Lan',
+})
+
+describe('nhãn Đang xin huỷ', () => {
+  const at = (id: string, over: Partial<SessionOrderItem>) => ({ s, o: order(id, '11:00', [item(`i-${id}`, over)]) })
+  const render = (entries: Parameters<typeof groupBillLines>[0]) =>
+    renderToStaticMarkup(<BillLines lines={groupBillLines(entries)} labelOf={labelOf} {...handlers} />)
+
+  it('dòng một lượt', () => {
+    expect(render([at('o1', { quantity: 5, void_request: asking(2) })])).toContain('Đang xin huỷ ×2')
+  })
+
+  it('dòng gộp đang đóng vẫn thấy, cộng các lượt đang xin', () => {
+    const html = render([at('o1', { quantity: 5, void_request: asking(2) }), at('o3', { quantity: 3 })])
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('Đang xin huỷ ×2')
+    expect(render([at('o1', { quantity: 5, void_request: asking(2) }), at('o3', { quantity: 3, void_request: asking(1) })])).toContain('Đang xin huỷ ×3')
+  })
+
+  it('mở dòng gộp: nhãn nằm đúng ở lượt đang xin', () => {
+    const line = groupBillLines([at('o1', { quantity: 5, void_request: asking(2) }), at('o3', { quantity: 3 })])[0]
+    const html = renderToStaticMarkup(<ul><BillLineRow line={line} expanded onToggle={vi.fn()} labelOf={labelOf} {...handlers} /></ul>)
+    const lots = html.slice(html.indexOf('lô o1'))
+    expect(lots.slice(0, lots.indexOf('lô o3'))).toContain('Đang xin huỷ ×2')
+    expect(lots.slice(lots.indexOf('lô o3'))).not.toContain('Đang xin huỷ')
+  })
+
+  it('không được duyệt thì không có nhãn', () => {
+    expect(render([at('o1', { void_request: asking(1, 'rejected') })])).not.toContain('Đang xin huỷ')
+  })
+})
+
 const preorder = { orderId: 'p1', needsPrint: true, needsReview: false, releasedRevision: 0 } as ReservationPreorderRow
 
 function panel(value: OpenTableSession, preorders: ReservationPreorderRow[] = []) {
@@ -113,14 +146,28 @@ describe('tab Hoá đơn', () => {
 })
 
 describe('PaymentView gộp món', () => {
-  it('đầu danh sách đếm số dòng sau khi gộp', () => {
-    const html = renderToStaticMarkup(
-      <PaymentView title="Bàn 5" list={[s]} goods={90_000} paid={0} expiredNote={null} discount={0} discountLabel=""
+  const pay = (list: OpenTableSession[]) => renderToStaticMarkup(
+      <PaymentView title="Bàn 5" list={list} goods={90_000} paid={0} expiredNote={null} discount={0} discountLabel=""
         discountError={null} onEditDiscount={vi.fn()} total={90_000} busy={false} onAdjust={vi.fn()} onQty={vi.fn()}
         onRestore={vi.fn()} onBack={vi.fn()} onDismiss={vi.fn()} onPay={vi.fn()} onPrint={vi.fn()} loadDebtCustomers={vi.fn()} />,
     )
+
+  it('đầu danh sách đếm số dòng sau khi gộp', () => {
+    const html = pay([s])
     expect(html).toContain('2 món')
     expect(html).toContain('x5')
     expect(html).not.toContain('Tìm món đã gọi')
+    expect(html).not.toContain('đang xin huỷ')
+  })
+
+  it('còn yêu cầu huỷ đang chờ: báo số món trên mọi mâm, nút thu vẫn bấm được', () => {
+    const one = session([order('o1', '11:00', [item('a', { void_request: asking(1) }), item('b', { void_request: asking(1, 'rejected') })])])
+    const two = session([order('o2', '11:00', [item('c', { void_request: asking(1) })])], { session_id: 's2' })
+    const html = pay([one, two])
+    expect(html).toContain('Còn 2 món đang xin huỷ')
+    // Chuyển khoản / tiền mặt đủ: nút thu giống hệt lúc không có yêu cầu chờ.
+    const payButton = (text: string) => text.match(/<button[^>]*>(?:(?!<\/button>)[^])*Xác nhận(?:(?!<\/button>)[^])*<\/button>/)?.[0]
+    expect(payButton(html)).toBeDefined()
+    expect(payButton(html)).not.toContain('disabled=""')
   })
 })

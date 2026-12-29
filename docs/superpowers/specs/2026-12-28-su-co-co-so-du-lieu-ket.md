@@ -26,7 +26,7 @@ PostgREST có hơn 320 dòng "Thread killed by timeout manager", có cả trư�
 
 ## Hai khả năng
 **A. Mã hỏi quá dày.** 19:30–19:50 có khoảng 600 lượt mỗi phút cho hai quán. Khoảng một nửa đến từ thanh "Gọi nhân viên" ở `/staff`
-(2 giây một lần, 3 lượt mỗi lần). Đã sửa ở `c670220`, chưa lên mevo.vn. POS cũng hỏi 2 giây một lần cho chuông gọi và đặt bàn.
+(2 giây một lần, 3 lượt mỗi lần). Đã sửa ở `c670220`, lên mevo.vn sáng 2026-12-29 (main `8f3028f`). POS cũng hỏi 2 giây một lần cho chuông gọi và đặt bàn.
 Kênh nghe trực tiếp bị từ chối 90 lần thì các màn đó chỉ còn sống nhờ hỏi định kỳ.
 Giả thuyết cho lỗi `store_id`: kênh đăng ký khi chưa gắn (hoặc đã mất) phiên đăng nhập, nên chạy với vai `anon`; các bảng
 `table_sessions` (mig 039), `service_requests` (050), `table_areas` (048) đã gỡ quyền của `anon` nên Realtime coi như không có cột. CHƯA kiểm chứng.
@@ -44,4 +44,4 @@ Lưu ý: lúc 19:51–19:52 phiên này có vài lượt đọc chỉ số và m
 5. Rà mọi chỗ hỏi định kỳ của POS và `/staff`; khi kênh trực tiếp chạy tốt thì giãn nhịp dự phòng.
 6. So số lượt hỏi và số đợt kẹt trước / sau bản 28/12 (`1124ad0`) xem bản mới có làm nặng thêm không.
 7. Đo lại bộ nhớ và đĩa sau khi sửa, lúc quán đông. Micro vẫn mượn đĩa nhiều thì mới trình anh lên Small, kèm số trước / sau.
-8. Bộ thử trình duyệt trên Bảo Lương, anh test Test 5 trong `TOC-DO.md`, rồi hỏi anh mới đưa lên mevo.vn.
+8. Bộ thử trình duyệt trên Bảo Lương, anh test, rồi hỏi anh mới đưa phần sửa mới lên mevo.vn. (Bản tốc độ + thanh gọi nhân viên đã lên 2026-12-29.)

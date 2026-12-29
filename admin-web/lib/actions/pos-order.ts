@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { jwtSubject } from '@/lib/auth/jwt-subject'
 import { requirePosOperatorStoreId } from '@/lib/auth/operator'
 import { addItemsRpcFailure, type AddItemsFailure } from '@/lib/pos-add-items'
 
@@ -118,12 +119,40 @@ export async function voidOrderItem(
   }
 }
 
+/** Lần sửa số lượng vừa lưu, để in phiếu huỷ. Không đọc được → null: số lượng đã lưu rồi, thiếu id chỉ là thiếu phiếu.
+ *  Id người dùng lấy từ token chỉ để lọc dòng; quyền đọc do RLS (pos_read_qty_changes) giữ. */
+async function latestOwnQuantityChange(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orderItemId: string,
+  quantity: number,
+): Promise<string | null> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    const userId = jwtSubject(session?.access_token)
+    if (!userId) return null
+    const { data, error } = await supabase
+      .from('order_item_quantity_changes')
+      .select('id')
+      .eq('order_item_id', orderItemId)
+      .eq('changed_by', userId)
+      .eq('new_quantity', quantity)
+      .order('changed_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (error) console.warn(error)
+    return (data as { id: string } | null)?.id ?? null
+  } catch (e) {
+    console.warn(e)
+    return null
+  }
+}
+
 /** Mig 098: thu ngân sửa số lượng (tăng/giảm, ≥1), lý do BẮT BUỘC — server ghi lịch sử + tính lại tổng. */
 export async function setOrderItemQuantity(
   orderItemId: string,
   quantity: number,
   reason: string,
-): Promise<PosBillResult> {
+): Promise<(Extract<PosBillResult, { ok: true }> & { changeId: string | null }) | Extract<PosBillResult, { ok: false }>> {
   const { supabase, error } = await ownerClient()
   if (!supabase) return { ok: false, error: error ?? 'Không có quyền' }
   if (!Number.isInteger(quantity) || quantity < 1) return { ok: false, error: 'Số lượng phải từ 1 trở lên' }
@@ -145,6 +174,7 @@ export async function setOrderItemQuantity(
     orderId: row.order_id,
     totalAmount: row.total_amount,
     alreadyApplied: !!row.already_applied,
+    changeId: await latestOwnQuantityChange(supabase, orderItemId, quantity),
   }
 }
 

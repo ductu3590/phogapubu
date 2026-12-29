@@ -2,6 +2,8 @@
 ## Làm gì
 In 80mm từ trình duyệt (`/print/*`) hoặc phần mềm MEVO In (Electron, `print_mode='agent'`) cho nhiều máy
 (Quầy/Bếp/Nướng/Bar); phiếu bếp của đơn tự vào bếp do máy chủ xếp (`auto_kitchen_print_enqueue`, mig 131).
+Phiếu huỷ món (`void_slip`, `/print/void`, `get_void_slip` mig 167): ra trạm của món, không có tiền; khoá chống trùng theo từng
+lần huỷ nên bỏ → khôi phục → bỏ lại ra hai phiếu.
 ## File chính
 `print-agent/`, `admin-web/app/print/`, `admin-web/lib/print/print-plan.ts`.
 ## Giới hạn

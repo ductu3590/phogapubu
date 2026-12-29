@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   userFrom: vi.fn(),
   createPrintUserClient: vi.fn(),
   loadOrderSlip: vi.fn(),
+  loadVoidSlip: vi.fn(),
   loadDayReport: vi.fn(),
   loadShiftReportSlip: vi.fn(),
   loadBillQrWithClient: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 vi.mock('@/lib/print/agent-user-client', () => ({ createPrintUserClient: mocks.createPrintUserClient }))
 vi.mock('@/lib/print/load-order-slip', () => ({ loadOrderSlip: mocks.loadOrderSlip }))
+vi.mock('@/lib/print/load-void-slip', () => ({ loadVoidSlip: mocks.loadVoidSlip }))
 vi.mock('@/lib/print/load-day-report', () => ({ loadDayReport: mocks.loadDayReport }))
 vi.mock('@/lib/print/load-bill-qr', () => ({ loadBillQrWithClient: mocks.loadBillQrWithClient }))
 vi.mock('@/lib/print/load-shift-report', () => ({ loadShiftReportSlip: mocks.loadShiftReportSlip }))
@@ -351,6 +353,51 @@ describe('/print/agent/[jobId]', () => {
       expect(await render()).toContain('data-retryable="1"')
       mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'shift_report', ref: {} }), error: null })
       expect(await render()).toContain('Phiếu thiếu mã ca')
+    })
+  })
+
+  describe('void_slip', () => {
+    const request = { kind: 'void_slip', orderItemId: 'i1', changeId: null }
+    const voidJob = (ref: Record<string, unknown> = { request }) =>
+      mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'void_slip', ref }), error: null })
+    beforeEach(() => mocks.loadVoidSlip.mockResolvedValue({
+      ok: true,
+      slip: {
+        eventKey: 'item:i1:1', menuItemId: 'm1', tableLabel: 'Bàn 5', itemName: 'Lạc rang', toppings: [], quantity: 1, reason: 'Hết hàng',
+        requestedByName: 'Lan', decidedByName: 'Thu', at: '2026-12-29T03:05:00Z',
+      },
+    }))
+
+    it('vẽ phiếu huỷ có tên trạm, đọc bằng danh nghĩa người tạo phiếu và đúng quán của job', async () => {
+      voidJob()
+      const html = await render()
+      expect(html).toContain('HUỶ MÓN · Bếp nướng')
+      expect(html).toContain('Lạc rang ×1')
+      expect(html).not.toContain('IN LẠI')
+      expect(html).toContain('data-error=""')
+      expect(mocks.createPrintUserClient).toHaveBeenCalledWith('user-1')
+      expect(mocks.loadVoidSlip.mock.calls[0].slice(1)).toEqual(['store-1', 'i1', null])
+      voidJob({ request: { ...request, changeId: 'c1' } })
+      await render()
+      expect(mocks.loadVoidSlip.mock.calls[1].slice(1)).toEqual(['store-1', 'i1', 'c1'])
+    })
+    it('in lại (reprint) hoặc thử lại phiếu lỗi (retried): có chữ IN LẠI', async () => {
+      for (const ref of [{ request: { ...request, reprint: true } }, { request, retried: true }]) {
+        voidJob(ref)
+        expect(await render()).toContain('IN LẠI')
+      }
+    })
+    it('món đã khôi phục: lỗi vĩnh viễn; lỗi đọc tạm thời: thử lại được; thiếu mã món: lỗi', async () => {
+      voidJob()
+      mocks.loadVoidSlip.mockResolvedValue({ ok: false, error: 'Món này chưa bị bỏ, không có phiếu huỷ' })
+      let html = await render()
+      expect(html).toContain('data-error="Món này chưa bị bỏ, không có phiếu huỷ"')
+      expect(html).toContain('data-retryable=""')
+      mocks.loadVoidSlip.mockResolvedValue({ ok: false, error: 'x', transient: true })
+      expect(await render()).toContain('data-retryable="1"')
+      voidJob({})
+      html = await render()
+      expect(html).toContain('data-error="Phiếu thiếu mã món huỷ"')
     })
   })
 

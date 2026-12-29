@@ -6,7 +6,8 @@ import { loadBusinessDayStart } from '@/lib/actions/bills-report'
 import { businessToday, clampReportDate } from '@/lib/daily-report'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { loadOrderSlip } from '@/lib/print/load-order-slip'
-import { planDocumentJob, planOrderJobs, type PlannedJob } from '@/lib/print/print-plan'
+import { loadVoidSlip } from '@/lib/print/load-void-slip'
+import { planDocumentJob, planOrderJobs, planVoidJob, type PlannedJob } from '@/lib/print/print-plan'
 import { parseCashShiftReport } from '@/lib/cash-shift'
 import { shiftReportPrintable } from '@/lib/cash-shift'
 import { AGENT_KINDS, PRINT_AGENT_MODE_OFF_ERROR, type PrintRequest } from '@/lib/print/print-request'
@@ -15,6 +16,37 @@ type Result = { ok: true; queued: number } | { ok: false; error: string }
 const fail = (error: string): Result => ({ ok: false, error })
 
 const vnDate = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`
+
+// Trạm của món: menu_items → menu_categories.print_station_id (lọc store_id). Trạm đã xoá / chưa gán / món đã xoá
+// khỏi menu thì không có trong kết quả → caller rơi về trạm bếp mặc định NGAY LÚC TẠO JOB (RPC poll không tự chuyển).
+async function loadItemStations(
+  admin: ReturnType<typeof createAdminClient>,
+  storeId: string,
+  stationNames: Record<string, string>,
+  menuItemIds: (string | null)[],
+): Promise<{ ok: true; stationOf: Map<string, string> } | { ok: false; error: string }> {
+  const stationOf = new Map<string, string>()
+  const itemIds = [...new Set(menuItemIds.filter((x): x is string => !!x))]
+  if (itemIds.length === 0) return { ok: true, stationOf }
+  const { data: mi, error: miErr } = await admin
+    .from('menu_items').select('id, category_id').eq('store_id', storeId).in('id', itemIds)
+  if (miErr) return { ok: false, error: miErr.message }
+  const items = (mi ?? []) as Array<{ id: string; category_id: string | null }>
+  const catIds = [...new Set(items.map((m) => m.category_id).filter((x): x is string => !!x))]
+  if (catIds.length === 0) return { ok: true, stationOf }
+  const { data: cats, error: cErr } = await admin
+    .from('menu_categories').select('id, print_station_id').eq('store_id', storeId).in('id', catIds)
+  if (cErr) return { ok: false, error: cErr.message }
+  const stationOfCat = new Map<string, string>()
+  for (const c of (cats ?? []) as Array<{ id: string; print_station_id: string | null }>) {
+    if (c.print_station_id && stationNames[c.print_station_id]) stationOfCat.set(c.id, c.print_station_id)
+  }
+  for (const m of items) {
+    const sid = m.category_id ? stationOfCat.get(m.category_id) : undefined
+    if (sid) stationOf.set(m.id, sid)
+  }
+  return { ok: true, stationOf }
+}
 
 // Xếp phiếu vào hàng đợi cho phần mềm in ở quầy (chế độ `agent`). Server action: PHẢI tự kiểm quyền và
 // lọc store_id ở mọi truy vấn admin (createAdminClient bỏ qua RLS). Lỗi người dùng trả {ok:false}, không ném
@@ -64,34 +96,13 @@ export async function enqueuePrint(req: PrintRequest): Promise<Result> {
       const slip = loaded.slip
       if (slip.items.length === 0) return fail('Đơn không còn món để in')
 
-      // Trạm của món: menu_items → menu_categories.print_station_id (lọc store_id). Trạm đã xoá / chưa gán /
-      // món đã xoá khỏi menu → null → rơi về trạm bếp mặc định NGAY LÚC TẠO JOB (RPC poll không tự chuyển).
-      const itemIds = [...new Set(slip.items.map((i) => i.menuItemId).filter((x): x is string => !!x))]
-      const stationOfItem = new Map<string, string>()
-      if (itemIds.length > 0) {
-        const { data: mi, error: miErr } = await admin
-          .from('menu_items').select('id, category_id').eq('store_id', storeId).in('id', itemIds)
-        if (miErr) return fail(miErr.message)
-        const catIds = [...new Set(((mi ?? []) as Array<{ category_id: string | null }>).map((m) => m.category_id).filter((x): x is string => !!x))]
-        const stationOfCat = new Map<string, string>()
-        if (catIds.length > 0) {
-          const { data: cats, error: cErr } = await admin
-            .from('menu_categories').select('id, print_station_id').eq('store_id', storeId).in('id', catIds)
-          if (cErr) return fail(cErr.message)
-          for (const c of (cats ?? []) as Array<{ id: string; print_station_id: string | null }>) {
-            if (c.print_station_id && stationNames[c.print_station_id]) stationOfCat.set(c.id, c.print_station_id)
-          }
-        }
-        for (const m of (mi ?? []) as Array<{ id: string; category_id: string | null }>) {
-          const sid = m.category_id ? stationOfCat.get(m.category_id) : undefined
-          if (sid) stationOfItem.set(m.id, sid)
-        }
-      }
+      const itemStations = await loadItemStations(admin, storeId, stationNames, slip.items.map((i) => i.menuItemId))
+      if (!itemStations.ok) return fail(itemStations.error)
 
       planned = planOrderJobs({
         request: cleaned,
         sourceKey,
-        items: slip.items.map((i) => ({ key: i.key, stationId: i.menuItemId ? stationOfItem.get(i.menuItemId) ?? null : null })),
+        items: slip.items.map((i) => ({ key: i.key, stationId: i.menuItemId ? itemStations.stationOf.get(i.menuItemId) ?? null : null })),
         posStationId: pos.id,
         defaultKitchenStationId: kitchen.id,
         stationNames,
@@ -100,6 +111,23 @@ export async function enqueuePrint(req: PrintRequest): Promise<Result> {
         kitchenOnly: cleaned.kind === 'order' && cleaned.slip === 'kitchen',
       })
       if (planned.length === 0) return fail('Đơn không còn món để in')
+    } else if (req.kind === 'void_slip') {
+      const { orderItemId, changeId } = req
+      if (typeof orderItemId !== 'string' || orderItemId.trim() === '') return fail('Thiếu mã món huỷ')
+      if (changeId !== null && (typeof changeId !== 'string' || changeId.trim() === '')) return fail('Mã lần sửa số lượng không hợp lệ')
+      const cleaned: PrintRequest = { kind: 'void_slip', orderItemId, changeId, ...(req.reprint === true ? { reprint: true } : {}) }
+      const loaded = await loadVoidSlip(supabase, storeId, orderItemId, changeId)
+      if (!loaded.ok) return fail(loaded.error)
+      const { menuItemId, tableLabel, itemName, quantity, eventKey } = loaded.slip
+      const itemStations = await loadItemStations(admin, storeId, stationNames, [menuItemId])
+      if (!itemStations.ok) return fail(itemStations.error)
+      planned = [planVoidJob(
+        cleaned,
+        (menuItemId && itemStations.stationOf.get(menuItemId)) || kitchen.id,
+        `Phiếu huỷ món · ${tableLabel} · ${itemName} ×${quantity}`,
+        eventKey,
+        cleaned.reprint ? crypto.randomUUID() : null,
+      )]
     } else if (req.kind === 'bill') {
       const ids = [...new Set(req.sessionIds.filter(Boolean))]
       if (ids.length === 0) return fail('Thiếu phiên để in hoá đơn')

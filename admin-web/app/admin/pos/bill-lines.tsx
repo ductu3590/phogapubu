@@ -5,6 +5,7 @@ import { ChevronDown, EllipsisVertical, Gift, Hash, RotateCcw, Trash2 } from 'lu
 import type { OpenTableSession, SessionOrderItem } from '@/lib/actions/table-session'
 import type { BillLine, BillLot } from '@/lib/bill-lines'
 import { normalizeTableSearch } from '@/lib/pos-floor-grid'
+import { pendingVoid } from '@/lib/void-request'
 import { Input } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 
@@ -74,6 +75,7 @@ export function BillLineRow({ line, expanded, onToggle, labelOf, ...actions }: R
           )}
           {/* Hai dòng cùng món đã bỏ trông hệt nhau: ghi lượt để khôi phục đúng dòng. */}
           {it.void_type && <span className="mt-0.5 block text-[12px] text-slate-500">{labelOf(line.lots[0])}</span>}
+          <VoidPending items={[it]} />
           <QtyChanges item={it} />
         </span>
         <span className="text-center font-semibold text-slate-700 tabular">x{line.quantity}</span>
@@ -88,6 +90,7 @@ export function BillLineRow({ line, expanded, onToggle, labelOf, ...actions }: R
         <span className={NAME}>
           <span className="block font-semibold text-slate-900">{line.name}</span>
           {toppingText && <span className="block text-[12px] text-slate-500">+ {toppingText}</span>}
+          <VoidPending items={line.lots.map((lot) => lot.item)} />
         </span>
         <span className="text-center font-semibold text-slate-700 tabular">x{line.quantity}</span>
         <span className="text-right font-bold text-slate-900 tabular">{dong(line.amount)}</span>
@@ -101,6 +104,7 @@ export function BillLineRow({ line, expanded, onToggle, labelOf, ...actions }: R
               <li key={lot.item.id} className={cn(ROW, 'py-1.5')}>
                 <span className={cn(NAME, 'pl-3 text-[13px] text-slate-600')}>
                   {label}
+                  <VoidPending items={[lot.item]} />
                   <QtyChanges item={lot.item} />
                 </span>
                 <span className="text-center text-slate-700 tabular">x{lot.item.quantity}</span>
@@ -112,6 +116,17 @@ export function BillLineRow({ line, expanded, onToggle, labelOf, ...actions }: R
         </ul>
       )}
     </li>
+  )
+}
+
+/** Nhân viên đang xin huỷ, thu ngân chưa quyết: tiền chưa đổi. Dòng gộp cộng các lượt đang xin. */
+function VoidPending({ items }: { items: SessionOrderItem[] }) {
+  const quantity = items.reduce((n, i) => n + (pendingVoid(i)?.quantity ?? 0), 0)
+  if (quantity === 0) return null
+  return (
+    <span className="mt-0.5 flex text-[12px]">
+      <span className="rounded bg-red-100 px-1 font-bold text-red-700 tabular">Đang xin huỷ ×{quantity}</span>
+    </span>
   )
 }
 

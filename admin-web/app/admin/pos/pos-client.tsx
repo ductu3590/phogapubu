@@ -5,7 +5,7 @@
 // Logic dữ liệu / thao tác giữ nguyên của POS cũ: cùng server action, cùng watcher realtime, cùng chuông.
 
 import { printDocument } from '@/lib/print/print-document'
-import { confirmAndPrint, printAddedItems, reprintRequest } from './print-actions'
+import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, printVoidSlip, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Bell, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check, Layers, ListTodo, TriangleAlert, UserPlus, UserRound, Volume2, X, Zap } from 'lucide-react'
 import { TableStateLegend } from '@/components/ui/badge'
@@ -41,6 +41,7 @@ import {
   type PosManualItem,
   voidOrderItem,
 } from '@/lib/actions/pos-order'
+import { decideItemVoid } from '@/lib/actions/void-requests'
 import { playBell, ringBellOnce, stopBell, unlockBell } from '@/lib/bell'
 import BellVolumeControl from '@/components/bell-volume-control'
 import { PosLockButton } from '@/components/pos-lock'
@@ -49,11 +50,11 @@ import { assignTrayColors, type TrayAssignment } from '@/lib/tray-colors'
 import { laterReservationDialog, moveTargets as buildMoveTargets } from '@/lib/table-move'
 import type { ServiceRequestRow } from '@/lib/actions/service-requests'
 import { serviceRequestSession } from '@/lib/service-request-queue'
-import { buildWorkQueue, isReviewableOrder, type WorkFilter } from '@/lib/pos-work-queue'
+import { bellIds, buildWorkQueue, type WorkFilter } from '@/lib/pos-work-queue'
 import { watchCashierSessions } from '@/lib/cashier-session-watcher'
 import { ExpiredDebtBar, ExpiredSessions } from './expired-sessions'
 import { actionError, applyReloadError, type CashierError } from '@/lib/cashier-error-state'
-import { saveBillEdit, type BillEditResult } from '@/lib/pos-bill-history'
+import { BILL_EDIT_CONNECTION_ERROR, saveBillEdit, type BillEditResult } from '@/lib/pos-bill-history'
 import { UNSURE_CLOSED_BANNER, type AddItemsResult } from '@/lib/pos-add-items'
 import {
   arriveReservation,
@@ -425,15 +426,10 @@ export default function PosClient({
     if (reservationsEnabled) reminders.sync(reservations, reminderAudioUnlocked)
   }, [reminders, reservations, reminderAudioUnlocked, reservationsEnabled])
 
-  // Chuông đơn mới: kêu đúng MỘT lần cho mỗi đơn chưa xác nhận; ảnh chụp đầu tiên chỉ ghi nhận.
+  // Chuông: kêu đúng MỘT lần cho mỗi đơn chưa xác nhận / yêu cầu huỷ món đang chờ; ảnh chụp đầu tiên chỉ ghi nhận.
   const daKeu = useRef<Set<string> | null>(null)
   useEffect(() => {
-    const dangCho = new Set<string>()
-    for (const s of sessions) {
-      if (s.status !== 'open') continue
-      // Chỉ đơn cần thu ngân duyệt mới kêu — món ghi tay POS không kêu chuông.
-      for (const o of s.orders) if (isReviewableOrder(o)) dangCho.add(o.id)
-    }
+    const dangCho = bellIds(sessions)
     if (daKeu.current === null) {
       daKeu.current = dangCho
       return
@@ -682,6 +678,31 @@ export default function PosClient({
     }
   }
 
+  // Ref chặn bấm đúp: lần gửi thứ hai sẽ báo "đã được xử lý" ngay sau khi lần đầu thành công.
+  const decidingVoidRef = useRef(false)
+  const onDecideVoid = async (requestId: string, approve: boolean, print: boolean) => {
+    if (decidingVoidRef.current) return
+    decidingVoidRef.current = true
+    setBusy(true)
+    try {
+      const res = approve
+        ? await decideAndPrint(requestId, print, { decideItemVoid, printDocument })
+        : await decideItemVoid(requestId, false).catch(() => ({ ok: false as const, error: BILL_EDIT_CONNECTION_ERROR }))
+      if (!res.ok) reportActionError(res.error)
+      else if ('printError' in res && res.printError) reportActionError(voidSlipFailure(res.printError))
+      // Lỗi cũng tải lại: máy khác vừa xử lý, hoặc mất mạng sau khi server đã lưu.
+      await reloadAfterItems()
+    } finally {
+      decidingVoidRef.current = false
+      setBusy(false)
+    }
+  }
+
+  // Phiếu huỷ in nền sau khi món đã bỏ: lỗi in lên băng của trang, hộp vẫn đóng như bỏ món thành công.
+  const reportSlip = (slip: Promise<string | null>, failure: (error: string) => string) => {
+    void slip.then((slipError) => { if (slipError) reportActionError(failure(slipError)) })
+  }
+
   const onPrint = (list: OpenTableSession[]) => {
     void printDocument({ kind: 'bill', sessionIds: list.map((s) => s.session_id) }).then((r) => { if (!r.ok) reportActionError(r.error) })
   }
@@ -737,19 +758,27 @@ export default function PosClient({
     void reloadAfterItems()
   }
 
-  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string): Promise<BillEditResult> => {
+  const onVoidOrderItem = async (orderItemId: string, voidType: 'cancelled' | 'gift', reason: string, print: boolean): Promise<BillEditResult> => {
     setBusy(true)
     try {
-      return await saveBillEdit(() => voidOrderItem(orderItemId, voidType, reason), reload)
+      return await saveBillEdit(async () => {
+        const res = await voidOrderItem(orderItemId, voidType, reason)
+        if (res.ok && print) reportSlip(printVoidSlip(orderItemId, null, printDocument), voidSlipFailure)
+        return res
+      }, reload)
     } finally {
       setBusy(false)
     }
   }
 
-  const onSetItemQuantity = async (orderItemId: string, quantity: number, reason: string): Promise<BillEditResult> => {
+  const onSetItemQuantity = async (orderItemId: string, quantity: number, reason: string, print: boolean): Promise<BillEditResult> => {
     setBusy(true)
     try {
-      return await saveBillEdit(() => setOrderItemQuantity(orderItemId, quantity, reason), reload)
+      return await saveBillEdit(async () => {
+        const res = await setOrderItemQuantity(orderItemId, quantity, reason)
+        if (res.ok && print) reportSlip(printQuantityCut(orderItemId, res.changeId, printDocument), quantitySlipFailure)
+        return res
+      }, reload)
     } finally {
       setBusy(false)
     }
@@ -1233,7 +1262,7 @@ export default function PosClient({
   )
 
   const chips: { key: string; label: string; count: number; tone: StatusTone; icon: ReactNode; filter: WorkFilter }[] = [
-    { key: 'orders', label: 'Lượt món chờ duyệt', count: workItems.filter((i) => i.kind === 'order').length, tone: 'success', icon: <BellRing />, filter: 'orders' },
+    { key: 'orders', label: 'Lượt món chờ duyệt', count: workItems.filter((i) => i.filter === 'orders').length, tone: 'success', icon: <BellRing />, filter: 'orders' },
     { key: 'calls', label: 'Gọi nhân viên', count: serviceRequests.requests.length, tone: 'info', icon: <Bell />, filter: 'calls' },
     ...(reservationsEnabled ? [
       { key: 'booking', label: 'Đặt bàn chờ duyệt', count: timeline.summary.pendingReservations, tone: 'warning' as const, icon: <CalendarDays />, filter: 'booking' as const },
@@ -1637,6 +1666,7 @@ export default function PosClient({
             onOpenReservation: selectReservation,
             onConfirmOrder: (id) => void onConfirmOrder(id),
             onRejectOrder: setRejectingOrderId,
+            onDecideVoid: (id, approve, print) => void onDecideVoid(id, approve, print),
             onResolveRequest: (id) => void resolveRequest(id),
             onConfirmReservation: beginReservationConfirm,
             onArriveReservation: (r) => void arriveReservationFromPos(r),

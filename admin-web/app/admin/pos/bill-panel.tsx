@@ -27,6 +27,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import { cn } from '@/lib/utils'
 import { filterBillLines, groupBillLines, lineAmount, type BillLot } from '@/lib/bill-lines'
+import { pendingVoidCount } from '@/lib/void-request'
 import { billHistory, rejectReasonLabel, tableCalls, type BillEditResult, type CallDecision } from '@/lib/pos-bill-history'
 import type { MoveTarget } from '@/lib/table-move'
 import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
@@ -98,10 +99,10 @@ export type PosBillPanelProps = {
   onRejectOrder: (orderId: string) => void
   onPrintOrder: (orderId: string) => void
   onOpenManualOrder: (sessionId: string) => void
-  /** Lỗi trả về để hộp lý do tự hiện; không đẩy lên banner của trang. */
-  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string) => Promise<BillEditResult>
+  /** Lỗi trả về để hộp lý do tự hiện; không đẩy lên banner của trang. print = in phiếu huỷ sau khi bỏ. */
+  onVoidOrderItem: (orderItemId: string, type: 'cancelled' | 'gift', reason: string, print: boolean) => Promise<BillEditResult>
   /** Mig 098: sửa số lượng có lý do. Lỗi trả về để hộp tự hiện, như onVoidOrderItem. */
-  onSetItemQuantity: (orderItemId: string, quantity: number, reason: string) => Promise<BillEditResult>
+  onSetItemQuantity: (orderItemId: string, quantity: number, reason: string, print: boolean) => Promise<BillEditResult>
   onRestoreOrderItem: (orderItemId: string) => void
   /** Giảm giá cả bill (mig 107). 1 phiên → RPC một phiên, gộp bill → RPC nhiều phiên. null = bỏ giảm giá. Lỗi trả về để hộp tự hiện. */
   onSetDiscount: (sessionIds: string[], d: BillDiscount) => Promise<BillEditResult>
@@ -204,7 +205,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       item={qtyItem}
       busy={busy}
       onClose={() => setQtyItem(null)}
-      onSubmit={(qty, reason) => props.onSetItemQuantity(qtyItem.id, qty, reason)}
+      onSubmit={(qty, reason, print) => props.onSetItemQuantity(qtyItem.id, qty, reason, print)}
     />
   )
 
@@ -226,7 +227,7 @@ export default function PosBillPanel(props: PosBillPanelProps) {
       type={voiding.type}
       busy={busy}
       onClose={() => setVoiding(null)}
-      onSubmit={(reason) => props.onVoidOrderItem(voiding.item.id, voiding.type, reason)}
+      onSubmit={(reason, print) => props.onVoidOrderItem(voiding.item.id, voiding.type, reason, print)}
     />
   )
 
@@ -589,16 +590,22 @@ export function QtyDialog({ item, busy, onClose, onSubmit }: {
   item: SessionOrderItem
   busy: boolean
   onClose: () => void
-  onSubmit: (qty: number, reason: string) => Promise<BillEditResult>
+  onSubmit: (qty: number, reason: string, print: boolean) => Promise<BillEditResult>
 }) {
   const [qty, setQty] = useState(item.quantity)
   const [reason, setReason] = useState('')
+  const [pressed, setPressed] = useState<'silent' | 'print'>('silent')
   const edit = useBillEdit(busy, onClose)
   const locked = busy || edit.sending
   const editQty = (value: number) => { setQty(Math.min(999, Math.max(1, value))); edit.clearError() }
   const editReason = (value: string) => { setReason(value); edit.clearError() }
   const changed = qty !== item.quantity
   const ok = changed && qty >= 1 && reason.trim().length > 0
+  const submit = (print: boolean) => {
+    if (edit.sending) return
+    setPressed(print ? 'print' : 'silent')
+    void edit.run(() => onSubmit(qty, reason.trim(), print))
+  }
   return (
     <Dialog
       open
@@ -610,7 +617,7 @@ export function QtyDialog({ item, busy, onClose, onSubmit }: {
         <>
           {edit.error && <p role="alert" className="w-full rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-sm text-critical">{edit.error}</p>}
           <Button onClick={edit.close} disabled={locked}>Huỷ</Button>
-          <Button variant="primary" isLoading={locked} disabled={!ok} onClick={() => void edit.run(() => onSubmit(qty, reason.trim()))}>Lưu số lượng</Button>
+          <QtyDialogButtons cut={qty < item.quantity} ready={ok} sending={edit.sending ? pressed : null} busy={busy} onSubmit={submit} />
         </>
       }
     >
@@ -649,6 +656,26 @@ export function QtyDialog({ item, busy, onClose, onSubmit }: {
         ))}
       </div>
     </Dialog>
+  )
+}
+
+/** Nút lưu của hộp Số lượng. In phiếu huỷ chỉ khi GIẢM: tăng thì không có gì để báo bếp huỷ. */
+export function QtyDialogButtons({ cut, ready, sending, busy, onSubmit }: {
+  cut: boolean
+  ready: boolean
+  /** Nút nào đang gửi. */
+  sending: 'silent' | 'print' | null
+  busy: boolean
+  onSubmit: (print: boolean) => void
+}) {
+  const saving = sending === 'silent' || (busy && sending === null)
+  return (
+    <>
+      <Button variant="primary" isLoading={saving} disabled={!ready || sending === 'print'} onClick={() => onSubmit(false)}>Lưu số lượng</Button>
+      {cut && (
+        <Button isLoading={sending === 'print'} disabled={!ready || saving} onClick={() => onSubmit(true)}>Lưu &amp; in phiếu huỷ</Button>
+      )}
+    </>
   )
 }
 
@@ -923,6 +950,7 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
   // nguyên trước giảm, nhưng vẫn phải cho thu ngân thấy mức đã đặt và sửa nó — không hiện "Thêm giảm giá".
   const storedDiscount = discountError ? combinedDiscount(list) : discount
   const giftCount = items.filter((i) => i.void_type === 'gift').length
+  const voidsWaiting = pendingVoidCount(list)
 
   return (
     <Khung
@@ -957,6 +985,8 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
         </>
       }
     >
+      {/* Chỉ nhắc, không khoá nút thu: tiền đang tính cả món chưa duyệt huỷ. */}
+      {voidsWaiting > 0 && <Banner tone="warning" title={`Còn ${voidsWaiting} món đang xin huỷ`} className="mb-3" />}
       <section className="rounded-xl border border-slate-200 bg-white p-3">
         <h3 className="flex items-center justify-between gap-2 text-[12px] font-bold tracking-wide text-slate-700 uppercase">
           <span className="flex items-center gap-1.5"><Receipt className="size-4 text-orange-600" aria-hidden />Món đã dùng &amp; điều chỉnh</span>

@@ -81,7 +81,7 @@ describe('Thẻ đặt bàn ở Việc cần xử lý', () => {
         requestsById={new Map()} reservationsById={new Map([['r1', r]])} customerCallsById={new Map()} trayColors={new Map()}
         reminderIds={new Set()} preorderReservationIds={new Set(hasFood ? ['r1'] : [])} busy={false} requestBusyId={null} requestError={null}
         handlers={{
-          onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(),
+          onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(), onDecideVoid: vi.fn(),
           onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(),
           onSnoozeReservation: vi.fn(), onResolveCustomerCall: vi.fn(), onPickReservationFood: canPick ? vi.fn() : undefined,
         }} />,

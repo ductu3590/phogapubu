@@ -6,7 +6,7 @@ import type { SessionOrderItem } from '@/lib/actions/table-session'
 const edit = vi.hoisted(() => ({ error: null as string | null, sending: false, clearError: vi.fn(), run: vi.fn(), close: vi.fn() }))
 vi.mock('./use-bill-edit', () => ({ useBillEdit: () => edit }))
 
-const { QtyDialog } = await import('./bill-panel')
+const { QtyDialog, QtyDialogButtons } = await import('./bill-panel')
 const { default: DiscountDialog } = await import('./discount-dialog')
 
 const item: SessionOrderItem = {
@@ -33,5 +33,23 @@ describe.each([
   it('đang lưu: ô nhập khoá', () => {
     edit.sending = true
     expect(render()).toMatch(/<input[^>]*disabled=""/)
+  })
+})
+
+describe('nút in phiếu huỷ ở hộp Số lượng', () => {
+  const buttons = (qty: number) => renderToStaticMarkup(
+    <QtyDialogButtons cut={qty < 5} ready sending={null} busy={false} onSubmit={vi.fn()} />,
+  )
+  it('chỉ có khi giảm', () => {
+    expect(buttons(3)).toContain('Lưu &amp; in phiếu huỷ')
+    for (const qty of [5, 7]) {
+      expect(buttons(qty)).toContain('Lưu số lượng')
+      expect(buttons(qty)).not.toContain('phiếu huỷ')
+    }
+  })
+  it('hộp vừa mở (chưa đổi số) không có nút in', () => {
+    edit.error = null
+    edit.sending = false
+    expect(renderToStaticMarkup(<QtyDialog item={item} busy={false} onClose={vi.fn()} onSubmit={ok} />)).not.toContain('phiếu huỷ')
   })
 })

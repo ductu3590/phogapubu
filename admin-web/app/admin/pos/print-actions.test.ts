@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { confirmAndPrint, printAddedItems, reprintRequest } from './print-actions'
+import { BILL_EDIT_CONNECTION_ERROR } from '@/lib/pos-bill-history'
+import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
 
 const deps = (over: { confirm?: unknown; print?: unknown } = {}) => ({
   confirmOrder: vi.fn(async () => (over.confirm ?? { ok: true, already: false }) as never),
@@ -44,11 +45,86 @@ describe('printAddedItems', () => {
   })
 })
 
+describe('mất mạng lúc xếp phiếu', () => {
+  it.each(['Failed to fetch', 'TypeError: fetch failed', 'NetworkError when attempting to fetch resource.', 'Load failed'])(
+    '%s: báo mất kết nối, dù in ném hay trả lỗi', async (message) => {
+      const d = deps({ print: { ok: false, error: message } })
+      expect(await printAddedItems('o1', d.printDocument)).toBe('mất kết nối')
+      d.printDocument.mockRejectedValueOnce(new TypeError(message))
+      expect(await printAddedItems('o1', d.printDocument)).toBe('mất kết nối')
+    })
+})
+
 describe('reprintRequest', () => {
   it('lượt thu ngân thêm tay: chỉ in lại phiếu bếp', () => {
     expect(reprintRequest({ id: 'o1', order_source: 'pos' })).toEqual({ kind: 'order', orderId: 'o1', slip: 'kitchen', reprint: true })
   })
   it('lượt khác: in lại như cũ', () => {
     expect(reprintRequest({ id: 'o1', order_source: 'staff' })).toEqual({ kind: 'order', orderId: 'o1', reprint: true })
+  })
+})
+
+describe('decideAndPrint', () => {
+  const voidDeps = (over: { decide?: unknown; print?: unknown } = {}) => ({
+    decideItemVoid: vi.fn(async () => (over.decide ?? { ok: true, orderItemId: 'i1', changeId: 'c1' }) as never),
+    printDocument: vi.fn(async () => (over.print ?? { ok: true }) as never),
+  })
+
+  it('duyệt lỗi: không in', async () => {
+    const d = voidDeps({ decide: { ok: false, error: 'Món đã thay đổi, xem lại bill' } })
+    expect(await decideAndPrint('v1', true, d)).toEqual({ ok: false, error: 'Món đã thay đổi, xem lại bill' })
+    expect(d.printDocument).not.toHaveBeenCalled()
+  })
+  it('mất mạng lúc duyệt: trả lỗi kết nối, không in', async () => {
+    const d = voidDeps()
+    d.decideItemVoid.mockRejectedValueOnce(new Error('fetch failed'))
+    expect(await decideAndPrint('v1', true, d)).toEqual({ ok: false, error: BILL_EDIT_CONNECTION_ERROR })
+    expect(d.printDocument).not.toHaveBeenCalled()
+  })
+  it('duyệt rồi in đúng lần giảm số lượng', async () => {
+    const d = voidDeps()
+    expect(await decideAndPrint('v1', true, d)).toEqual({ ok: true, printError: null })
+    expect(d.decideItemVoid).toHaveBeenCalledWith('v1', true)
+    expect(d.printDocument).toHaveBeenCalledWith({ kind: 'void_slip', orderItemId: 'i1', changeId: 'c1' })
+  })
+  it('huỷ cả dòng: changeId null', async () => {
+    const d = voidDeps({ decide: { ok: true, orderItemId: 'i1', changeId: null } })
+    await decideAndPrint('v1', true, d)
+    expect(d.printDocument).toHaveBeenCalledWith({ kind: 'void_slip', orderItemId: 'i1', changeId: null })
+  })
+  it('không chọn in: không gọi in', async () => {
+    const d = voidDeps()
+    expect(await decideAndPrint('v1', false, d)).toEqual({ ok: true, printError: null })
+    expect(d.printDocument).not.toHaveBeenCalled()
+  })
+  it('in trả lỗi hoặc ném: vẫn ok kèm printError', async () => {
+    const d = voidDeps({ print: { ok: false, error: 'Hàng đợi đầy' } })
+    expect(await decideAndPrint('v1', true, d)).toEqual({ ok: true, printError: 'Hàng đợi đầy' })
+    d.printDocument.mockRejectedValueOnce(new Error('network'))
+    expect(await decideAndPrint('v1', true, d)).toEqual({ ok: true, printError: 'network' })
+  })
+})
+
+describe('printQuantityCut', () => {
+  it('in đúng lần giảm vừa lưu', async () => {
+    const d = deps()
+    expect(await printQuantityCut('i1', 'c1', d.printDocument)).toBeNull()
+    expect(d.printDocument).toHaveBeenCalledWith({ kind: 'void_slip', orderItemId: 'i1', changeId: 'c1' })
+  })
+  it('không biết lần giảm nào: báo lỗi, KHÔNG in phiếu huỷ cả dòng', async () => {
+    const d = deps()
+    expect(await printQuantityCut('i1', null, d.printDocument)).toBe('không tìm thấy lần giảm số lượng vừa lưu')
+    expect(d.printDocument).not.toHaveBeenCalled()
+  })
+})
+
+describe('voidSlipFailure', () => {
+  it('nói rõ món đã huỷ, chỉ thiếu phiếu; không ra hai dấu chấm', () => {
+    expect(voidSlipFailure('Hàng đợi đầy')).toBe('Đã huỷ món nhưng chưa in được phiếu huỷ: Hàng đợi đầy. Nhớ báo bếp.')
+    expect(voidSlipFailure('Không tìm thấy phiếu.')).toBe('Đã huỷ món nhưng chưa in được phiếu huỷ: Không tìm thấy phiếu. Nhớ báo bếp.')
+  })
+  it('sửa số lượng: chỉ nói đã lưu số lượng — hộp cũ có thể đã lưu một lần TĂNG', () => {
+    expect(quantitySlipFailure('mất kết nối')).toBe('Đã lưu số lượng nhưng chưa in được phiếu huỷ: mất kết nối. Nhớ báo bếp.')
+    expect(quantitySlipFailure('Không tìm thấy phiếu.')).toBe('Đã lưu số lượng nhưng chưa in được phiếu huỷ: Không tìm thấy phiếu. Nhớ báo bếp.')
   })
 })

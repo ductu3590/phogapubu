@@ -4,6 +4,7 @@
 import type { StatusTone } from '@/components/ui/status'
 import type { TimelineBar } from './pos-timeline'
 import { isReviewableOrder } from './table-status'
+import { pendingVoid, type VoidRequest } from './void-request'
 
 export type WorkFilter = 'all' | 'orders' | 'calls' | 'booking'
 
@@ -11,7 +12,10 @@ type SessionLike = {
   session_id: string
   status: string
   table_number: string
-  orders: { id: string; status: string; created_at: string; order_source: string }[]
+  orders: {
+    id: string; status: string; created_at: string; order_source: string
+    items?: { id: string; void_request?: VoidRequest | null }[]
+  }[]
   /** mig 089: lượt bị thu ngân từ chối — vẫn giữ số lượt (khớp Mini App), không vào hàng việc. */
   rejected_orders?: { id: string; status: string; created_at: string; order_source: string }[]
 }
@@ -22,6 +26,8 @@ type CustomerCallLike = { taskId: string; reservationId: string; arrivalAt: stri
 export type WorkItem =
   | { kind: 'call'; key: string; filter: 'calls'; tone: StatusTone; since: number; requestId: string; sessionId: string | null }
   | { kind: 'order'; key: string; filter: 'orders'; tone: StatusTone; since: number; orderId: string; sessionId: string; round: number }
+  /** Nhân viên xin huỷ món (mig 165), chờ thu ngân duyệt. */
+  | { kind: 'void'; key: string; filter: 'orders'; tone: 'critical'; since: number; sessionId: string; orderId: string; itemId: string; requestId: string }
   | { kind: 'reservation'; key: string; filter: 'booking'; tone: StatusTone; since: number; reservationId: string; reason: ReservationReason; minutes: number
       /** Việc "gọi nhắc khách" của cùng đặt bàn — gộp vào thẻ này thay vì một thẻ riêng. */
       callTaskId?: string }
@@ -54,13 +60,14 @@ const UPCOMING_WINDOW_MINUTES = 60
 const RANK: Record<string, number> = {
   call: 0,
   order: 1,
-  'reservation:conflict': 2,
-  'reservation:late': 3,
-  'reservation:due': 4,
-  'customer-call': 5,
-  'reservation:pending': 6,
-  'reservation:change': 7,
-  'reservation:upcoming': 8,
+  void: 2,
+  'reservation:conflict': 3,
+  'reservation:late': 4,
+  'reservation:due': 5,
+  'customer-call': 6,
+  'reservation:pending': 7,
+  'reservation:change': 8,
+  'reservation:upcoming': 9,
 }
 
 const rankOf = (item: WorkItem) => RANK[item.kind === 'reservation' ? `reservation:${item.reason}` : item.kind] ?? 99
@@ -84,6 +91,10 @@ export function buildWorkQueue(input: {
   for (const s of input.sessions) {
     if (s.status !== 'open') continue
     for (const o of s.orders) {
+      for (const i of o.items ?? []) {
+        const v = pendingVoid(i)
+        if (v) items.push({ kind: 'void', key: `void:${v.id}`, filter: 'orders', tone: 'critical', since: new Date(v.requested_at).getTime(), sessionId: s.session_id, orderId: o.id, itemId: i.id, requestId: v.id })
+      }
       if (!isReviewableOrder(o)) continue
       items.push({ kind: 'order', key: `order:${o.id}`, filter: 'orders', tone: 'warning', since: new Date(o.created_at).getTime(), orderId: o.id, sessionId: s.session_id, round: orderRound(s, o.id) })
     }
@@ -122,6 +133,22 @@ export function buildWorkQueue(input: {
 
   // Cùng hạng thì việc chờ lâu nhất lên trước.
   return items.sort((a, b) => rankOf(a) - rankOf(b) || a.since - b.since)
+}
+
+/** Việc làm chuông kêu một lần: đơn chờ thu ngân duyệt (món ghi tay ở POS thì không) và yêu cầu huỷ món đang chờ. */
+export function bellIds(sessions: SessionLike[]): Set<string> {
+  const ids = new Set<string>()
+  for (const s of sessions) {
+    if (s.status !== 'open') continue
+    for (const o of s.orders) {
+      if (isReviewableOrder(o)) ids.add(o.id)
+      for (const i of o.items ?? []) {
+        const v = pendingVoid(i)
+        if (v) ids.add(v.id)
+      }
+    }
+  }
+  return ids
 }
 
 export function countByFilter(items: WorkItem[]): Record<WorkFilter, number> {
