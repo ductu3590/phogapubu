@@ -81,7 +81,7 @@ Phiên `close_reason = 'staff_reset'`, `closed_at` trong `report_period_bounds`;
 
 ### Task 3: Hoá đơn vẽ theo mẫu
 
-**Files:** Create `lib/bill-template.ts` (+ test), `app/print/bill/bill-blocks.tsx`, `e2e-local/bill-template.spec.ts`, `playwright.local.config.ts`, `e2e-local/fixtures/bill-goc/*.html`; Modify `app/print/bill/print-bill.tsx`, `print-bill.test.tsx`.
+**Files:** Create `lib/bill-template.ts` (+ test), `app/print/bill/bill-blocks.tsx`, `e2e-local/bill-template.spec.ts`, `playwright.local.config.ts`, `e2e-local/fixtures/bill-goc/*.html`; Modify `app/print/bill/print-bill.tsx`, `print-bill.test.tsx`, `vitest.config.ts` (bỏ qua `e2e-local/**` như `e2e/**`).
 
 **Interfaces:**
 ```ts
