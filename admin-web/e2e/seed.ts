@@ -187,7 +187,7 @@ export function readRunState(): RunState {
 }
 
 /** Ghi thêm vào run.json (workers: 1 → không có hai tiến trình ghi cùng lúc). */
-function appendRunState(key: 'sessionIds' | 'touchedTableIds' | 'reservationIds', ids: string[]) {
+function appendRunState(key: 'sessionIds' | 'touchedTableIds' | 'reservationIds' | 'serviceRequestIds', ids: string[]) {
   const state = readRunState()
   state[key] = [...new Set([...state[key], ...ids])]
   writeRunState(state)
@@ -218,6 +218,16 @@ export async function recordOpenSessionOnTable(tableId: string): Promise<string 
   const ids = (data ?? []).map((r) => r.id as string)
   appendRunState('sessionIds', ids)
   return ids[0] ?? null
+}
+
+/** Khách ở một bàn bấm "Gọi nhân viên" (anon, đúng RPC của Mini App). Ghi id để teardown xoá. */
+export async function callStaffFrom(tableId: string): Promise<void> {
+  const { data, error } = await anonClient().rpc('ping_service_request', {
+    p_table_id: tableId, p_type: 'call_staff', p_device_id: `e2e-${randomUUID()}`,
+  })
+  const id = (data as { id?: string } | null)?.id
+  if (error || !id) throw new Error(`Không gọi được nhân viên: ${error?.message ?? 'RPC không trả id'}`)
+  appendRunState('serviceRequestIds', [id])
 }
 
 /** Quá mốc này thì run.json là đồ sót của lượt cũ: không suy phiên theo bàn nữa (có thể là khách thật mở sau). */

@@ -41,6 +41,7 @@ Chỉ test khi quán đóng. Mở http://localhost:3100/staff/order bằng tài 
 - Bản dựng thật tại máy: lượt chuyển trang 1.017 → 601ms (7 lần, máy anh xa cơ sở dữ liệu nên chênh nhiều hơn trên mevo.vn).
   Hoá đơn bấm ngay 1.293ms, rê trước 35ms. Cài đặt 690ms, 38ms. Lướt nhanh qua 6 nút: không tải thừa trang nào.
 - Thu ngân gọi thẳng 4 trang của chủ quán và người chưa đăng nhập: đều bị chuyển đi, không lộ số tài khoản.
-- Chưa chạy bộ thử trình duyệt trên Bảo Lương: đang giờ Yên Garden bán, bộ này làm cơ sở dữ liệu chung nặng thêm.
+- Bốn bộ thử trình duyệt trên Bảo Lương, chạy sáng 2026-12-29 trên bản dựng thật lúc quán đóng: 70/70 đạt, đã dọn dữ liệu thử.
 - Màn nhân viên: mỗi lần hỏi "có khách gọi không" còn 1 lượt vào cơ sở dữ liệu thay vì 3, nhịp dự phòng 5 giây thay vì 2 giây.
-  6 bài thử mới, tổng 2.232 đạt. Chưa mở thử trên trình duyệt: lúc sửa, cơ sở dữ liệu chung đang kẹt.
+  6 bài thử mới, tổng 2.232 đạt. Bộ thử mới
+  `e2e/goi-nhan-vien.spec.ts` (2026-12-29) 4/4 đạt: thẻ hiện sau khoảng 1,4 giây ở cả 3 tab, mất tín hiệu trực tiếp thì 3,4 giây.
