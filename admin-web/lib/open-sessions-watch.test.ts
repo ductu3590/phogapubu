@@ -23,14 +23,16 @@ describe('watchOpenSessions', () => {
   let list: OpenTableSession[]
   let part: OpenTableSession[]
   let broken: boolean
+  let missing: boolean
   const fail = { data: null, error: { message: 'kẹt' } }
-  beforeEach(() => { vi.useFakeTimers(); list = [A, B]; part = []; broken = false })
+  beforeEach(() => { vi.useFakeTimers(); list = [A, B]; part = []; broken = false; missing = false })
   afterEach(async () => { await vi.advanceTimersByTimeAsync(5_000); vi.useRealTimers() })
 
   async function setup() {
     const fake = fakeChangesClient({
       list_open_table_sessions: () => broken ? fail : { data: list, error: null },
-      read_open_sessions: () => broken ? fail : { data: part, error: null },
+      read_open_sessions: () => missing ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
+        : broken ? fail : { data: part, error: null },
       get_public_store_workflow: () => ({ data: { table_session_idle_timeout_minutes: 120 }, error: null }),
     })
     const shown: OpenTableSession[][] = []
@@ -71,6 +73,18 @@ describe('watchOpenSessions', () => {
     await vi.advanceTimersByTimeAsync(3_000)
     expect(s.calls('read_open_sessions').at(-1)).toEqual({ p_store_id: 's1', p_session_ids: ['A'] })
     expect(s.ids()).toEqual(['B'])
+    expect(s.errors.at(-1)).toBeNull()
+    s.watcher.dispose()
+  })
+
+  it('máy chủ chưa có hàm đọc từng bill (mới áp mig 170, chưa có 171) thì tải đầy đủ ngay', async () => {
+    const s = await setup()
+    missing = true
+    list = [A, bill('B', B.opened_at, 70_000)]
+    s.change('phien', 'B')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(s.ids()).toEqual(['A', 'B'])
+    expect(s.shown.at(-1)![1].total).toBe(70_000)
     expect(s.errors.at(-1)).toBeNull()
     s.watcher.dispose()
   })

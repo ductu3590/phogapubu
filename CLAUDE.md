@@ -157,6 +157,8 @@ Schema DB: không chép vào đây (bản chép cũ đã lệch xa). Xem `supaba
 - File có `CREATE OR REPLACE` một RPC đang sống phải nằm RIÊNG một migration và không ghi "rerun-safe".
 - Sửa hàm đang chạy: vá tại chỗ bằng `pg_get_functiondef` + `replace` + `EXECUTE`, raise nếu không còn chuỗi neo.
   Áp migration lên prod phải áp NGUYÊN VĂN file.
+- Bảng mới hiện lên POS / màn nhân viên phải gắn trigger `zz_bao_doi` (mig 170), không thì màn chỉ thấy sau tối đa 5 phút.
+- Muốn thêm trường vào bill: vá `read_open_sessions`, KHÔNG vá `list_open_table_sessions` (từ mig 171 chỉ là vỏ).
 - Hàm nội bộ mới luôn `REVOKE … FROM PUBLIC, anon, authenticated` (REVOKE FROM PUBLIC không gỡ quyền cấp thẳng).
 - RPC đụng bill khoá **PHIÊN trước, ĐƠN sau** (như `collect_table_bill`); chờ được khoá phiên rồi phải kiểm lại
   `status = 'open'`. Sửa RPC tiền xong chạy `cd admin-web && npm run test:race` (Postgres thật trong Docker).
@@ -174,7 +176,8 @@ Schema DB: không chép vào đây (bản chép cũ đã lệch xa). Xem `supaba
   `businessToday` (`lib/daily-report.ts`) ↔ `business_date_of` (mig 111);
   `planOrderJobs` (`lib/print/print-plan.ts`) ↔ `auto_kitchen_print_enqueue` (mig 131, phiếu bếp của đơn tự vào bếp do
   máy chủ xếp trong `print_agent_poll`).
-- Màn "nghe Realtime rồi tải lại" dùng lõi chung `lib/realtime-watch.ts`; đừng viết bộ theo dõi thứ tư.
+- POS, Hoá đơn, Đặt bàn, màn nhân viên nghe thay đổi qua MỘT chỗ: `lib/store-changes.ts` (bill: `lib/open-sessions-watch.ts`). Đừng thêm
+  kênh hay `setInterval` riêng. `lib/realtime-watch.ts` chỉ còn cho màn bếp.
 
 **Mini App**
 - Deploy: `git merge origin/main` vào worktree quán TRƯỚC rồi mới `zmp deploy`; nhắc anh Tú chọn Development hay Testing.

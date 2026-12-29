@@ -33,8 +33,12 @@ export function watchOpenSessions({ client, storeId, initial, onSessions, onErro
     keyed: ['phien'],
     onConnected,
     load: async (keys, stale) => {
-      const ids = keys?.phien
-      const result = ids ? await readOpenSessionsPart(client, storeId, ids, idleTimeout) : await readOpenSessions(client, storeId)
+      let ids = keys?.phien
+      let result = ids ? await readOpenSessionsPart(client, storeId, ids, idleTimeout) : await readOpenSessions(client, storeId)
+      if (!result.ok && result.missing) {
+        ids = undefined
+        result = await readOpenSessions(client, storeId)
+      }
       if (stale()) return
       if (!result.ok) {
         onError(result.error)

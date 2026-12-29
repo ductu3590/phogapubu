@@ -168,6 +168,8 @@ class Hub {
   private lingerTimer: ReturnType<typeof setTimeout> | undefined
   private told: boolean | null = null
   private closeChannel: (() => Promise<void>) | undefined
+  /** Số của kênh đang dùng. Rời kênh cũng bắn CLOSED, nên tiếng của kênh cũ phải bỏ qua, không thì mở lại mãi. */
+  private channelNo = 0
   private stopped = false
 
   constructor(
@@ -205,11 +207,12 @@ class Hub {
   }
 
   private openChannel() {
+    const no = ++this.channelNo
     this.closeChannel = openAuthedChannel(this.client, () => this.client
       .channel(`quan:${this.storeId}`, { config: { private: true } })
       .on('broadcast', { event: 'doi' }, ({ payload }) => this.take(parseChange(payload)))
       .subscribe((status) => {
-        if (this.stopped) return
+        if (this.stopped || no !== this.channelNo) return
         this.subscribed = status === 'SUBSCRIBED'
         this.tellConnected()
         if (this.subscribed) void this.poll() // có thể đã lỡ tin lúc mất kênh
@@ -222,6 +225,7 @@ class Hub {
   private reopenChannel() {
     clearTimeout(this.reopenTimer)
     this.reopenTimer = setTimeout(() => {
+      this.channelNo++
       void (this.closeChannel?.() ?? Promise.resolve()).catch(() => {}).then(() => { if (!this.stopped) this.openChannel() })
     }, REOPEN_CHANNEL_MS)
   }

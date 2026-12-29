@@ -46,7 +46,8 @@ function fakeClient() {
       }
       return api
     },
-    removeChannel: (api: { entry: FakeChannel }) => closing.then(() => { api.entry.open = false }),
+    // Như realtime-js thật: rời kênh cũng bắn CLOSED vào người nghe của chính kênh đó.
+    removeChannel: (api: { entry: FakeChannel }) => closing.then(() => { api.entry.open = false; api.entry.status('CLOSED') }),
   }
   return {
     client: client as never,
@@ -337,6 +338,20 @@ describe('watchStoreChanges', () => {
     await tick(6_000)
     expect(fake.channels.filter((c) => c.open)).toHaveLength(1)
     expect(fake.channels).toHaveLength(2)
+  })
+
+  it('kênh bị đóng một lần thì chỉ mở lại một lần, tiếng CLOSED của kênh cũ không kéo sập kênh mới', async () => {
+    const fake = fakeClient()
+    const { connected } = watch(fake)
+    await tick()
+    fake.channels[0].status('SUBSCRIBED')
+    fake.channels[0].status('CLOSED')
+    await tick(5_000)
+    fake.channels[1].status('SUBSCRIBED')
+    await tick(60_000)
+    expect(fake.channels).toHaveLength(2)
+    expect(fake.channels[1].open).toBe(true)
+    expect(connected.at(-1)).toBe(true)
   })
 
   it('rời màn thì thôi tải, thôi hỏi, đóng kênh, và refresh() đang chờ được trả', async () => {

@@ -14,5 +14,5 @@ for n in 1 2 3 4 5 6 7 8; do
 done
 export NEXT_PUBLIC_SUPABASE_URL="$U" NEXT_PUBLIC_SUPABASE_ANON_KEY="$(jwt anon)" SUPABASE_SERVICE_ROLE_KEY="$S" SUPABASE_JWT_SECRET="$SECRET"
 cd "$H"
-if [[ -n "${BUILD:-}" ]]; then npx next build && exec npx next start -p "$WEB"; fi   # BUILD=1: bản build như trên Vercel
-exec npx next dev -p "$WEB"
+if [[ -n "${BUILD:-}" ]]; then npx next build && exec npx next start -H 127.0.0.1 -p "$WEB"; fi   # BUILD=1: bản build như trên Vercel
+exec npx next dev -H 127.0.0.1 -p "$WEB"

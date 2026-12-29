@@ -33,7 +33,8 @@ export async function readFloorLayout(client: BrowserClient): Promise<FloorResul
 
 export type ReadSessionsResult =
   | { ok: true; sessions: OpenTableSession[]; idleTimeoutMinutes: number | null }
-  | { ok: false; error: string }
+  /** missing: máy chủ chưa có hàm này. */
+  | { ok: false; error: string; missing?: boolean }
 
 const withIdleTimeout = (data: unknown, idleTimeoutMinutes: number | null) =>
   ((data ?? []) as Omit<OpenTableSession, 'idle_timeout_minutes'>[])
@@ -57,7 +58,7 @@ export async function readOpenSessionsPart(
   client: BrowserClient, storeId: string, sessionIds: string[], idleTimeoutMinutes: number | null,
 ): Promise<ReadSessionsResult> {
   const { data, error } = await client.rpc('read_open_sessions', { p_store_id: storeId, p_session_ids: sessionIds })
-  if (error) return { ok: false, error: error.message }
+  if (error) return { ok: false, error: error.message, missing: error.code === 'PGRST202' }
   return { ok: true, sessions: withIdleTimeout(data, idleTimeoutMinutes), idleTimeoutMinutes }
 }
 

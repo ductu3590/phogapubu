@@ -1,6 +1,6 @@
 # Lớp đọc mới cho POS và màn nhân viên — thiết kế
 
-**Trạng thái:** chờ anh Tú duyệt. Chưa sửa mã đang chạy, chưa đụng máy chủ thật.
+**Trạng thái:** anh Tú duyệt làm Đợt 1 ngày 29/12/2026, chỉ trong Docker. Mã xong ở nhánh `feat/lop-doc-moi`, chưa đụng máy chủ thật; mỗi bước lên production phải hỏi anh. Chi tiết đã đổi so với bản này nằm ở kế hoạch `docs/superpowers/plans/2026-12-29-lop-doc-moi-dot-1.md`.
 **Bản mẫu đã thử tải:** `scripts/thu-tai/lop-doc-moi.sql` (cố ý không nằm trong `supabase/migrations`).
 **Hồ sơ sự cố dẫn tới việc này:** `2026-12-28-su-co-co-so-du-lieu-ket.md`.
 
@@ -141,6 +141,18 @@ RAM_MB=200 bash scripts/thu-tai/chay.sh c <thư mục>    # a | b | c, ~13 phút
 python scripts/thu-tai/bang.py <thư mục> a b c
 bash scripts/thu-tai/dung-may.sh c xoa                 # xoá máy thử
 ```
+
+### Đo lại với mã Đợt 1 thật (chiều 29/12, 240MB, mỗi cách một lượt 5,5 phút, hai cách chạy cùng lúc)
+
+| | B, đông gấp đôi | C, đông gấp đôi | B, dồn dập | C, dồn dập |
+|---|---|---|---|---|
+| Lượt gọi mỗi phút | 638 | **272** | 1.074 | **492** |
+| Dữ liệu tải mỗi phút | 18,0MB | **2,2MB** | 34,6MB | **4,6MB** |
+| 95% số lượt nhanh hơn | 277ms | **26ms** | 2.088ms | **129ms** |
+| Lượt chậm nhất | 0,6s | **0,1s** | 8,7s | **1,1s** |
+| Lượt lỗi | 0 | 0 | 3 | **0** |
+
+C chạy trên migration 170–171 thật; phần màn hình vẫn là bộ mô phỏng, đã chỉnh cho khớp `lib/store-changes.ts`. Cuối bài, cả 8 màn của C khớp bản tải đầy đủ.
 
 ## 7. Đề xuất
 1. Giữ Pro + Micro cho Yên Garden. Không quay về Free chỉ dựa vào bài thử này.
