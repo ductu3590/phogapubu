@@ -139,7 +139,7 @@ export function watchRealtime({
       target?.removeEventListener('focus', onWake)
       target?.removeEventListener('online', onWake)
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
-      closeChannel()
+      void closeChannel()
     },
   }
 }

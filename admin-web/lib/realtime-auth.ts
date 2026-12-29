@@ -11,6 +11,8 @@ type BrowserClient = ReturnType<typeof createClient>
  *
  * `open` chỉ được gọi khi màn còn mở, nên rời màn sớm không để lại kênh thừa. Đọc phiên hỏng thì vẫn mở kênh:
  * supabase-js gắn lại phiên khi có, còn các màn đều có đường tải lại riêng.
+ *
+ * Hàm đóng trả Promise xong khi kênh đã rời hẳn: ai cần mở lại kênh CÙNG TÊN thì phải chờ nó.
  */
 export function openAuthedChannel(client: BrowserClient, open: () => ReturnType<BrowserClient['channel']>) {
   let closed = false
@@ -18,8 +20,8 @@ export function openAuthedChannel(client: BrowserClient, open: () => ReturnType<
   void client.realtime.setAuth().catch(() => {}).then(() => {
     if (!closed) channel = open()
   })
-  return () => {
+  return async () => {
     closed = true
-    if (channel) void client.removeChannel(channel)
+    if (channel) await client.removeChannel(channel)
   }
 }
