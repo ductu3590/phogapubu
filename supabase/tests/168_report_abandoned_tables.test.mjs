@@ -52,7 +52,7 @@ async function session({ store = s1, tables = [tA1], closedAt, openedAt = at(D, 
   }
   return s
 }
-async function order(sessionId, { store = s1, total, status = 'cancelled', createdAt, createdBy = null, source = 'customer',
+async function order(sessionId, { store = s1, total, status = 'cancelled', createdAt, createdBy = null, source = 'customer_zalo',
   paidAt = null, rejectedAt = null }) {
   const o = newId()
   await db.query(`INSERT INTO orders(id, store_id, session_id, status, total_amount, created_at, created_by, order_source,
@@ -157,7 +157,7 @@ test('bàn bỏ có hai lượt: đủ hai lượt, tiền bằng tổng hai đ�
   assert.equal(row.amount, 315000)
   assert.equal(row.items_qty, 9) // 5 bia + 1 gà + 2 lạc tặng + 1 lẩu; 3 món đã bỏ không cộng
   assert.deepEqual(row.orders.map((o) => [o.created_by_name, o.order_source, o.amount]),
-    [['Lan', 'staff', 195000], [null, 'customer', 120000]])
+    [['Lan', 'staff', 195000], [null, 'customer_zalo', 120000]])
   assert.equal(new Date(row.orders[0].created_at).getTime(), new Date(at(D, '18:05:00')).getTime())
   const byName = (a, b) => a.name.localeCompare(b.name, 'vi')
   assert.deepEqual([...row.orders[0].items].sort(byName), [

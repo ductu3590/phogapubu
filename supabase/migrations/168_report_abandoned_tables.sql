@@ -7,6 +7,9 @@
 -- 3) Đây là tiền KHÔNG thu: không cộng vào báo cáo doanh thu nào.
 -- 4) Tên người theo operator_display_name (mig 156): không bao giờ rơi về email. Khách tự gọi → null.
 -- Chỉ thêm hàm mới (CREATE FUNCTION, không OR REPLACE), không vá hàm đang chạy.
+-- Lưu ý khi đọc JSON:
+-- - Món trong một lượt xếp theo id của dòng món, KHÔNG phải theo thứ tự gọi.
+-- - Tiền từng món chưa trừ giảm giá nên tổng tiền món có thể lệch 'amount' của lượt (total_amount).
 
 DO $pre$
 BEGIN
