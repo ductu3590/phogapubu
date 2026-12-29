@@ -21,18 +21,20 @@ vi.mock('@/lib/supabase/client', () => ({
       on: (_type: string, filter: { table: string }, fn: () => void) => { mocks.events.set(filter.table, fn); return channel },
       subscribe: (fn: (status: string) => void) => { mocks.status.emit = fn; return channel },
     }
-    return { channel: () => channel, removeChannel: vi.fn() }
+    return { realtime: { setAuth: async () => {} }, channel: () => channel, removeChannel: vi.fn() }
   },
 }))
 
 const { default: TablesClient } = await import('./tables-client')
 
-function mount(): () => void {
+async function mount(): Promise<() => void> {
   mocks.effects.length = 0
   renderToStaticMarkup(
     <TablesClient storeId="s1" canReset={false} paymentTiming="postpay" allTables={[]} initialSessions={[]} initialError={null} areas={[]} />,
   )
   const cleanups = mocks.effects.map((effect) => effect())
+  // Kênh chỉ mở sau khi gắn xong phiên đăng nhập (lib/realtime-auth.ts).
+  await vi.advanceTimersByTimeAsync(0)
   return () => cleanups.forEach((cleanup) => cleanup?.())
 }
 
@@ -44,7 +46,7 @@ describe('màn Bàn nghe Realtime', () => {
   afterEach(() => { vi.useRealTimers() })
 
   it('một lần duyệt bắn hai sự kiện (đơn, phiên): chỉ tải lại một lần', async () => {
-    const unmount = mount()
+    const unmount = await mount()
     mocks.events.get('orders')!()
     await vi.advanceTimersByTimeAsync(100)
     mocks.events.get('table_sessions')!()
@@ -56,15 +58,15 @@ describe('màn Bàn nghe Realtime', () => {
     unmount()
   })
 
-  it('kênh nối xong thì tải ngay, không chờ', () => {
-    const unmount = mount()
+  it('kênh nối xong thì tải ngay, không chờ', async () => {
+    const unmount = await mount()
     mocks.status.emit('SUBSCRIBED')
     expect(mocks.list).toHaveBeenCalledTimes(1)
     unmount()
   })
 
   it('rời màn trong lúc chờ: không tải nữa', async () => {
-    const unmount = mount()
+    const unmount = await mount()
     mocks.events.get('session_tables')!()
     unmount()
     await vi.advanceTimersByTimeAsync(5_000)

@@ -12,6 +12,7 @@ import { Banner, EmptyState } from '@/components/ui/feedback'
 import { TABLE_STATE } from '@/components/ui/status'
 import { tableVisualState } from '@/lib/table-status'
 import { cn } from '@/lib/utils'
+import { openAuthedChannel } from '@/lib/realtime-auth'
 import { createClient } from '@/lib/supabase/client'
 import {
   addTableToSession,
@@ -122,7 +123,7 @@ export default function TablesClient({
       clearTimeout(timer)
       timer = setTimeout(() => void reload(), REALTIME_DEBOUNCE_MS)
     }
-    const channel = supabase
+    const closeChannel = openAuthedChannel(supabase, () => supabase
       .channel(`staff-tables-${storeId}`)
       .on(
         'postgres_changes',
@@ -147,10 +148,10 @@ export default function TablesClient({
         } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
           setConnected(false)
         }
-      })
+      }))
     return () => {
       clearTimeout(timer)
-      void supabase.removeChannel(channel)
+      closeChannel()
     }
   }, [storeId, reload])
 

@@ -9,17 +9,19 @@ const row = (id = 'r1', patch: Partial<ServiceRequestRow> = {}): ServiceRequestR
   resolved_at: null, resolved_by: null, ...patch,
 })
 
-function setup(initial: ServiceRequestRow[] | null = []) {
+async function setup(initial: ServiceRequestRow[] | null = []) {
   let event!: () => void
   let status!: (value: string) => void
   const channel = {
     on: vi.fn((_kind, _filter, callback) => { event = callback; return channel }),
     subscribe: vi.fn(callback => { status = callback; return channel }),
   }
-  const client = { channel: vi.fn(() => channel), removeChannel: vi.fn() }
+  const client = { realtime: { setAuth: vi.fn(async () => {}) }, channel: vi.fn(() => channel), removeChannel: vi.fn() }
   const load = vi.fn(async () => ({ ok: true as const, requests: [row()] }))
   const onRows = vi.fn(), onError = vi.fn(), onNew = vi.fn(), onConnected = vi.fn()
   const watcher = watchServiceRequests({ client: client as never, storeId: 's1', load, initial, onRows, onError, onNew, onConnected })
+  // Kênh chỉ mở sau khi gắn xong phiên đăng nhập (lib/realtime-auth.ts).
+  await vi.advanceTimersByTimeAsync(0)
   return { watcher, client, channel, load, onRows, onError, onNew, onConnected, event: () => event(), status: (value: string) => status(value) }
 }
 
@@ -28,7 +30,7 @@ describe('service request snapshots', () => {
   afterEach(() => vi.useRealTimers())
 
   it('nghe mọi event đúng store, debounce và chỉ báo một lần mỗi batch', async () => {
-    const s = setup()
+    const s = await setup()
     s.load.mockResolvedValue({ ok: true, requests: [row(), row('r2')] })
     s.event(); s.event(); s.status('SUBSCRIBED')
     await vi.advanceTimersByTimeAsync(150)
@@ -40,7 +42,7 @@ describe('service request snapshots', () => {
   })
 
   it('snapshot đầu im lặng; reconnect tải đủ và không báo trùng', async () => {
-    const s = setup(null)
+    const s = await setup(null)
     await vi.advanceTimersByTimeAsync(150)
     expect(s.onNew).not.toHaveBeenCalled()
     s.status('CHANNEL_ERROR'); s.status('SUBSCRIBED')
@@ -55,7 +57,7 @@ describe('service request snapshots', () => {
   })
 
   it('ping lại đổi thời gian/số lần trên cùng card, resolve gỡ card qua snapshot', async () => {
-    const s = setup([row()])
+    const s = await setup([row()])
     const updated = row('r1', { last_ping_at: '2026-09-14T01:01:00Z', ping_count: 2 })
     s.load.mockResolvedValue({ ok: true, requests: [updated] })
     await vi.advanceTimersByTimeAsync(150)
@@ -70,7 +72,7 @@ describe('service request snapshots', () => {
   })
 
   it('áp snapshot đang chạy rồi tải lại khi event tới', async () => {
-    const s = setup()
+    const s = await setup()
     let finish!: (value: { ok: true; requests: ServiceRequestRow[] }) => void
     s.load.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     await vi.advanceTimersByTimeAsync(150)
@@ -87,7 +89,7 @@ describe('service request snapshots', () => {
   })
 
   it('lỗi mạng giữ danh sách cũ và hồi phục khi tải lại', async () => {
-    const s = setup([row()])
+    const s = await setup([row()])
     s.load.mockRejectedValueOnce(new Error('network'))
     await vi.advanceTimersByTimeAsync(150)
     expect(s.onRows).not.toHaveBeenCalled()
@@ -100,7 +102,7 @@ describe('service request snapshots', () => {
   })
 
   it('tải lại mỗi 2 giây khi browser không nhận event realtime', async () => {
-    const s = setup()
+    const s = await setup()
     await vi.advanceTimersByTimeAsync(150)
     expect(s.load).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1_999)
@@ -113,7 +115,7 @@ describe('service request snapshots', () => {
   })
 
   it('bỏ row đã resolve hoặc khác quán', async () => {
-    const s = setup()
+    const s = await setup()
     s.load.mockResolvedValue({ ok: true, requests: [row(), row('closed', { resolved_at: 'now' }), row('other', { store_id: 's2' })] })
     await vi.advanceTimersByTimeAsync(150)
     expect(s.onRows).toHaveBeenCalledWith([row()])
@@ -121,7 +123,7 @@ describe('service request snapshots', () => {
   })
 
   it('cleanup ngăn response cũ và hủy channel', async () => {
-    const s = setup()
+    const s = await setup()
     let finish!: (value: { ok: true; requests: ServiceRequestRow[] }) => void
     s.load.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     await vi.advanceTimersByTimeAsync(150)
@@ -134,7 +136,7 @@ describe('service request snapshots', () => {
   })
 
   it('áp snapshot sau khi tải chậm hơn chu kỳ poll', async () => {
-    const s = setup()
+    const s = await setup()
     let finish!: (value: { ok: true; requests: ServiceRequestRow[] }) => void
     s.load.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     await vi.advanceTimersByTimeAsync(5_100)
