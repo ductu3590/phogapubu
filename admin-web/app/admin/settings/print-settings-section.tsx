@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { getButtonClasses } from '@/components/ui/button-classes'
 import { Dialog } from '@/components/ui/dialog'
 import ConfirmDialog from '@/app/admin/pos/confirm-dialog'
 import { createClient } from '@/lib/supabase/client'
@@ -36,13 +38,19 @@ function BrowserTestLink() {
   )
 }
 
-export default function PrintSettingsSection({
-  storeId,
-  initial,
-}: {
-  storeId: string
-  initial: PrintSettings | null
-}) {
+export default function PrintSettingsSection(props: { storeId: string; initial: PrintSettings | null }) {
+  return (
+    <>
+      <PrintModeSection {...props} />
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <p className="text-sm text-muted">Mẫu hoá đơn: cỡ chữ, thứ tự các dòng, lời cuối.</p>
+        <Link href="/admin/settings/bill-template" className={cn(getButtonClasses('outline'), 'md:min-h-11')}>Sửa mẫu hoá đơn</Link>
+      </div>
+    </>
+  )
+}
+
+function PrintModeSection({ storeId, initial }: { storeId: string; initial: PrintSettings | null }) {
   // Chưa có dữ liệu (mig 114 chưa áp hoặc RPC lỗi): giữ khối In ấn như trước, không văng trang.
   if (!initial) {
     return (

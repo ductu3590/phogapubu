@@ -37,6 +37,6 @@ export async function saveBillTemplate(template: BillTemplate | null): Promise<R
     console.error('[bill-template] không lưu được:', e)
     return fail(KHONG_LUU_DUOC)
   }
-  revalidatePath('/admin/settings')
+  revalidatePath('/admin/settings/bill-template')
   return { ok: true }
 }

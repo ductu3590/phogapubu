@@ -33,6 +33,12 @@ const render = (initial: PrintSettings | null) =>
   renderToStaticMarkup(<PrintSettingsSection storeId="store-1" initial={initial} />)
 
 describe('PrintSettingsSection', () => {
+  it('luôn có nút Sửa mẫu hoá đơn, kể cả khi chưa đọc được cài đặt in', () => {
+    for (const initial of [null, base, agentSettings]) {
+      expect(render(initial)).toMatch(/<a[^>]*href="\/admin\/settings\/bill-template"[^>]*>Sửa mẫu hoá đơn<\/a>/)
+    }
+  })
+
   it('browser: có link In thử, không có danh sách trạm', () => {
     const html = render(base)
     expect(html).toContain('href="/print/test-slip"')

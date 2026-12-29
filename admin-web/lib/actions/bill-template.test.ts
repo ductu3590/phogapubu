@@ -20,7 +20,7 @@ describe('saveBillTemplate', () => {
     const ban = { storeId: 'store-khac', blocks: [{ id: 'logo' }, { id: 'footer', text: 'x'.repeat(500), show: false }] }
     expect(await saveBillTemplate(ban as unknown as BillTemplate)).toEqual({ ok: true })
     expect(mocks.rpc).toHaveBeenCalledWith('save_bill_template', { p_store_id: 'store-1', p_layout: parseBillTemplate(ban) })
-    expect(mocks.revalidatePath).toHaveBeenCalledWith('/admin/settings')
+    expect(mocks.revalidatePath).toHaveBeenCalledWith('/admin/settings/bill-template')
   })
 
   it('null = về mẫu gốc', async () => {

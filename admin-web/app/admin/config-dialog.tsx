@@ -36,6 +36,12 @@ type ConfigTab = (typeof CONFIG_TABS)[number]
 const isSettingsTab = (t: ConfigTab) => 'settings' in t && t.settings
 
 /**
+ * Tab ứng với địa chỉ đang mở; không có = hộp thoại phải ẩn. So ĐÚNG địa chỉ, không so đầu địa chỉ: trang con như
+ * /admin/settings/bill-template là trang riêng, mà Next vẫn giữ nội dung hộp cũ khi bấm sang đó.
+ */
+export const configTabFor = (pathname: string): ConfigTab | undefined => CONFIG_TABS.find((t) => t.href === pathname)
+
+/**
  * Tab trong nhóm ⚙ Cài đặt theo vai trò. Chủ quán thấy mọi tab; vai khác (thu ngân, quản lý) chỉ tab có cờ
  * `cashier` = "tài khoản của chính mình" (Bảo mật) → một tab nên không cần hàng tab.
  */
@@ -67,7 +73,7 @@ export function ModalBaseReset() {
 export default function ConfigDialog({ storeName, role, children }: { storeName: string; role: OperatorRole; children: ReactNode }) {
   const pathname = usePathname()
   const panel = useRef<HTMLDivElement>(null)
-  const active = CONFIG_TABS.find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`))
+  const active = configTabFor(pathname)
   const open = active !== undefined
   const tabs = active && isSettingsTab(active) ? settingsTabs(role) : []
   // Nhóm Cài đặt có hàng tab thì tiêu đề là "Cài đặt" (tab nói đang ở mục nào); mục rail thì tiêu đề = tên mục.

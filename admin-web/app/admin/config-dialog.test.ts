@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CONFIG_TABS, settingsTabs } from './config-dialog'
+import { CONFIG_TABS, configTabFor, settingsTabs } from './config-dialog'
 import { adminPathAllowed } from '@/lib/auth/roles'
 
 // Mỗi tab của hộp thoại cấu hình phải có trang thật + route chặn trong slot @modal — thiếu route chặn
@@ -19,6 +19,20 @@ describe('hộp thoại cấu hình (ST-3)', () => {
     for (const segment of ['pos', 'kitchen', 'reports']) {
       expect(existsSync(join(__dirname, '@modal', '(config)', `(.)${segment}`))).toBe(false)
     }
+  })
+})
+
+// Bấm "Sửa mẫu hoá đơn" trong hộp Cài đặt: Next giữ nguyên nội dung cũ của slot @modal (điều hướng mềm, trang mới không
+// có trong slot) → hộp phải tự ẩn, không thì nó che mất trang vừa mở.
+describe('trang con của Cài đặt là trang riêng', () => {
+  it('hộp thoại chỉ hiện ở đúng địa chỉ của tab', () => {
+    expect(configTabFor('/admin/settings')?.label).toBe('Cài đặt chung')
+    expect(configTabFor('/admin/settings/bill-template')).toBeUndefined()
+    expect(configTabFor('/admin/pos')).toBeUndefined()
+  })
+  it('mẫu hoá đơn có trang thật, không có route chặn trong @modal', () => {
+    expect(existsSync(join(__dirname, 'settings/bill-template/page.tsx'))).toBe(true)
+    expect(existsSync(join(__dirname, '@modal/(config)/(.)settings/bill-template'))).toBe(false)
   })
 })
 
