@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 // Bộ kiểm chạy tại chỗ (so ảnh hoá đơn): KHÔNG global-setup, KHÔNG web server, KHÔNG chạm DB, không cần .env.
 // Chạy: npx playwright test -c playwright.local.config.ts
 
-// Hoá đơn ghi giờ theo múi giờ của tiến trình vẽ HTML → chốt giờ VN để máy nào chạy cũng ra cùng chữ.
+// Giờ trên hoá đơn đã chốt theo giờ Việt Nam ngay trong mã vẽ (bill-blocks.tsx), không theo múi giờ tiến trình.
+// TZ ở đây chỉ để những đoạn ngày giờ khác trong bộ kiểm (nếu có) ra cùng kết quả trên mọi máy.
 process.env.TZ = 'Asia/Ho_Chi_Minh'
 
 export default defineConfig({

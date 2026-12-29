@@ -1,5 +1,7 @@
 'use client'
 
+import { ArrowLeft } from 'lucide-react'
+import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import ConfirmDialog from '@/app/admin/pos/confirm-dialog'
 import PrintBill from '@/app/print/bill/print-bill'
@@ -135,6 +137,10 @@ export function TemplateEditorView({ store, now, printTest, draft, dirty, canRes
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-3 md:px-6">
+        <Link href="/admin/settings" className={getButtonClasses('outline') + ` ${NUT}`}>
+          <ArrowLeft className="size-4" aria-hidden />
+          Cài đặt
+        </Link>
         <div className="min-w-0 flex-1 basis-60">
           <h1 className="text-xl font-bold text-foreground">Mẫu hoá đơn</h1>
           <p id="trang-thai-mau" role="status" className="min-h-5 text-sm text-muted">{[notice, chuaIn].filter(Boolean).join(' ')}</p>

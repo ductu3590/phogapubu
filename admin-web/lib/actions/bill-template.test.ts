@@ -34,9 +34,12 @@ describe('saveBillTemplate', () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
-  it('chưa đăng nhập: trả câu lỗi, không ném', async () => {
-    mocks.requireOperator.mockRejectedValue(new Error('Tài khoản chưa được cấp quyền vận hành'))
-    expect(await saveBillTemplate(null)).toEqual({ ok: false, error: 'Tài khoản chưa được cấp quyền vận hành' })
+  it('không xác định được tài khoản: câu tiếng Việt cố định, lỗi gốc chỉ vào console, không ném, không ghi', async () => {
+    const goc = new Error('TypeError: fetch failed')
+    mocks.requireOperator.mockRejectedValue(goc)
+    expect(await saveBillTemplate(null)).toEqual({ ok: false, error: 'Không xác nhận được tài khoản. Tải lại trang hoặc đăng nhập lại rồi thử.' })
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), goc)
+    expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
   it('RPC từ chối (câu tiếng Việt của DB) thì giữ nguyên', async () => {

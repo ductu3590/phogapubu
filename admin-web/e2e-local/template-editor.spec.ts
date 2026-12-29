@@ -6,6 +6,8 @@ import { closeRenderer, openRenderer } from './render-bill'
 // Trang "Mẫu hoá đơn" bấm thật trong trình duyệt: không mở cổng (page.route trả nội dung), không cần Next, không DB.
 const URL_TRANG = 'http://mevo.test/admin/settings/bill-template'
 const GIA = '\0server-action-gia'
+// next/link thật cần bộ định tuyến của Next: thay bằng thẻ <a> thường (bộ chặn rời trang bắt ở mức document).
+const LINK_GIA = '\0next-link-gia'
 
 let r: Awaited<ReturnType<typeof openRenderer>>
 let js = ''
@@ -22,11 +24,14 @@ test.beforeAll(async () => {
       name: 'server-action-gia',
       enforce: 'pre',
       // Bí danh '@' đã được Vite đổi thành đường dẫn đầy đủ trước khi tới đây.
-      resolveId: (id) => (/[\\/]lib[\\/]actions[\\/]/.test(id) ? GIA : null),
+      resolveId: (id) => (/[\\/]lib[\\/]actions[\\/]/.test(id) ? GIA : id === 'next/link' ? LINK_GIA : null),
       load: (id) => id === GIA
         ? `export const saveBillTemplate = (t) => window.goiServer('luu', t)
            export const enqueueTestPrint = (id) => window.goiServer('in-thu', id)`
-        : null,
+        : id === LINK_GIA
+          ? `import { createElement } from 'react'
+             export default (props) => createElement('a', props)`
+          : null,
     }],
     build: { write: false, minify: false, rollupOptions: { input: path.join(__dirname, 'template-editor-entry.tsx'), output: { format: 'iife' } } },
   })
@@ -208,6 +213,26 @@ test('rời trang khi chưa lưu thì hỏi: bấm liên kết và tải lại t
   await expect.poll(daBam).toBe(2) // chạy đúng việc của liên kết, đúng một lần
   await expect(nut(page, 'Lưu')).toBeDisabled()
   await expect(hop).toBeHidden()
+})
+
+test('liên kết về Cài đặt: chưa sửa thì đi luôn, chưa lưu thì hỏi trước', async ({ page }) => {
+  await mo(page)
+  const ve = page.getByRole('link', { name: 'Cài đặt', exact: true })
+  await expect(ve).toHaveAttribute('href', '/admin/settings')
+  await ve.click()
+  await expect(page).toHaveURL('http://mevo.test/admin/settings')
+
+  await page.goto(URL_TRANG)
+  await nut(page, 'Chữ đậm Tên quán').click()
+  await ve.click()
+  const hop = page.getByRole('dialog').filter({ hasText: 'Rời trang khi chưa lưu?' })
+  await hop.getByRole('button', { name: 'Huỷ' }).click()
+  await expect(page).toHaveURL(URL_TRANG)
+  await expect(nut(page, 'Lưu')).toBeEnabled()
+
+  await ve.click()
+  await hop.getByRole('button', { name: 'Rời trang' }).click()
+  await expect(page).toHaveURL('http://mevo.test/admin/settings')
 })
 
 for (const [ten, width, height] of [['may-tinh', 1366, 768], ['dien-thoai', 375, 812], ['may-tinh-bang', 820, 1180]] as const) {

@@ -263,6 +263,27 @@ describe('/print/agent/[jobId]', () => {
     expect(mocks.loadBillTemplate).toHaveBeenCalledWith({ rpc: mocks.userRpc, from: mocks.userFrom }, 'store-1')
   })
 
+  it('bill: đọc mẫu chạy song song, không đợi bill xong mới đọc', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'bill', ref: { request: { kind: 'bill', sessionIds: ['s1'] } } }), error: null })
+    let xong!: (v: unknown) => void
+    mocks.userRpc.mockReturnValue(new Promise((r) => { xong = r }))
+    const cho = render()
+    await vi.waitFor(() => expect(mocks.loadBillTemplate).toHaveBeenCalled())
+    xong({ data: null, error: { message: 'boom' } })
+    expect(await cho).toContain('Không đọc được dữ liệu phiếu')
+  })
+
+  it('in thử: đọc mẫu chạy song song, không đợi đọc quán xong mới đọc', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'test', ref: {} }), error: null })
+    let xong!: (v: unknown) => void
+    const cho1 = new Promise((r) => { xong = r })
+    mocks.userFrom.mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle: () => cho1 }) }) })
+    const cho = render()
+    await vi.waitFor(() => expect(mocks.loadBillTemplate).toHaveBeenCalled())
+    xong({ data: null, error: { message: 'boom' } })
+    expect(await cho).toContain('Không đọc được dữ liệu phiếu')
+  })
+
   it('RPC đọc bill lỗi: "Không đọc được dữ liệu phiếu", retryable, không vẽ phiếu', async () => {
     mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'bill', ref: { request: { kind: 'bill', sessionIds: ['s1'] } } }), error: null })
     mocks.userRpc.mockResolvedValue({ data: null, error: { message: 'timeout' } })

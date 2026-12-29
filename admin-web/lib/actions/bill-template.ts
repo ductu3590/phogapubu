@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/server'
 type Result = { ok: true } | { ok: false; error: string }
 const fail = (error: string): Result => ({ ok: false, error })
 const KHONG_LUU_DUOC = 'Không lưu được mẫu hoá đơn. Thử lại sau.'
+const KHONG_XAC_NHAN_DUOC = 'Không xác nhận được tài khoản. Tải lại trang hoặc đăng nhập lại rồi thử.'
 
 /** null = về mẫu gốc (xoá mẫu đã lưu). */
 export async function saveBillTemplate(template: BillTemplate | null): Promise<Result> {
@@ -17,7 +18,8 @@ export async function saveBillTemplate(template: BillTemplate | null): Promise<R
   try {
     operator = await requireOperator()
   } catch (e) {
-    return fail(e instanceof Error ? e.message : 'Không xác định được tài khoản')
+    console.error('[bill-template] không xác định được tài khoản:', e)
+    return fail(KHONG_XAC_NHAN_DUOC)
   }
   if (operator.role !== 'store_owner' || !operator.storeId) return fail('Chỉ chủ quán mới sửa được mẫu hoá đơn')
 
