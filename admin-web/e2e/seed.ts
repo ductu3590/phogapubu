@@ -641,14 +641,14 @@ export async function cleanup(state: RunState): Promise<void> {
 // ---------- Helper cho test: thao tác "đường thật" như server action của POS ----------
 
 /** Mở phiên ở một bàn trống bằng Khách lẻ (pos_walk_in_order, mig 099) — đúng RPC nút "Gọi món & mở bàn" gọi. */
-export async function openWalkInSession(tableId: string): Promise<string> {
+export async function openWalkInSession(tableId: string, quantity = 1): Promise<string> {
   const state = readRunState()
   const admin = serviceClient()
   const owner = userClient(await ownerSession())
   const menuItemId = await simpleMenuItemId(admin, state.storeId)
   const { data, error } = await owner.rpc('pos_walk_in_order', {
     p_table_id: tableId,
-    p_items: [{ menu_item_id: menuItemId, quantity: 1 }],
+    p_items: [{ menu_item_id: menuItemId, quantity }],
     p_client_request_id: randomUUID(),
   })
   if (error) throw new Error(`Không mở được bàn bằng Khách lẻ: ${error.message}`)
