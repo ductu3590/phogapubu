@@ -1,6 +1,6 @@
 # Kênh báo trực tiếp im lặng sau khi tải trang — bài test
 
-Nhánh `feat/lop-doc-moi`, chưa lên mevo.vn. Test bằng tài khoản **Bảo Lương**. Cần hai máy: điện thoại (màn nhân viên) và máy POS.
+**Anh Tú PASS Test 1–3 (2026-12-29).** Bản sửa (`78c6d68`) đã vào main cùng Đợt 3 (`cb51ca9`). Test bằng tài khoản **Bảo Lương**. Cần hai máy: điện thoại (màn nhân viên) và máy POS.
 Test này tạo đơn thật ở Bảo Lương, xong nhớ huỷ đơn và đóng bàn.
 
 Mở ở bản xem trước (hỏi đăng nhập Vercel trước, rồi đăng nhập MEVO):
@@ -30,4 +30,4 @@ Màn này không tự hỏi lại định kỳ, nên thấy lỗi rõ nhất.
 - 2.237 test admin-web, kiểm kiểu, lint: xanh. `lib/realtime-auth.test.ts` chạy supabase-js thật với ổ cắm mạng giả: mã cũ đỏ vì yêu cầu vào kênh
   không kèm phiên đăng nhập, mã mới xanh.
 - Realtime thật trong Docker (thử bằng script, không phải màn hình): gắn phiên trước thì nhận 3/3 tin, mở ngay thì 0/3.
-- CHƯA kiểm: mở các màn bằng trình duyệt thật.
+- Trình duyệt thật trên Bảo Lương: phiên làm Đợt 3 báo 80/80 bài đạt; màn Bàn đổi sau 1,8 giây (trước khi sửa thì luôn bị từ chối nghe).
