@@ -36,24 +36,28 @@ Nếu đang có mẫu hoá đơn muốn giữ thì đừng bấm **Về mẫu g�
 - [ ] Hình bên phải về đúng hoá đơn quán đang dùng.
 
 ## Test 5 — Cài đặt chung: tìm mục
+**Kết quả 2026-12-30:** anh Tú báo PASS.
+
 1. Từ POS bấm **Cài đặt**. Lần lượt bấm các mục ở danh mục bên trái.
 2. Vào **Âm thanh thông báo**, chọn kiểu chuông khác, bấm **Lưu kiểu chuông**.
 3. Mở trên điện thoại (hoặc thu hẹp cửa sổ): bấm vào một mục, rồi bấm **Các mục cài đặt**.
 
 Đạt khi:
-- [ ] Thấy đủ 8 mục cùng lúc, bấm mục nào chỉ hiện mục đó, không thiếu cài đặt nào so với trước.
-- [ ] Dòng nhỏ dưới tên mục đúng với cài đặt hiện tại, và đổi theo sau khi lưu ở bước 2.
-- [ ] Trên điện thoại hiện danh mục trước, vào mục rồi quay lại được.
+- [x] Thấy đủ 8 mục cùng lúc, bấm mục nào chỉ hiện mục đó, không thiếu cài đặt nào so với trước.
+- [x] Dòng nhỏ dưới tên mục đúng với cài đặt hiện tại, và đổi theo sau khi lưu ở bước 2.
+- [x] Trên điện thoại hiện danh mục trước, vào mục rồi quay lại được.
 
 ## Test 6 — Cài đặt chung: sửa dở
+**Kết quả 2026-12-30:** anh Tú báo PASS.
+
 1. Vào **Thông tin quán**, sửa **Địa chỉ quán** nhưng chưa lưu. Bấm sang mục khác rồi quay lại.
 2. Bấm **X** tắt hộp. Chọn **Huỷ**.
 3. Sửa địa chỉ về như cũ, vào **Hiển thị trên Mini App**, sửa **Phạm vi ship**, bấm **Lưu**, rồi bấm **X**.
 
 Đạt khi:
-- [ ] Bước 1: mục đang sửa có chấm cam, chữ đang gõ còn nguyên khi quay lại.
-- [ ] Bước 2: có hỏi trước khi thoát và nêu đúng tên mục.
-- [ ] Bước 3: tắt hộp không hỏi. Mở lại thấy phạm vi ship mới, còn địa chỉ và số điện thoại vẫn như cũ.
+- [x] Bước 1: mục đang sửa có chấm cam, chữ đang gõ còn nguyên khi quay lại.
+- [x] Bước 2: có hỏi trước khi thoát và nêu đúng tên mục.
+- [x] Bước 3: tắt hộp không hỏi. Mở lại thấy phạm vi ship mới, còn địa chỉ và số điện thoại vẫn như cũ.
 
 ## Test 4 🅱 — Ra giấy (làm sau khi đã lên mevo.vn)
 Phần mềm MEVO In lấy hoá đơn từ mevo.vn nên mẫu mới chỉ ra giấy sau khi đưa lên. Cầm sẵn một tờ hoá đơn in trước đó để so.

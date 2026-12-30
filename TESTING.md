@@ -6,7 +6,7 @@
 
 ## Chờ test
 
-- ⏳ [Yên Garden chỉnh sửa Đợt 4 — bàn đã bỏ, mẫu hoá đơn](docs/testing/yg-chinh-sua/DOT-4.md) — agent ✓ test web, test SQL, so ảnh hoá đơn, bài trình duyệt Bảo Lương; mig 168–169 đã áp prod 2026-12-29; anh Tú PASS Test 1–3 2026-12-30; PASS mẫu trong hộp Cài đặt 2026-12-30; chờ Test 5–6 (Cài đặt chung kiểu danh mục), Test 4 (giấy) sau khi lên mevo.vn
+- ⏳ [Yên Garden chỉnh sửa Đợt 4 — bàn đã bỏ, mẫu hoá đơn](docs/testing/yg-chinh-sua/DOT-4.md) — agent ✓ test web, test SQL, so ảnh hoá đơn, bài trình duyệt Bảo Lương; mig 168–169 đã áp prod 2026-12-29; anh Tú PASS Test 1–3 2026-12-30; PASS mẫu trong hộp Cài đặt 2026-12-30; PASS Test 5–6 (Cài đặt chung kiểu danh mục) 2026-12-30; chờ Test 4 (giấy) sau khi lên mevo.vn
 - ⏳ [Yên Garden chỉnh sửa Đợt 3 — nhân viên xin huỷ món, phiếu huỷ](docs/testing/yg-chinh-sua/DOT-3.md) — agent ✓ 2.362 test web, 67 test đua, 6 bài trình duyệt Bảo Lương; mig 165–167 đã áp prod 2026-12-29; anh Tú PASS Test 1–5 (2026-12-29), đã gộp main; chờ Test 6 (giấy) trên mevo.vn
 - ⏳ [Kênh báo trực tiếp im lặng sau khi tải trang](docs/testing/yg-chinh-sua/KENH-NGHE.md) — agent ✓ 2.237 test admin-web; chưa mở trình duyệt thật; chờ anh Tú Test 1–3
 - ✅ [Tốc độ mở Cài đặt / Báo cáo / Kho / Hoá đơn](docs/testing/yg-chinh-sua/TOC-DO.md) — agent ✓ 2.226 test + bản dựng thật; anh Tú PASS Test 1–4 (2026-12-28), Test 5 (2026-12-29); đã lên mevo.vn 2026-12-29 (main 8f3028f)
