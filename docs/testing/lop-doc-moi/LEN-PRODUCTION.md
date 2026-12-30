@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
 
-**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38. Đã gộp Đợt 4 vào nhánh và thử lại trong Docker: đạt.** Bước 3, 4 chưa duyệt, nhánh chưa đẩy. Anh đã PASS bản thử Docker ngày 30/12/2026.
+**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38. Đã gộp Đợt 4 vào nhánh và thử lại trong Docker: đạt. Bước 3 đã duyệt: nhánh đẩy lúc 12:33, Claude tự thử link xem trước trên Bảo Lương lúc 12:58–13:09: đạt. Anh Tú PASS bước 3 và duyệt bước 4 cùng ngày, không chờ Đợt 4 bán thêm một buổi.** Anh đã PASS bản thử Docker ngày 30/12/2026.
 
 Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
 
@@ -57,6 +57,29 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
 2. Link này nối **dữ liệu thật**, nên chỉ đăng nhập Bảo Lương, không mở Yên Garden.
 3. Anh làm lại Test 1, 2, 3 trong [DOT-1.md](DOT-1.md) trên link đó, bằng điện thoại thật và máy in thật.
+
+**Anh Tú PASS 30/12/2026.** Bỏ phần thử máy in: bản này không sửa phần gửi phiếu ra máy in.
+
+### Kết quả Claude tự thử (30/12, 12:58–13:09, dữ liệu thật của Bảo Lương)
+Thời gian tính từ lúc bấm tới lúc màn kia đổi:
+
+| Việc | Thời gian | Kết quả |
+|---|---|---|
+| Nhân viên gọi món → POS (3 lần) | 1,5 / 0,86 / 0,72 giây | Đúng món, đúng tiền |
+| POS duyệt → màn nhân viên | 0,79 giây | "Chờ xử lý" thành "Đã nhận" |
+| Xin huỷ 1 trong 2 phần → POS | 0,72 giây | Đúng món, đúng bàn |
+| POS duyệt huỷ → màn nhân viên | 0,67 giây | 328.000đ còn 239.000đ |
+| Chuyển V5 sang V4 | dưới 1 giây | Đúng bàn ở cả hai màn |
+| Thu tiền mặt 239.000đ | 0,79 giây | Bàn trống, đơn đã thu, phiên đóng |
+| Bỏ bàn V5 (150.000đ) | 0,68 giây | Đơn huỷ, bàn trống |
+
+- Đặt bàn, Hoá đơn, Thu chi, Báo cáo, Cài đặt mở được, quay lại POS vẫn "Trực tuyến". Hoá đơn và Báo cáo cùng ghi 741.000đ của ngày.
+- Nhật ký 12:56–13:09, khoảng 3.700 lượt gọi: không lượt nào lỗi, không cảnh báo báo đổi.
+- Yên Garden: 1.239 đơn, 444.814.500đ, 0 báo đổi, 10 phiên còn nợ vẫn nguyên.
+- Để lại ở Bảo Lương: hoá đơn thử V4 239.000đ, hai đơn đã huỷ (Bàn 1 do người khác đang thử từ chối, V5 do Claude bỏ bàn). Không đụng Bàn 4, Bàn 12.
+- **Chưa thử được: in qua phần mềm in.** Lúc 13:01:52 có người đổi Bảo Lương sang in bằng trình duyệt, nên hai lần "Duyệt & in bếp" không tạo phiếu cho phần mềm in. Phải bật lại ở Cài đặt → In ấn trước khi anh thử máy in.
+- Lần đầu mở, màn Bàn mất 16 giây mới nối. Mở lại 5 lần thì nối sau 0,6–4 giây. Lúc đó tab nằm nền; POS mở ở tab nền cũng đứng ở "Đang tải trang" trên cả mevo.vn, nên nhiều khả năng do trình duyệt hãm tab ẩn. Khi thử điện thoại nhớ để ý.
+- Bảng lỗi trình duyệt của tab POS có 2 dòng React #418 (chữ máy chủ dựng khác chữ trình duyệt dựng). Mở mới từng trang thì không lặp lại, chưa rõ nguyên nhân, không thấy ảnh hưởng.
 
 ## Bước 4 — Web mới lên mevo.vn
 1. Anh nhắn "quán đóng". Gộp nhánh vào `main`, đẩy lên, chờ Vercel và GitHub xanh.
