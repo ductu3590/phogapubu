@@ -46,6 +46,8 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 - Nhật ký 11:28–11:40, khoảng 8.700 lượt gọi: một lượt 400 là câu từ chối đúng nghiệp vụ ("Bàn đã đóng"); một lượt 502 lúc 11:37:00 do cổng mạng Supabase (Hồng Kông) trả sau 4ms, chưa tới cơ sở dữ liệu. `list_open_table_sessions`: 877/878 lượt tốt, trung bình 114ms. Gặp lại 502 nhiều lần thì phải xem tiếp.
 
 ## Bước 3 — Anh test link xem trước trên Bảo Lương
+**Anh Tú chọn ngày 30/12: làm SAU khi Đợt 4 đã lên mevo.vn.** Trước khi mở link: gộp `main` (đã có Đợt 4) vào nhánh này, chạy đủ bộ kiểm và thử lại trong Docker, chú ý màn Bàn của nhân viên (`tables-client.tsx`, hai nhánh cùng sửa). Đẩy nhánh lên vẫn hỏi anh.
+
 1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
 2. Link này nối **dữ liệu thật**, nên chỉ đăng nhập Bảo Lương, không mở Yên Garden.
 3. Anh làm lại Test 1, 2, 3 trong [DOT-1.md](DOT-1.md) trên link đó, bằng điện thoại thật và máy in thật.
