@@ -1,4 +1,4 @@
-import { requireStaffAreaOrRedirect } from '@/lib/auth/operator'
+import { requireStaffAreaOrRedirect, signedInDisplayName } from '@/lib/auth/operator'
 import { createClient } from '@/lib/supabase/server'
 import { listOpenTableSessions } from '@/lib/actions/table-session'
 import TablesClient from './tables-client'
@@ -37,6 +37,7 @@ export default async function StaffTablesPage() {
   return (
     <TablesClient
       storeId={operator.storeId}
+      myName={await signedInDisplayName()}
       canReset={isPosRole(operator.role)}
       areas={(areaRows ?? []).map((a) => ({ id: a.id as string, name: a.name as string, color: (a.color as string | null) ?? null }))}
       paymentTiming={(store?.payment_timing as 'prepay' | 'postpay' | null) ?? 'prepay'}

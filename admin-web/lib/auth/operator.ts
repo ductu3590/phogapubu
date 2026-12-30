@@ -61,6 +61,11 @@ export async function signedInName(): Promise<string | null> {
   return user?.fullName ?? user?.email ?? null
 }
 
+/** Tên mà POS và màn nhân viên ghi cho người đang đăng nhập (display_name). Dùng lại loadOperator. */
+export async function signedInDisplayName(): Promise<string | null> {
+  return (await loadOperator())?.op.display_name?.trim() || null
+}
+
 /** Có phải hỏi họ tên thật không (phục vụ, thu ngân, quản lý còn để "Nhân viên 1", "NV1"…). Chủ quán không hỏi: POS ghi
  *  "Chủ quán" là đủ rõ. Dùng lại loadOperator, KHÔNG gọi mạng thêm. */
 export async function realNameQuestion(): Promise<{ needed: boolean; suggestion: string; email: string | null }> {

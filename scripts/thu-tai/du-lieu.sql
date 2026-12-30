@@ -36,4 +36,6 @@ DO $$ DECLARE b record; i int; r jsonb; BEGIN
       PERFORM pos_confirm_order((r->>'order_id')::uuid);
     END LOOP; END LOOP; END $$;
 VACUUM ANALYZE;
+-- Đơn mẫu không do ai gọi: màn nhân viên bắt đầu với các bàn Chưa ai phụ trách.
+UPDATE orders SET created_by = NULL;
 SELECT 'phiên mở', count(*) FROM table_sessions WHERE status='open' UNION ALL SELECT 'đơn', count(*) FROM orders UNION ALL SELECT 'dòng món', count(*) FROM order_items UNION ALL SELECT 'MB', pg_database_size('postgres')/1048576;

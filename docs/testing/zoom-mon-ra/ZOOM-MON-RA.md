@@ -1,6 +1,6 @@
 # Thu phóng sơ đồ, món đã ra, họ tên nhân viên — bài test (trong Docker)
 
-**Trạng thái: chờ anh Tú test.** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 **chưa** áp lên máy chủ thật.
+**Trạng thái: anh Tú PASS Test 1–5 (2026-12-30); chờ Test 6–7.** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 **chưa** áp lên máy chủ thật.
 Bản thử dùng quán giả "Quán thử", bấm thoải mái, không ảnh hưởng quán nào.
 
 - **Cửa sổ POS** (Chrome thường): http://localhost:3055/admin/pos, đăng nhập `nguoi1@thu.test`
@@ -47,7 +47,19 @@ Chạy lại bằng lệnh này thì `nguoi3` tên là "Người 3". Muốn làm
 2. Kéo xuống một bàn khác, bấm đã ra một món (làm hộ).
 3. Đăng nhập nguoi4@thu.test, mở tab **Bàn**.
 
-Đạt: B20 lên đầu và có nhãn Đang phụ trách; bàn làm hộ cũng có nhãn nhưng đứng yên tại chỗ; nguoi4 không thấy nhãn ở hai bàn đó.
+Đạt: B20 lên đầu và có nhãn Đang phụ trách; bàn làm hộ cũng có nhãn, lúc đang bấm thì đứng yên, lần mở tab sau mới lên ngay dưới B20; nguoi4 không thấy nhãn ở hai bàn đó.
+
+## Test 6 — Thẻ bàn ghi tên người phụ trách
+1. nguoi3 gọi món cho một bàn ở tab **Đặt món**.
+2. nguoi4 mở tab **Bàn**, tìm bàn đó, rồi bấm đã ra một món của bàn đó.
+
+Đạt: nguoi4 thấy tên gọi của nguoi3 kèm đang phụ trách; bấm xong thì thẻ ghi Đang phụ trách cùng người kia, trên máy cả hai. Bàn chưa ai đụng ghi Chưa ai phụ trách.
+
+## Test 7 — Người chưa có bàn
+1. Đăng nhập nguoi6@thu.test (chưa đụng bàn nào), mở tab **Bàn**.
+2. Bấm đã ra một món, xem thẻ có nhảy không, rồi sang tab khác và quay lại.
+
+Đạt: bàn Chưa ai phụ trách nằm trên đầu; đang bấm thì thẻ đứng yên; quay lại thì bàn vừa bấm lên đầu.
 
 ## Lưu ý khi đưa lên máy chủ thật (phải hỏi anh Tú duyệt từng bước)
 - Thứ tự: sao lưu → mig 172 → web. Web lên trước cũng không hỏng: nút "đã ra" tự ẩn cho tới khi có mig 172.

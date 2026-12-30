@@ -31,7 +31,7 @@ import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
 import { canRequestVoid, cutQuantity, pendingVoid } from '@/lib/void-request'
 import { canServe, servedProgress } from '@/lib/item-served'
-import { isMyTable, myTablesFirst } from '@/lib/my-tables'
+import { carerLabel, isMyTable, otherCarers, rankTables } from '@/lib/my-tables'
 import { setItemServed } from '@/lib/actions/void-requests'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
@@ -74,6 +74,7 @@ export default function TablesClient({
   allTables,
   initialSessions,
   initialError,
+  myName,
   canReset,
   areas,
 }: {
@@ -82,6 +83,8 @@ export default function TablesClient({
   allTables: Array<SessionTable & { area_id: string | null }>
   initialSessions: OpenTableSession[]
   initialError: string | null
+  /** Tên người đang xem, để không ghi chính họ là người khác đang phụ trách. */
+  myName?: string | null
   /** Chủ quán / quản lý / thu ngân: được "Bỏ bàn" (đóng phiên không thu tiền). Nhân viên phục vụ thì không. */
   canReset: boolean
   areas: StaffArea[]
@@ -103,12 +106,29 @@ export default function TablesClient({
   const [firstSessions] = useState(initialSessions)
   /** Xong khi danh sách trên màn đã mới hơn lúc gọi. */
   const reload = useCallback(async () => { await watch.current?.refresh() }, [])
+  // Xếp hạng thẻ lúc mở màn và lúc mở lại máy; giữa chừng giữ nguyên để thẻ không nhảy dưới ngón tay.
+  const [ranks, setRanks] = useState(() => rankTables(initialSessions, myName))
   useEffect(() => {
+    let latest = firstSessions
+    let first = true
     const watcher = watch.current = watchOpenSessions({
-      client: createClient(), storeId, initial: firstSessions, onSessions: setSessions, onError: setError, onConnected: setConnected,
+      client: createClient(), storeId, initial: firstSessions, onError: setError, onConnected: setConnected,
+      onSessions: (next) => {
+        // Lượt đọc đầu là bản mới nhất (trang có thể lấy từ bộ nhớ đệm): xếp lại từ đầu.
+        const fresh = first
+        first = false
+        latest = next
+        setSessions(next)
+        setRanks((prev) => rankTables(next, myName, fresh ? undefined : prev))
+      },
     })
-    return () => watcher.dispose()
-  }, [storeId, firstSessions])
+    const onVisible = () => { if (document.visibilityState === 'visible') setRanks(rankTables(latest, myName)) }
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      watcher.dispose()
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [storeId, firstSessions, myName])
 
   // Bàn trống = bàn không nằm trong phiên nào đang mở.
   const freeTables = useMemo(() => {
@@ -124,7 +144,10 @@ export default function TablesClient({
   // Cùng hàm với màn Chọn bàn (/staff/order) → một mâm chỉ có đúng một màu trên cả hai màn.
   const trayColors = useMemo(() => assignTrayColors(sessions), [sessions])
 
-  const liveSessions = myTablesFirst(sessions.filter((s) => !s.needs_review))
+  const liveSessions = sessions.filter((s) => !s.needs_review)
+    .sort((a, b) => (ranks.get(a.session_id) ?? 3) - (ranks.get(b.session_id) ?? 3))
+  const everyone = new Set(sessions.flatMap((s) => otherCarers(s, myName)))
+  if (myName) everyone.add(myName)
   const reviewSessions = sessions.filter((s) => s.needs_review)
 
   const finish = async (msg?: string) => {
@@ -228,7 +251,9 @@ export default function TablesClient({
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold text-foreground">
                 {s.table_number}
-                {isMyTable(s) && <Badge tone='info'>Đang phụ trách</Badge>}
+                <Badge tone={isMyTable(s) ? 'info' : otherCarers(s, myName).length > 0 ? 'neutral' : 'warning'}>
+                  {carerLabel(s, myName, everyone)}
+                </Badge>
                 {tray && <span className={`text-[13px] font-medium ${tray.color.label}`}>Mâm {tray.index}</span>}
                 {s.is_open_ordering && s.tables.length > 1 && (
                   <span className="text-[13px] font-normal text-muted">· mâm {s.tables.length} bàn</span>
