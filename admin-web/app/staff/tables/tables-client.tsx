@@ -463,6 +463,8 @@ function OrderList({ session, disabled, servingIds, onToggleServed, onRequestVoi
                         className={cn('border', it.served_at ? 'border-transparent bg-success-bg text-success' : 'border-border-strong bg-surface text-foreground')}
                       />
                     )}
+                    {/* Món đã ra không còn nút xin huỷ: chừa chỗ trống để nút đã ra không trượt sang, bấm đúp khỏi trúng nhầm. */}
+                    {canMark && it.served_at && !it.void_type && !pending && <span aria-hidden className="size-12 shrink-0" />}
                     {canAsk && (
                       <IconButton
                         size="touch"

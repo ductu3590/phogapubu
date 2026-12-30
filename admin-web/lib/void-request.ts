@@ -26,6 +26,7 @@ export function canRequestVoid(order: SessionOrderRow, item: SessionOrderItem): 
     && order.status !== 'cancelled'
     && !order.needs_pos_confirmation
     && !item.void_type
+    && !item.served_at // đã mang ra bàn thì không xin huỷ nữa; bỏ xác nhận thì xin lại được
     && !pendingVoid(item)
 }
 

@@ -183,6 +183,9 @@ describe('xin huỷ món trên thẻ bàn', () => {
     expect(button(html, 'Đã ra Lạc rang, bấm để bỏ xác nhận')).toContain('aria-pressed="true"')
     expect(html).toContain('Đã ra 08:20 · Trần Thị Lan')
     expect(html).toContain('Đã ra 1/2 món')
+    // Món đã mang ra thì hết nút xin huỷ, món chưa ra vẫn còn.
+    expect(button(html, 'Xin huỷ Lạc rang')).toBeUndefined()
+    expect(button(html, 'Xin huỷ Bia hơi')).toBeDefined()
   })
 
   it('không có nút xác nhận khi lượt chưa duyệt, món đã huỷ, bàn hết hạn hoặc DB chưa có mig 172; món tặng thì có', () => {

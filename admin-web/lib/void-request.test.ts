@@ -45,6 +45,7 @@ describe('canRequestVoid', () => {
     ['đơn đã huỷ', order({ status: 'cancelled' }), item()],
     ['lượt chờ thu ngân duyệt', order({ status: 'pending', needs_pos_confirmation: true }), item()],
     ['món đã bỏ', order(), item({ void_type: 'cancelled' })],
+    ['món đã mang ra bàn', order(), item({ served_at: '2026-12-30T10:00:00Z' })],
     ['món đã tặng', order(), item({ void_type: 'gift' })],
     ['đang có yêu cầu chờ', order(), item({ void_request: request('pending') })],
   ])('%s thì không', (_name, o, i) => {

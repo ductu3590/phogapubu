@@ -1,6 +1,6 @@
 # Thu phóng sơ đồ, món đã ra, họ tên nhân viên — bài test (trong Docker)
 
-**Trạng thái: anh Tú PASS hết Test 1–7 (2026-12-30).** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 đã áp lên máy chủ thật 2026-12-30 14:58 (anh Tú duyệt); web lên mevo.vn 2026-12-30 (anh Tú duyệt). Quay lui web: trỏ mevo.vn về dpl_9pHhazW4ayeRgmeh4jn6RQuyjPGj trên Vercel, cơ sở dữ liệu để yên.
+**Trạng thái: anh Tú PASS hết Test 1–7 trong Docker và PASS trên mevo.vn (2026-12-30); chờ Test 8 (chưa lên mevo.vn).** Migration 172 đã áp lên máy chủ thật 2026-12-30 14:58 (anh Tú duyệt); web lên mevo.vn 2026-12-30 (anh Tú duyệt). Quay lui web: trỏ mevo.vn về dpl_9pHhazW4ayeRgmeh4jn6RQuyjPGj trên Vercel, cơ sở dữ liệu để yên.
 Bản thử dùng quán giả "Quán thử", bấm thoải mái, không ảnh hưởng quán nào.
 
 - **Cửa sổ POS** (Chrome thường): http://localhost:3055/admin/pos, đăng nhập `nguoi1@thu.test`
@@ -60,6 +60,12 @@ Chạy lại bằng lệnh này thì `nguoi3` tên là "Người 3". Muốn làm
 2. Bấm đã ra một món, xem thẻ có nhảy không, rồi sang tab khác và quay lại.
 
 Đạt: bàn Chưa ai phụ trách nằm trên đầu; đang bấm thì thẻ đứng yên; quay lại thì bàn vừa bấm lên đầu.
+
+## Test 8 — Món đã ra không xin huỷ được nữa
+1. Cửa sổ nhân viên, tab **Bàn**: bấm đã ra một món.
+2. Bấm lại món đó để bỏ xác nhận.
+
+Đạt: đã ra thì dấu X đỏ của món đó biến mất, nút đã ra đứng yên chỗ cũ; bỏ xác nhận thì dấu X hiện lại; món khác không đổi.
 
 ## Lưu ý khi đưa lên máy chủ thật (phải hỏi anh Tú duyệt từng bước)
 - Thứ tự: sao lưu → mig 172 → web. Web lên trước cũng không hỏng: nút "đã ra" tự ẩn cho tới khi có mig 172.
