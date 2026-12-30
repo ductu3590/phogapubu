@@ -53,7 +53,7 @@ Chạy lại bằng lệnh này thì `nguoi3` tên là "Người 3". Muốn làm
 1. nguoi3 gọi món cho một bàn ở tab **Đặt món**.
 2. nguoi4 mở tab **Bàn**, tìm bàn đó, rồi bấm đã ra một món của bàn đó.
 
-Đạt: nguoi4 thấy tên gọi của nguoi3 kèm đang phụ trách; bấm xong thì thẻ ghi Đang phụ trách cùng người kia, trên máy cả hai. Bàn chưa ai đụng ghi Chưa ai phụ trách.
+Đạt: nguoi4 thấy tên gọi của nguoi3 kèm đang phụ trách; bấm xong thì thẻ ghi Đang phụ trách cùng người kia, trên máy cả hai. Bàn chưa ai đụng ghi Chưa ai phụ trách. Thẻ không còn dòng chưa có máy giữ bàn.
 
 ## Test 7 — Người chưa có bàn
 1. Đăng nhập nguoi6@thu.test (chưa đụng bàn nào), mở tab **Bàn**.

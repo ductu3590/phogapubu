@@ -263,7 +263,6 @@ export default function TablesClient({
                 <StatusDot tone={state.tone} />
                 {state.label} · mở lúc {gio(s.opened_at)} · {s.order_count} đơn
                 {s.opened_by === 'staff' && ' · nhân viên mở'}
-                {!s.is_open_ordering && !s.has_host && ' · chưa có máy giữ bàn'}
               </p>
               {guest && <p className="mt-1 text-[13px] font-medium break-words text-foreground">{guestLabel(guest)}</p>}
               {note && <p className="mt-0.5 text-[13px] break-words whitespace-pre-line text-muted">{note}</p>}
