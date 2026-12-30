@@ -30,7 +30,7 @@ export default function CashShiftSetting({ initial }: { initial: boolean }) {
 
   return (
     <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-      <h2 className="mb-4 text-lg font-semibold text-foreground">Ca thu ngân</h2>
+      <h3 className="mb-4 text-base font-semibold text-foreground">Ca thu ngân</h3>
       <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
         <span className="text-sm font-medium text-foreground">Bắt buộc mở ca trước khi thu tiền</span>
         <Switch

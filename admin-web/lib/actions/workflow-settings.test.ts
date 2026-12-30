@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/lib/auth/operator', () => ({
   requireOperator: mocks.requireOperator,
 }))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ rpc: mocks.rpc })),
 }))

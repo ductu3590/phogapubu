@@ -13,7 +13,7 @@ import { parseBillTemplate, type BillTemplate, type BlockId } from '@/lib/bill-t
 import { buildPreviewBill } from '@/lib/print/preview-bill'
 import { cleanStoreText } from '@/lib/print/store-lines'
 import BlockList from './block-list'
-import { useLeaveGuard } from './use-leave-guard'
+import { useLeaveGuard } from '../use-leave-guard'
 
 type StoreInfo = { name: string | null; address: string | null; phone: string | null }
 /** stationId = trạm Quầy; null = Quầy chưa chọn máy in nên chưa in thử được. */
@@ -141,7 +141,7 @@ export function TemplateEditorView({ store, now, printTest, inModal = false, dra
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-3 md:px-6">
-        <VeCaiDat href="/admin/settings" className={getButtonClasses('outline') + ` ${NUT}`}>
+        <VeCaiDat href="/admin/settings?muc=in-an" className={getButtonClasses('outline') + ` ${NUT}`}>
           <ArrowLeft className="size-4" aria-hidden />
           Cài đặt
         </VeCaiDat>

@@ -7,12 +7,14 @@ import { previewBell, setBellStyle } from '@/lib/bell'
 import { BELL_STYLES, type BellStyle } from '@/lib/bell-settings'
 import { saveBellStyle } from '@/lib/actions/store'
 import { cn } from '@/lib/utils'
+import { useUnsaved } from './unsaved'
 
 export default function BellSettingsSection({ initial }: { initial: BellStyle }) {
   const [style, setStyle] = useState<BellStyle>(initial)
   const [saved, setSaved] = useState<BellStyle>(initial)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  useUnsaved(style !== saved)
 
   const save = () => start(async () => {
     setError(null)
@@ -23,7 +25,7 @@ export default function BellSettingsSection({ initial }: { initial: BellStyle })
   })
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid gap-6 @lg:grid-cols-2">
       <fieldset className="space-y-2">
         <legend className="mb-1 text-sm font-medium text-foreground">Kiểu chuông của quán</legend>
         {BELL_STYLES.map((s) => (
@@ -36,7 +38,7 @@ export default function BellSettingsSection({ initial }: { initial: BellStyle })
           </label>
         ))}
         <div className="flex items-center gap-3 pt-1">
-          <Button type="button" variant="primary" disabled={pending || style === saved} onClick={save}>
+          <Button type="button" variant="primary" className="shrink-0 whitespace-nowrap" disabled={pending || style === saved} onClick={save}>
             {pending ? 'Đang lưu…' : 'Lưu kiểu chuông'}
           </Button>
           {error ? <p className="text-sm text-red-600">{error}</p> : style === saved ? <p className="text-[13px] text-muted">Áp dụng cho mọi máy của quán</p> : null}

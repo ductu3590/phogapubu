@@ -218,9 +218,9 @@ test('rời trang khi chưa lưu thì hỏi: bấm liên kết và tải lại t
 test('liên kết về Cài đặt: chưa sửa thì đi luôn, chưa lưu thì hỏi trước', async ({ page }) => {
   await mo(page)
   const ve = page.getByRole('link', { name: 'Cài đặt', exact: true })
-  await expect(ve).toHaveAttribute('href', '/admin/settings')
+  await expect(ve).toHaveAttribute('href', '/admin/settings?muc=in-an')
   await ve.click()
-  await expect(page).toHaveURL('http://mevo.test/admin/settings')
+  await expect(page).toHaveURL('http://mevo.test/admin/settings?muc=in-an')
 
   await page.goto(URL_TRANG)
   await nut(page, 'Chữ đậm Tên quán').click()
@@ -232,7 +232,7 @@ test('liên kết về Cài đặt: chưa sửa thì đi luôn, chưa lưu thì 
 
   await ve.click()
   await hop.getByRole('button', { name: 'Thoát, không lưu' }).click()
-  await expect(page).toHaveURL('http://mevo.test/admin/settings')
+  await expect(page).toHaveURL('http://mevo.test/admin/settings?muc=in-an')
 })
 
 for (const [ten, width, height] of [['may-tinh', 1366, 768], ['dien-thoai', 375, 812], ['may-tinh-bang', 820, 1180]] as const) {

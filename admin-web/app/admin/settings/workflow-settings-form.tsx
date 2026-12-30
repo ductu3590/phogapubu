@@ -12,14 +12,17 @@ import {
 } from '@/lib/workflow-settings'
 import { Switch } from '@/components/ui/switch'
 import { Lock } from 'lucide-react'
+import { useUnsaved } from './unsaved'
 
 type Props = {
   initial: StoreWorkflowSettings
-  // owner = /admin (chủ quán): chỉ đổi được Đang nhận đơn + Giờ phục vụ, phần còn lại chỉ xem (mig 139).
+} & (
+  // owner = mục "Nhận đơn và giờ phục vụ" của chủ quán: hai thứ duy nhất chủ quán tự đổi được (mig 139).
   // mevo = /mevo (superadmin): sửa hết, có mẫu điền nhanh.
-  context: 'owner' | 'mevo'
-  onSave: (value: StoreWorkflowSettings) => Promise<{ ok: true } | { ok: false; error: string }>
-}
+  | { context: 'owner' | 'mevo'; onSave: (value: StoreWorkflowSettings) => Promise<{ ok: true } | { ok: false; error: string }> }
+  // owner-readonly = mục "Quy trình vận hành" của chủ quán: phần còn lại, chỉ xem.
+  | { context: 'owner-readonly'; onSave?: undefined }
+)
 
 // Nhãn mẫu điền nhanh theo MÔ HÌNH vận hành, không theo tên quán (khách của quán này không được thấy tên quán khác).
 const PRESET_LABELS = {
@@ -59,6 +62,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
   )
   const isDirty = changes.length > 0
   const preset = getWorkflowPresetKey(valueToSave)
+  useUnsaved(isDirty)
 
   useEffect(() => {
     if (!isDirty) return
@@ -81,7 +85,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
     value: StoreWorkflowSettings[Key],
   ) => setDraft((current) => ({ ...current, [key]: value }))
 
-  const ownerLocked = context === 'owner'
+  const readonly = context === 'owner-readonly'
 
   const applyPreset = (key: 'prepay' | 'postpay_pos') => {
     const label = PRESET_LABELS[key].title
@@ -113,6 +117,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!onSave) return
     setSaving(true)
     setSaved(false)
     setError('')
@@ -138,14 +143,13 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
     reservationsDisabled || !draft.reservationPreorderEnabled
 
   return (
-    <form onSubmit={submit} className="space-y-5 text-foreground">
-      <div>
-        <p className="text-sm text-muted">
-          {context === 'mevo'
-            ? 'Bạn đang cấu hình thay mặt quán. Mọi lần lưu đều được ghi audit với nguồn MEVO.'
-            : 'Bạn tự đổi được Đang nhận đơn và Giờ phục vụ. Các mục còn lại do MEVO cấu hình để tránh sửa nhầm gây lỗi vận hành — cần đổi thì liên hệ MEVO.'}
-        </p>
-        {context === 'mevo' && (
+    // @container: màn này nằm cả trong hộp Cài đặt lẫn trang /mevo nên chia cột theo bề rộng của chính nó, không theo màn hình.
+    <form onSubmit={submit} className="@container space-y-5 text-foreground">
+      {context === 'mevo' && (
+        <div>
+          <p className="text-sm text-muted">
+            Bạn đang cấu hình thay mặt quán. Mọi lần lưu đều được ghi audit với nguồn MEVO.
+          </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <PresetButton
               active={preset === 'prepay'}
@@ -166,17 +170,19 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
               description="Chỉnh từng mục theo cách quán vận hành"
             />
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <ChangePreview changes={changes} />
+      {(context === 'mevo' || isDirty) && <ChangePreview changes={changes} />}
 
-      {/* Hai mục chủ quán tự đổi được — luôn mở */}
+      {/* Hai mục chủ quán tự đổi được */}
+      {!readonly && (
       <WorkflowSection
-        title="Nhận đơn và giờ phục vụ"
+        // Chủ quán: tên mục đã ghi ngay phía trên (settings-layout.tsx), không lặp lại.
+        title={context === 'mevo' ? 'Nhận đơn và giờ phục vụ' : undefined}
         description="Tạm ngừng nhận đơn mới hoặc đổi giờ phục vụ của quán."
       >
-        <div className="grid items-start gap-3 lg:grid-cols-2">
+        <div className="grid items-start gap-3 @2xl:grid-cols-2">
           <Toggle
             name="isAcceptingOrders"
             label="Đang nhận đơn"
@@ -243,18 +249,20 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
           </div>
         </div>
       </WorkflowSection>
+      )}
 
-      {ownerLocked && (
+      {readonly && (
         <p className="flex items-center gap-2 rounded-xl bg-background px-4 py-3 text-sm text-muted">
           <Lock className="size-4 shrink-0" aria-hidden />
-          Các mục dưới đây chỉ MEVO sửa được. Bạn xem để biết quán đang vận hành thế nào.
+          Các mục dưới đây chỉ MEVO sửa được, để tránh sửa nhầm gây lỗi vận hành. Cần đổi thì liên hệ MEVO.
         </p>
       )}
 
       {/* Chủ quán: fieldset disabled khoá mọi ô bên trong (chỉ xem). Server + DB cũng chặn (mig 139). */}
-      <fieldset disabled={ownerLocked} className="m-0 min-w-0 border-0 p-0">
+      {context !== 'owner' && (
+      <fieldset disabled={readonly} className="m-0 min-w-0 border-0 p-0">
       {/* PC: các nhóm cấu hình xếp 2 cột cho đỡ cuộn; mobile 1 cột */}
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 @3xl:grid-cols-2">
         <WorkflowSection
           title="Kênh nhận đơn"
           description="Những cách khách có thể sử dụng MEVO."
@@ -305,7 +313,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
           title="Duyệt đơn và bếp"
           description="Quyết định thời điểm thu tiền và khi nào từng nguồn đơn được chuyển cho bếp."
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @md:grid-cols-2">
             <SelectInput
               label="Thời điểm thanh toán"
               value={draft.paymentTiming}
@@ -342,7 +350,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
               </div>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @md:grid-cols-2">
             <PolicySelect
               label="Đơn khách xuống bếp"
               value={draft.kitchenReleasePolicy}
@@ -365,7 +373,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
           }
           disabled={reservationsDisabled}
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3">
             <NumberInput
               name="minimumAdvanceMinutes"
               label="Đặt trước tối thiểu (phút)"
@@ -461,6 +469,7 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
         </WorkflowSection>
       </div>
       </fieldset>
+      )}
 
       {error && (
         <p role="alert" className="rounded-lg bg-critical-bg p-3 text-sm text-danger">
@@ -468,19 +477,21 @@ export default function WorkflowSettingsForm({ initial, context, onSave }: Props
         </p>
       )}
 
+      {!readonly && (
       <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <button
           type="submit"
           disabled={saving || !isDirty}
           className="rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {saving ? 'Đang lưu…' : ownerLocked ? 'Lưu' : 'Lưu quy trình'}
+          {saving ? 'Đang lưu…' : context === 'owner' ? 'Lưu' : 'Lưu quy trình'}
         </button>
         {saved && <span className="text-sm text-success">✓ Đã lưu</span>}
         {isDirty && !saving && (
           <span className="text-sm text-warning">Có thay đổi chưa lưu</span>
         )}
       </div>
+      )}
     </form>
   )
 }
@@ -562,16 +573,16 @@ function WorkflowSection({
   disabled = false,
   children,
 }: {
-  title: string
+  title?: string
   description: string
   disabled?: boolean
   children: React.ReactNode
 }) {
   return (
     <section
-      className={`rounded-xl border border-border p-4 ${disabled ? 'bg-background' : 'bg-surface'}`}
+      className={`@container rounded-xl border border-border p-4 ${disabled ? 'bg-background' : 'bg-surface'}`}
     >
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      {title && <h3 className="text-base font-semibold text-foreground">{title}</h3>}
       <p className="mt-1 text-xs text-muted">{description}</p>
       <div className={`mt-4 space-y-3 ${disabled ? 'opacity-60' : ''}`}>{children}</div>
     </section>

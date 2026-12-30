@@ -82,9 +82,11 @@ Phần anh xem chủ yếu là **nhìn có dễ đọc không** và **thao tác 
 kiểu Yên Garden (8 cột × 6 hàng) cao 780px, vừa vùng bàn 786px của màn 1920×1080 (đo trên trang mẫu, chưa đo trên POS thật).
 
 ## Test 8 — Thanh trên POS nằm một hàng
+**Kết quả 2026-12-30:** anh Tú báo PASS.
+
 Màn 1920, phóng to 100%, đăng nhập **chủ quán Bảo Lương**, tab Sơ đồ, đang có từ 2 mâm mở.
-- [ ] Ô ngày chỉ còn ngày, không còn chữ "Phục vụ cả ngày".
-- [ ] Đủ 5 nút Đặt bàn, Khách lẻ, Gộp bill, Ghép bàn, Xếp bàn, nằm **cùng hàng** với chữ MEVO POS.
+- [x] Ô ngày chỉ còn ngày, không còn chữ "Phục vụ cả ngày".
+- [x] Đủ 5 nút Đặt bàn, Khách lẻ, Gộp bill, Ghép bàn, Xếp bàn, nằm **cùng hàng** với chữ MEVO POS.
 
 **Biết trước:** vẫn rớt dòng khi màn hẹp hơn khoảng 1840px, khi quán đặt giờ phục vụ (ô ngày hiện "Ca 17:00–23:00"), hoặc lúc mất mạng.
 

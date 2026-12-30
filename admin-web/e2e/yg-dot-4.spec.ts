@@ -104,6 +104,7 @@ test('mẫu hoá đơn: chỉnh ngay trong hộp Cài đặt trên POS, lưu r�
   const dong = hop.getByRole('button', { name: 'Đóng (Esc)', exact: true })
   const moMau = async () => {
     await page.getByRole('link', { name: 'Cài đặt', exact: true }).first().click()
+    await hop.getByRole('button', { name: 'In ấn và mẫu hoá đơn' }).click({ timeout: 30_000 })
     await hop.getByRole('link', { name: 'Sửa mẫu hoá đơn' }).click({ timeout: 30_000 })
     await expect(tieuDe).toBeVisible({ timeout: 30_000 })
   }
@@ -161,7 +162,7 @@ test('mẫu hoá đơn: chỉnh ngay trong hộp Cài đặt trên POS, lưu r�
   await expect(page.getByRole('heading', { name: 'Mẫu hoá đơn', exact: true })).toBeVisible()
   await expect(hop).toBeHidden()
   await page.locator('header').getByRole('link', { name: 'Cài đặt', exact: true }).click()
-  await expect(page).toHaveURL(/\/admin\/settings$/)
+  await expect(page).toHaveURL(/\/admin\/settings\?muc=in-an$/)
   await expect(page.getByRole('link', { name: 'Sửa mẫu hoá đơn' })).toBeVisible({ timeout: 30_000 })
   await expect(hop).toBeHidden()
 })

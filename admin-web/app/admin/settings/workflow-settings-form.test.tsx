@@ -5,8 +5,8 @@ import { PREPAY_PRESET, type StoreWorkflowSettings } from '@/lib/workflow-settin
 import WorkflowSettingsForm from './workflow-settings-form'
 
 const onSave = () => vi.fn(async () => ({ ok: true as const }))
-const render = (context: 'owner' | 'mevo', initial: StoreWorkflowSettings = PREPAY_PRESET) =>
-  renderToStaticMarkup(createElement(WorkflowSettingsForm, { initial, context, onSave: onSave() }))
+const render = (context: 'owner' | 'owner-readonly' | 'mevo', initial: StoreWorkflowSettings = PREPAY_PRESET) =>
+  renderToStaticMarkup(createElement(WorkflowSettingsForm, context === 'owner-readonly' ? { initial, context } : { initial, context, onSave: onSave() }))
 
 // Vị trí thẻ <input name="..."> so với <fieldset disabled> — trong fieldset disabled = chủ quán chỉ xem
 function inLockedFieldset(html: string, name: string): boolean {
@@ -33,7 +33,7 @@ describe('WorkflowSettingsForm', () => {
   })
 
   it('không nhắc tên quán nào ở cả /admin lẫn /mevo', () => {
-    for (const context of ['owner', 'mevo'] as const) {
+    for (const context of ['owner', 'owner-readonly', 'mevo'] as const) {
       const html = render(context)
       expect(html).not.toMatch(/Pubu|Bảo Lương/i)
     }
@@ -55,15 +55,25 @@ describe('WorkflowSettingsForm', () => {
   })
 
   it('/admin: chủ quán không thấy mẫu điền nhanh', () => {
-    const html = render('owner')
+    const html = render('owner') + render('owner-readonly')
     expect(html).not.toContain('Tự động vào bếp, có Mang về và Ship')
     expect(html).not.toContain('Trả sau, POS duyệt')
     expect(html).not.toContain('aria-pressed')
   })
 
-  it('/admin: chủ quán chỉ xem các mục khoá, vẫn sửa Đang nhận đơn + Giờ phục vụ', () => {
+  it('/admin "Nhận đơn và giờ phục vụ": chỉ có hai thứ chủ quán đổi được, có nút Lưu', () => {
     const html = render('owner', { ...PREPAY_PRESET, servingHours: [{ open: '16:00', close: '23:00' }] })
-    expect(html).toContain('Các mục dưới đây chỉ MEVO sửa được')
+    expect(html).toContain('name="isAcceptingOrders"')
+    expect(html).toContain('Giờ mở ca 1')
+    expect(html).toMatch(/<button type="submit"[^>]*>Lưu</)
+    expect(html).not.toContain('<fieldset')
+    expect(html).not.toContain('tableOrderingEnabled')
+    expect(html).not.toContain('Xem trước thay đổi')
+  })
+
+  it('/admin "Quy trình vận hành": mọi mục còn lại chỉ xem, không có nút Lưu', () => {
+    const html = render('owner-readonly')
+    expect(html).toContain('chỉ MEVO sửa được')
     for (const locked of [
       'tableOrderingEnabled', 'takeawayEnabled', 'shippingEnabled', 'reservationsEnabled',
       'paymentMethodZalo', 'paymentMethodCash', 'openOrderingOnArrival', 'tableSessionIdleTimeoutMinutes',
@@ -71,12 +81,11 @@ describe('WorkflowSettingsForm', () => {
     ]) {
       expect(inLockedFieldset(html, locked), locked).toBe(true)
     }
-    expect(inLockedFieldset(html, 'isAcceptingOrders')).toBe(false)
-    // ô giờ không có name: kiểm theo aria-label nằm trước fieldset khoá
-    expect(html.indexOf('Giờ mở ca 1')).toBeLessThan(html.indexOf('<fieldset disabled=""'))
     // select thời điểm thanh toán / xuống bếp cũng nằm trong fieldset khoá
     expect(html.indexOf('Thời điểm thanh toán')).toBeGreaterThan(html.indexOf('<fieldset disabled=""'))
     expect(html.indexOf('Đơn khách xuống bếp')).toBeGreaterThan(html.indexOf('<fieldset disabled=""'))
+    expect(html).not.toContain('isAcceptingOrders')
+    expect(html).not.toContain('type="submit"')
   })
 
   it('khóa trường đặt bàn phụ thuộc nhưng vẫn render giá trị đã lưu', () => {

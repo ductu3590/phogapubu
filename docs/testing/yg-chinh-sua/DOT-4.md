@@ -16,7 +16,7 @@ Nếu đang có mẫu hoá đơn muốn giữ thì đừng bấm **Về mẫu g�
 - [ ] Excel có đủ bàn và món như trên màn.
 
 ## Test 2 — Sửa mẫu hoá đơn
-1. Từ POS bấm **Cài đặt** → mục **In ấn** → **Sửa mẫu hoá đơn**. Màn chỉnh mẫu hiện ngay trong hộp Cài đặt.
+1. Từ POS bấm **Cài đặt** → mục **In ấn và mẫu hoá đơn** → **Sửa mẫu hoá đơn**. Màn chỉnh mẫu hiện ngay trong hộp Cài đặt.
 2. Đổi **Tên quán** thành **Rất lớn**. Ẩn **Giờ in**. Kéo (hoặc bấm mũi tên) đưa **Số điện thoại** lên trên **Địa chỉ**. Sửa **Lời cuối**.
 3. Chưa lưu, bấm **X** tắt hộp. Chọn **Huỷ** để ở lại.
 4. Bấm **Lưu**, rồi bấm **X** tắt hộp.
@@ -35,6 +35,26 @@ Nếu đang có mẫu hoá đơn muốn giữ thì đừng bấm **Về mẫu g�
 Đạt khi:
 - [ ] Hình bên phải về đúng hoá đơn quán đang dùng.
 
+## Test 5 — Cài đặt chung: tìm mục
+1. Từ POS bấm **Cài đặt**. Lần lượt bấm các mục ở danh mục bên trái.
+2. Vào **Âm thanh thông báo**, chọn kiểu chuông khác, bấm **Lưu kiểu chuông**.
+3. Mở trên điện thoại (hoặc thu hẹp cửa sổ): bấm vào một mục, rồi bấm **Các mục cài đặt**.
+
+Đạt khi:
+- [ ] Thấy đủ 8 mục cùng lúc, bấm mục nào chỉ hiện mục đó, không thiếu cài đặt nào so với trước.
+- [ ] Dòng nhỏ dưới tên mục đúng với cài đặt hiện tại, và đổi theo sau khi lưu ở bước 2.
+- [ ] Trên điện thoại hiện danh mục trước, vào mục rồi quay lại được.
+
+## Test 6 — Cài đặt chung: sửa dở
+1. Vào **Thông tin quán**, sửa **Địa chỉ quán** nhưng chưa lưu. Bấm sang mục khác rồi quay lại.
+2. Bấm **X** tắt hộp. Chọn **Huỷ**.
+3. Sửa địa chỉ về như cũ, vào **Hiển thị trên Mini App**, sửa **Phạm vi ship**, bấm **Lưu**, rồi bấm **X**.
+
+Đạt khi:
+- [ ] Bước 1: mục đang sửa có chấm cam, chữ đang gõ còn nguyên khi quay lại.
+- [ ] Bước 2: có hỏi trước khi thoát và nêu đúng tên mục.
+- [ ] Bước 3: tắt hộp không hỏi. Mở lại thấy phạm vi ship mới, còn địa chỉ và số điện thoại vẫn như cũ.
+
 ## Test 4 🅱 — Ra giấy (làm sau khi đã lên mevo.vn)
 Phần mềm MEVO In lấy hoá đơn từ mevo.vn nên mẫu mới chỉ ra giấy sau khi đưa lên. Cầm sẵn một tờ hoá đơn in trước đó để so.
 1. Để **mẫu gốc**, in hoá đơn một bàn.
@@ -46,6 +66,7 @@ Phần mềm MEVO In lấy hoá đơn từ mevo.vn nên mẫu mới chỉ ra gi�
 - [ ] Bước 2: giấy giống hình bên phải trên trang, chữ không bị cắt mép, đủ món và tổng tiền.
 
 ## Cần biết
+- **Thông tin quán và Hiển thị trên Mini App nay lưu riêng**, mỗi mục một nút Lưu.
 - **"Tiền không thu" là tiền các món còn lại trên bàn lúc bỏ**, không tính vào doanh thu. Món đã bỏ riêng trước đó thì gạch ngang và không
   cộng tiền.
 - **Một lượt bị "Huỷ đơn" riêng trước khi bỏ bàn vẫn tính vào bàn đã bỏ**, và số lượt sau đó có thể hơn POS một số. Lượt bị "Từ chối" thì
