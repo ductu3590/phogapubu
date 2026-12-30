@@ -38,7 +38,7 @@
 - ⏳ [Đợt 1 — Thu tiền kết hợp](docs/testing/dot1/thu-tien-ket-hop.md) — agent ✓ bài 8, 9 bằng test đua `npm run test:race` (40/40, 15/11), bài 11, 14, 15 bằng DB 112a/112b; chờ anh Tú bài 1–7 (thu thật), bài 12 (Bỏ bàn, chưa có test cho đường đóng phiên sau mig 129), bài 13 (BẮT BUỘC, ngắt Wi-Fi), bài 10 (xem lướt) + SQL bất biến; bài 8, 9, 11 tuỳ chọn; đã sửa checklist (4 lựa chọn, bài 14 không dựng lại được)
 - ⏳ [Đợt 1 C Part 1 — In hai nơi](docs/testing/dot1/C-part1-in-hai-noi.md) — agent ✓ DB mig 114 (bài 2, 5, 7, 11, 12), bài 3 lỗi thời (mig 121), chờ anh Tú 4, 6, 8, 9, 10, 1 (cần phần mềm in thật)
 
-- ⏳ [Thu phóng sơ đồ POS, xác nhận món đã ra, hỏi họ tên nhân viên](docs/testing/zoom-mon-ra/ZOOM-MON-RA.md) — PASS hết Test 1–7 trong Docker (2026-12-30), mig 172 đã áp prod 2026-12-30; web chưa lên mevo.vn
+- ⏳ [Thu phóng sơ đồ POS, xác nhận món đã ra, hỏi họ tên nhân viên](docs/testing/zoom-mon-ra/ZOOM-MON-RA.md) — PASS hết Test 1–7 trong Docker (2026-12-30), mig 172 đã áp prod 2026-12-30; web lên mevo.vn 2026-12-30
 - ⏳ [POS — Chọn món cho đặt bàn chưa đến (T-008, T-009)](docs/testing/dat-ban/CHON-MON-DAT-BAN.md) — chờ áp mig 153–155 rồi anh Tú test 1–6
 
 ## Vừa xong (giữ tới khi Yên Garden go-live)

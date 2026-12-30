@@ -1,6 +1,6 @@
 # Thu phóng sơ đồ, món đã ra, họ tên nhân viên — bài test (trong Docker)
 
-**Trạng thái: anh Tú PASS hết Test 1–7 (2026-12-30).** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 đã áp lên máy chủ thật 2026-12-30 14:58 (anh Tú duyệt); web **chưa** lên mevo.vn.
+**Trạng thái: anh Tú PASS hết Test 1–7 (2026-12-30).** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 đã áp lên máy chủ thật 2026-12-30 14:58 (anh Tú duyệt); web lên mevo.vn 2026-12-30 (anh Tú duyệt). Quay lui web: trỏ mevo.vn về dpl_9pHhazW4ayeRgmeh4jn6RQuyjPGj trên Vercel, cơ sở dữ liệu để yên.
 Bản thử dùng quán giả "Quán thử", bấm thoải mái, không ảnh hưởng quán nào.
 
 - **Cửa sổ POS** (Chrome thường): http://localhost:3055/admin/pos, đăng nhập `nguoi1@thu.test`
