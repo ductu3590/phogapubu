@@ -14,6 +14,10 @@ describe('mergeSessions', () => {
     expect(next.map((s) => [s.session_id, s.total])).toEqual([['A', 9], ['B', 0], ['C', 0]])
     expect(next[2]).toBe(C)
   })
+  it('hai bàn mở cùng lúc: bàn vừa đọc lại giữ nguyên chỗ', () => {
+    const D = bill('D', A.opened_at)
+    expect(mergeSessions([A, D], ['A'], [bill('A', A.opened_at, 9)]).map((s) => s.session_id)).toEqual(['A', 'D'])
+  })
   it('phiên được hỏi mà không trả về là đã đóng: bỏ khỏi danh sách', () => {
     expect(mergeSessions([A, B, C], ['B'], []).map((s) => s.session_id)).toEqual(['A', 'C'])
   })

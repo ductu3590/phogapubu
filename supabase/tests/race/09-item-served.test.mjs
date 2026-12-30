@@ -109,3 +109,16 @@ kich('9e. gỡ mig 172 trả read_open_sessions về đúng thân cũ, áp lại
   }
   assert.equal(await def(), patched)
 })
+
+kich('9f. mine theo người xem: người gọi, người bấm hộ, người ngoài', async (fx) => {
+  const { staff, cashier1, owner } = await fx.actors('staff', 'cashier1', 'owner')
+  const s = await fx.openSession()
+  await h.sql('UPDATE orders SET created_by = $1 WHERE id = $2', [fx.users.staff, s.order])
+  const mine = async (actor) => [(await itemIn(actor, fx.store, s.items[0])).mine, (await itemIn(actor, fx.store, s.items[1])).mine]
+  assert.deepEqual(await mine(staff), ['ordered', 'ordered'])
+  assert.deepEqual(await mine(cashier1), [null, null])
+  assert.equal((await mark(cashier1, s.items[0])).ok, true)
+  assert.deepEqual(await mine(cashier1), ['touched', null])
+  assert.deepEqual(await mine(staff), ['ordered', 'ordered'])
+  assert.deepEqual(await mine(owner), [null, null])
+})

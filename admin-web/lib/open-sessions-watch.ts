@@ -6,7 +6,15 @@ import type { createClient } from './supabase/client'
 /** Thay các phiên `ids` bằng bản vừa đọc. Phiên được hỏi mà không trả về là đã đóng. Thứ tự như server: giờ mở bàn. */
 export function mergeSessions(current: OpenTableSession[], ids: string[], rows: OpenTableSession[]): OpenTableSession[] {
   const asked = new Set(ids)
-  return [...current.filter((s) => !asked.has(s.session_id)), ...rows]
+  const fresh = new Map(rows.map((s) => [s.session_id, s]))
+  // Thay tại chỗ: hai bàn mở cùng lúc thì thẻ vừa đọc lại không nhảy xuống dưới, nhân viên khỏi bấm nhầm bàn.
+  const kept = current.flatMap((s) => {
+    if (!asked.has(s.session_id)) return [s]
+    const next = fresh.get(s.session_id)
+    fresh.delete(s.session_id)
+    return next ? [next] : []
+  })
+  return [...kept, ...fresh.values()]
     .sort((a, b) => (a.opened_at < b.opened_at ? -1 : a.opened_at > b.opened_at ? 1 : 0))
 }
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleCheckBig, Ellipsis, HandPlatter, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import SessionInfoForm from '@/components/session-info-form'
 import VoidRequestForm from './void-request-form'
-import { StatusDot } from '@/components/ui/badge'
+import { Badge, StatusDot } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Banner, EmptyState } from '@/components/ui/feedback'
@@ -31,6 +31,7 @@ import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
 import { canRequestVoid, cutQuantity, pendingVoid } from '@/lib/void-request'
 import { canServe, servedProgress } from '@/lib/item-served'
+import { isMyTable, myTablesFirst } from '@/lib/my-tables'
 import { setItemServed } from '@/lib/actions/void-requests'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
@@ -123,7 +124,7 @@ export default function TablesClient({
   // Cùng hàm với màn Chọn bàn (/staff/order) → một mâm chỉ có đúng một màu trên cả hai màn.
   const trayColors = useMemo(() => assignTrayColors(sessions), [sessions])
 
-  const liveSessions = sessions.filter((s) => !s.needs_review)
+  const liveSessions = myTablesFirst(sessions.filter((s) => !s.needs_review))
   const reviewSessions = sessions.filter((s) => s.needs_review)
 
   const finish = async (msg?: string) => {
@@ -227,6 +228,7 @@ export default function TablesClient({
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold text-foreground">
                 {s.table_number}
+                {isMyTable(s) && <Badge tone='info'>Đang phụ trách</Badge>}
                 {tray && <span className={`text-[13px] font-medium ${tray.color.label}`}>Mâm {tray.index}</span>}
                 {s.is_open_ordering && s.tables.length > 1 && (
                   <span className="text-[13px] font-normal text-muted">· mâm {s.tables.length} bàn</span>

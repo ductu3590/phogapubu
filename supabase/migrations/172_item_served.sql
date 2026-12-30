@@ -3,6 +3,7 @@
 --     tăng số lượng sau đó thì dòng tự về "chưa ra", giảm thì vẫn là đã ra.
 --   • set_item_served(món, đã ra?) — mọi vai của quán; gọi lại với false để bỏ xác nhận bấm nhầm.
 --   • read_open_sessions: mỗi món trong `orders[].items[]` có thêm `served_at`, `served_by_name` (null = chưa ra).
+--     và mine theo người đang đọc: ordered = họ gọi lượt này, touched = họ xác nhận ra / xin huỷ món.
 -- Màn hình tự cập nhật nhờ trigger zz_bao_doi sẵn có trên order_items (mig 170). Cần mig 156, 170 và 171.
 -- Chỉ thêm, web cũ chạy như thường.
 --
@@ -98,6 +99,9 @@ BEGIN
   EXECUTE replace(v_def, v_anchor,
     $n$'served_at', CASE WHEN oi.served_quantity >= oi.quantity THEN oi.served_at END,
                    'served_by_name', CASE WHEN oi.served_quantity >= oi.quantity THEN public.operator_display_name(oi.served_by) END,
+                   'mine', CASE WHEN o.created_by = auth.uid() THEN 'ordered'
+                                WHEN oi.served_by = auth.uid() OR EXISTS (SELECT 1 FROM public.order_item_void_requests mv
+                                  WHERE mv.order_item_id = oi.id AND mv.requested_by = auth.uid()) THEN 'touched' END,
                    $n$ || v_anchor);
 END
 $mig$;

@@ -32,6 +32,8 @@ export type SessionOrderItem = {
   /** Mig 172: lúc nhân viên xác nhận món đã ra + ai xác nhận. null = chưa ra; DB chưa có mig 172 thì thiếu hẳn. */
   served_at?: string | null
   served_by_name?: string | null
+  /** Người đang xem gọi lượt này (ordered) hay chỉ xác nhận ra / xin huỷ (touched). Thiếu = chưa có mig 172. */
+  mine?: 'ordered' | 'touched' | null
 }
 
 export type SessionOrderRow = {
