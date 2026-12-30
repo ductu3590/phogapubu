@@ -6,8 +6,8 @@
 
 ## Chờ test
 
-- ⏳ [Yên Garden chỉnh sửa Đợt 4 — bàn đã bỏ, mẫu hoá đơn](docs/testing/yg-chinh-sua/DOT-4.md) — agent ✓ test web, test SQL, so ảnh hoá đơn, bài trình duyệt Bảo Lương; mig 168–169 đã áp prod 2026-12-29; anh Tú PASS Test 1–3 2026-12-30; PASS mẫu trong hộp Cài đặt 2026-12-30; PASS Test 5–6 (Cài đặt chung kiểu danh mục) 2026-12-30; đã lên mevo.vn 2026-12-30; PASS Test 4 (giấy) 2026-12-30
-- ⏳ [Yên Garden chỉnh sửa Đợt 3 — nhân viên xin huỷ món, phiếu huỷ](docs/testing/yg-chinh-sua/DOT-3.md) — agent ✓ 2.362 test web, 67 test đua, 6 bài trình duyệt Bảo Lương; mig 165–167 đã áp prod 2026-12-29; anh Tú PASS Test 1–5 (2026-12-29), đã gộp main; chờ Test 6 (giấy) trên mevo.vn
+- ✅ [Yên Garden chỉnh sửa Đợt 4 — bàn đã bỏ, mẫu hoá đơn](docs/testing/yg-chinh-sua/DOT-4.md) — agent ✓ test web, test SQL, so ảnh hoá đơn, bài trình duyệt Bảo Lương; mig 168–169 đã áp prod 2026-12-29; anh Tú PASS Test 1–3 2026-12-30; PASS mẫu trong hộp Cài đặt 2026-12-30; PASS Test 5–6 (Cài đặt chung kiểu danh mục) 2026-12-30; đã lên mevo.vn 2026-12-30; PASS Test 4 (giấy) 2026-12-30
+- ✅ [Yên Garden chỉnh sửa Đợt 3 — nhân viên xin huỷ món, phiếu huỷ](docs/testing/yg-chinh-sua/DOT-3.md) — agent ✓ 2.362 test web, 67 test đua, 6 bài trình duyệt Bảo Lương; mig 165–167 đã áp prod 2026-12-29; anh Tú PASS Test 1–5 (2026-12-29), đã gộp main; PASS Test 6 (giấy) 2026-12-30
 - ⏳ [Kênh báo trực tiếp im lặng sau khi tải trang](docs/testing/yg-chinh-sua/KENH-NGHE.md) — agent ✓ 2.237 test admin-web; chưa mở trình duyệt thật; chờ anh Tú Test 1–3
 - ✅ [Tốc độ mở Cài đặt / Báo cáo / Kho / Hoá đơn](docs/testing/yg-chinh-sua/TOC-DO.md) — agent ✓ 2.226 test + bản dựng thật; anh Tú PASS Test 1–4 (2026-12-28), Test 5 (2026-12-29); đã lên mevo.vn 2026-12-29 (main 8f3028f)
 - ⏳ [Yên Garden chỉnh sửa Đợt 2 — sơ đồ theo làn, tên khách, ghi chú bàn](docs/testing/yg-chinh-sua/DOT-2.md) — agent ✓ unit test, test đua, bài trình duyệt; mig 159–164 đã áp; anh Tú PASS Test 1–6 (2026-12-28), đã lên mevo.vn 2026-12-28 và xếp dọc bàn Yên Garden theo lệnh anh Tú; Test 8 (thanh trên POS một hàng) PASS 2026-12-30; Test 7 (xếp bàn mặt sàn chung) chờ anh xác nhận
