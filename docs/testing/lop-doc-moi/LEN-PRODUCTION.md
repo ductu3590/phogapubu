@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
 
-**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38.** Bước 3, 4 chưa duyệt. Anh đã PASS bản thử Docker ngày 30/12/2026.
+**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38. Đã gộp Đợt 4 vào nhánh và thử lại trong Docker: đạt.** Bước 3, 4 chưa duyệt, nhánh chưa đẩy. Anh đã PASS bản thử Docker ngày 30/12/2026.
 
 Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
 
@@ -12,7 +12,7 @@ Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duy�
 | 4 | Đưa web mới lên mevo.vn | Quán đóng, sau khi anh PASS bước 3 | Hôm sau dùng bản mới |
 | 5 | Theo dõi buổi tối đầu tiên | Buổi bán kế tiếp | |
 
-Giữa bước 2 và bước 4, Yên Garden bán ít nhất một buổi bằng web cũ trên cơ sở dữ liệu mới. Nếu phần cơ sở dữ liệu có vấn đề thì lộ ra lúc web chưa đổi, dễ biết lỗi do đâu.
+Giữa bước 2 và bước 4, Yên Garden bán ít nhất một buổi bằng web chưa có lớp đọc mới, trên cơ sở dữ liệu mới. Từ 11:54 ngày 30/12, web đó là bản Đợt 4 (`e6541d8`, anh duyệt ở phiên Đợt 4). Nếu phần cơ sở dữ liệu có vấn đề thì lộ ra lúc web chưa đổi, dễ biết lỗi do đâu.
 
 ## Bước 1 — Sao lưu
 1. Anh nhắn "quán đóng". Không làm nếu quán còn bán.
@@ -48,6 +48,12 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 ## Bước 3 — Anh test link xem trước trên Bảo Lương
 **Anh Tú chọn ngày 30/12: làm SAU khi Đợt 4 đã lên mevo.vn.** Trước khi mở link: gộp `main` (đã có Đợt 4) vào nhánh này, chạy đủ bộ kiểm và thử lại trong Docker, chú ý màn Bàn của nhân viên (`tables-client.tsx`, hai nhánh cùng sửa). Đẩy nhánh lên vẫn hỏi anh.
 
+**Đã gộp và thử lại (30/12, 12:00–12:12, chỉ ở máy, commit `f882a10`):**
+- Xung đột chỉ ở `CLAUDE.md`, `TESTING.md`, `docs/decisions.md`. Bỏ `lib/coalesce-load.ts` vì không còn màn nào dùng.
+- 2.502 test admin-web, 772 test cơ sở dữ liệu, 76 test đua, 274 test Mini App, 103 test phần mềm in, 13 bài độ đúng: xanh. Lượt đầu chạy cả sáu bộ một lúc thì hết bộ nhớ (9 tệp SQL sập, 2 bài web quá 5 giây); chạy lại ít luồng hơn thì xanh hết.
+- Trình duyệt với máy thử có đủ mig 168–171: xin huỷ món 0,26 giây, duyệt huỷ 0,25 giây, gọi món 0,22 giây, bỏ bàn 0,21 giây, thu tiền 0,44 giây; số tiền đúng. Báo cáo "Bàn đã bỏ" đúng. Sửa mẫu hoá đơn trong hộp Cài đặt, đơn gửi lúc hộp đang mở vẫn hiện ở POS. Tắt tín hiệu: đơn hiện sau 1,4 giây, bật lại tự nối sau khoảng 7 giây.
+- Thấy thêm, có sẵn trên mevo.vn, chưa sửa: mở POS trên màn hẹp, câu báo lỗi bị tấm bill che (ví dụ bỏ bàn khi còn lượt chờ duyệt). Máy POS màn rộng thấy bình thường.
+
 1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
 2. Link này nối **dữ liệu thật**, nên chỉ đăng nhập Bảo Lương, không mở Yên Garden.
 3. Anh làm lại Test 1, 2, 3 trong [DOT-1.md](DOT-1.md) trên link đó, bằng điện thoại thật và máy in thật.
@@ -57,7 +63,7 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 2. Kiểm `mevo.vn` đã trỏ đúng commit mới, mở từng trang POS và màn nhân viên trên Bảo Lương.
 3. **Trước giờ bán, quán tải lại trang ở máy POS và mọi điện thoại nhân viên.** Máy nào quên thì vẫn chạy bản cũ, không hỏng, chỉ chưa nhẹ hơn.
 
-Không đưa Đợt 4 (bàn đã bỏ, mẫu hoá đơn) lên cùng buổi: hai thay đổi một lúc thì khó biết lỗi do bên nào. Gộp thử hai nhánh chỉ vướng ở ba tệp ghi chép, không vướng ở mã.
+Đợt 4 (bàn đã bỏ, mẫu hoá đơn) lên trước ngày 30/12 lúc 11:54. Để Đợt 4 bán xong ít nhất một buổi rồi mới làm bước này: hai thay đổi một buổi thì khó biết lỗi do bên nào.
 
 ## Bước 5 — Buổi tối đầu tiên
 Theo dõi bằng nhật ký và số đo của Supabase, không chạy lệnh nặng lúc quán bán.
@@ -70,7 +76,7 @@ Theo dõi bằng nhật ký và số đo của Supabase, không chạy lệnh n�
 ## Quay lui
 | Tình huống | Cách làm | Mất gì |
 |---|---|---|
-| Web mới có lỗi | Trỏ mevo.vn về bản trước trên Vercel, quán tải lại trang. Cơ sở dữ liệu để yên | Không mất đơn, không mất tiền |
+| Web mới có lỗi | Trỏ mevo.vn về bản trước trên Vercel (hiện là Đợt 4, `dpl_GLXnvKFtFUjuCsEXzcGKYEjyVsDc`), quán tải lại trang. Cơ sở dữ liệu để yên | Không mất đơn, không mất tiền |
 | Cơ sở dữ liệu có vấn đề | Chạy `supabase/quay-lui/170-171.sql`, lúc quán đóng | Không mất đơn, không mất tiền |
 
 Bản sao lưu ở bước 1 là lưới cuối, hai cách trên không cần tới nó.
