@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
 
-**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38. Đã gộp Đợt 4 vào nhánh và thử lại trong Docker: đạt. Bước 3 đã duyệt: nhánh đẩy lúc 12:33, Claude tự thử link xem trước trên Bảo Lương lúc 12:58–13:09: đạt, trừ phần in qua phần mềm in chưa thử được.** Còn anh thử bằng điện thoại và máy in thật. Bước 4 chưa duyệt. Anh đã PASS bản thử Docker ngày 30/12/2026.
+**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38. Đã gộp Đợt 4 vào nhánh và thử lại trong Docker: đạt. Bước 3 đã duyệt: nhánh đẩy lúc 12:33, Claude tự thử link xem trước trên Bảo Lương lúc 12:58–13:09: đạt. Anh Tú PASS bước 3 và duyệt bước 4 cùng ngày, không chờ Đợt 4 bán thêm một buổi.** Anh đã PASS bản thử Docker ngày 30/12/2026.
 
 Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
 
@@ -57,6 +57,8 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
 2. Link này nối **dữ liệu thật**, nên chỉ đăng nhập Bảo Lương, không mở Yên Garden.
 3. Anh làm lại Test 1, 2, 3 trong [DOT-1.md](DOT-1.md) trên link đó, bằng điện thoại thật và máy in thật.
+
+**Anh Tú PASS 30/12/2026.** Bỏ phần thử máy in: bản này không sửa phần gửi phiếu ra máy in.
 
 ### Kết quả Claude tự thử (30/12, 12:58–13:09, dữ liệu thật của Bảo Lương)
 Thời gian tính từ lúc bấm tới lúc màn kia đổi:
