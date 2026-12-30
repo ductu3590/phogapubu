@@ -60,14 +60,16 @@ Nếu đang có mẫu hoá đơn muốn giữ thì đừng bấm **Về mẫu g�
 - [x] Bước 3: tắt hộp không hỏi. Mở lại thấy phạm vi ship mới, còn địa chỉ và số điện thoại vẫn như cũ.
 
 ## Test 4 🅱 — Ra giấy (làm sau khi đã lên mevo.vn)
+**Kết quả 2026-12-30:** anh Tú báo PASS.
+
 Phần mềm MEVO In lấy hoá đơn từ mevo.vn nên mẫu mới chỉ ra giấy sau khi đưa lên. Cầm sẵn một tờ hoá đơn in trước đó để so.
 1. Để **mẫu gốc**, in hoá đơn một bàn.
 2. Sửa mẫu như Test 2, **Lưu**, bấm **In thử**, rồi in hoá đơn một bàn.
 3. **Về mẫu gốc**.
 
 Đạt khi:
-- [ ] Bước 1: giống tờ cũ.
-- [ ] Bước 2: giấy giống hình bên phải trên trang, chữ không bị cắt mép, đủ món và tổng tiền.
+- [x] Bước 1: giống tờ cũ.
+- [x] Bước 2: giấy giống hình bên phải trên trang, chữ không bị cắt mép, đủ món và tổng tiền.
 
 ## Cần biết
 - **Thông tin quán và Hiển thị trên Mini App nay lưu riêng**, mỗi mục một nút Lưu.
