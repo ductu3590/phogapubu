@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 // vi.mock TẤT CẢ import `@/` của module đang test, kể cả helper thuần tuý không cần giả lập.
 // Khai báo alias một lần ở đây để import thật chạy được; vi.mock vẫn đè lên như thường.
 export default defineConfig({
-  // e2e/ là Playwright (npm run e2e), không phải vitest.
-  test: { exclude: [...configDefaults.exclude, 'e2e/**'] },
+  // e2e/ và e2e-local/ là Playwright, không phải vitest.
+  test: { exclude: [...configDefaults.exclude, 'e2e/**', 'e2e-local/**'] },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('.', import.meta.url)),

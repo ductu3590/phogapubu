@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseBillTemplate } from '@/lib/bill-template'
 
 const mocks = vi.hoisted(() => ({
   adminRpc: vi.fn(),
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   loadDayReport: vi.fn(),
   loadShiftReportSlip: vi.fn(),
   loadBillQrWithClient: vi.fn(),
+  loadBillTemplate: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -22,6 +24,7 @@ vi.mock('@/lib/print/load-order-slip', () => ({ loadOrderSlip: mocks.loadOrderSl
 vi.mock('@/lib/print/load-void-slip', () => ({ loadVoidSlip: mocks.loadVoidSlip }))
 vi.mock('@/lib/print/load-day-report', () => ({ loadDayReport: mocks.loadDayReport }))
 vi.mock('@/lib/print/load-bill-qr', () => ({ loadBillQrWithClient: mocks.loadBillQrWithClient }))
+vi.mock('@/lib/print/load-bill-template', () => ({ loadBillTemplate: mocks.loadBillTemplate }))
 vi.mock('@/lib/print/load-shift-report', () => ({ loadShiftReportSlip: mocks.loadShiftReportSlip }))
 // PrintReady là client component dùng effect: thay bằng thẻ đánh dấu để kiểm props
 vi.mock('./print-ready', () => ({
@@ -54,6 +57,7 @@ describe('/print/agent/[jobId]', () => {
     mocks.createPrintUserClient.mockResolvedValue({ rpc: mocks.userRpc, from: mocks.userFrom })
     mocks.adminRpc.mockResolvedValue({ data: job({}), error: null })
     mocks.loadBillQrWithClient.mockResolvedValue(null)
+    mocks.loadBillTemplate.mockResolvedValue(parseBillTemplate(null))
   })
 
   it('token sai: hiện "Phiếu đã hết hạn", có PrintReady error, không đọc đơn', async () => {
@@ -233,6 +237,51 @@ describe('/print/agent/[jobId]', () => {
       expect(html).toContain('Bia hơi')
       expect(html).toContain('data-error=""')
     })
+  })
+
+  const mauRieng = parseBillTemplate({ blocks: [{ id: 'footer', text: 'Mẫu riêng của quán' }] })
+  it('bill: vẽ theo mẫu của job.store_id, đọc bằng client của người tạo phiếu', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'bill', ref: { request: { kind: 'bill', sessionIds: ['s1'] } } }), error: null })
+    mocks.userRpc.mockResolvedValue({
+      data: { store: { name: 'Quán', address: null, phone: null }, printed_at: '2026-11-05T10:00:00Z', grand_total: 0, sessions: [] },
+      error: null,
+    })
+    mocks.loadBillTemplate.mockResolvedValue(mauRieng)
+    expect(await render()).toContain('Mẫu riêng của quán')
+    expect(mocks.loadBillTemplate).toHaveBeenCalledWith({ rpc: mocks.userRpc, from: mocks.userFrom }, 'store-1')
+  })
+
+  it('test: phiếu in thử của phần mềm in cũng theo mẫu của job.store_id', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'test', ref: {} }), error: null })
+    mocks.userFrom.mockReturnValue({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { name: 'Quán', address: null, phone: null }, error: null }) }) }),
+    })
+    mocks.loadBillTemplate.mockResolvedValue(mauRieng)
+    const html = await render()
+    expect(html).toContain('PHIẾU IN THỬ')
+    expect(html).toContain('Mẫu riêng của quán')
+    expect(mocks.loadBillTemplate).toHaveBeenCalledWith({ rpc: mocks.userRpc, from: mocks.userFrom }, 'store-1')
+  })
+
+  it('bill: đọc mẫu chạy song song, không đợi bill xong mới đọc', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'bill', ref: { request: { kind: 'bill', sessionIds: ['s1'] } } }), error: null })
+    let xong!: (v: unknown) => void
+    mocks.userRpc.mockReturnValue(new Promise((r) => { xong = r }))
+    const cho = render()
+    await vi.waitFor(() => expect(mocks.loadBillTemplate).toHaveBeenCalled())
+    xong({ data: null, error: { message: 'boom' } })
+    expect(await cho).toContain('Không đọc được dữ liệu phiếu')
+  })
+
+  it('in thử: đọc mẫu chạy song song, không đợi đọc quán xong mới đọc', async () => {
+    mocks.adminRpc.mockResolvedValue({ data: job({ kind: 'test', ref: {} }), error: null })
+    let xong!: (v: unknown) => void
+    const cho1 = new Promise((r) => { xong = r })
+    mocks.userFrom.mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle: () => cho1 }) }) })
+    const cho = render()
+    await vi.waitFor(() => expect(mocks.loadBillTemplate).toHaveBeenCalled())
+    xong({ data: null, error: { message: 'boom' } })
+    expect(await cho).toContain('Không đọc được dữ liệu phiếu')
   })
 
   it('RPC đọc bill lỗi: "Không đọc được dữ liệu phiếu", retryable, không vẽ phiếu', async () => {

@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { getButtonClasses } from '@/components/ui/button-classes'
 import { Dialog } from '@/components/ui/dialog'
 import ConfirmDialog from '@/app/admin/pos/confirm-dialog'
 import { createClient } from '@/lib/supabase/client'
@@ -17,6 +19,7 @@ import {
 } from '@/lib/actions/print-settings'
 import { printerNames, type PrintSettings, type PrintStation } from '@/lib/print/print-settings'
 import { cn } from '@/lib/utils'
+import { useUnsaved } from './unsaved'
 
 const POLL_MS = 5000
 const MAX_EMPTY_LIST_REFRESHES = 3
@@ -36,13 +39,19 @@ function BrowserTestLink() {
   )
 }
 
-export default function PrintSettingsSection({
-  storeId,
-  initial,
-}: {
-  storeId: string
-  initial: PrintSettings | null
-}) {
+export default function PrintSettingsSection(props: { storeId: string; initial: PrintSettings | null }) {
+  return (
+    <>
+      <PrintModeSection {...props} />
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <p className="text-sm text-muted">Mẫu hoá đơn: cỡ chữ, thứ tự các dòng, lời cuối.</p>
+        <Link href="/admin/settings/bill-template" className={cn(getButtonClasses('outline'), 'md:min-h-11')}>Sửa mẫu hoá đơn</Link>
+      </div>
+    </>
+  )
+}
+
+function PrintModeSection({ storeId, initial }: { storeId: string; initial: PrintSettings | null }) {
   // Chưa có dữ liệu (mig 114 chưa áp hoặc RPC lỗi): giữ khối In ấn như trước, không văng trang.
   if (!initial) {
     return (
@@ -97,7 +106,7 @@ function PrintSettingsBody({
 
   return (
     <div className="space-y-5">
-      <fieldset className="grid gap-3 md:grid-cols-2">
+      <fieldset className="grid gap-3 @lg:grid-cols-2">
         <legend className="mb-1 text-sm font-medium text-foreground">Cách in phiếu</legend>
         <ModeOption
           checked={!agentMode}
@@ -287,12 +296,13 @@ function AgentPanel({ storeId, settings, pending, onSaveStation, onTest, onDelet
 
   const online = status ? status.agent_online : agent?.online === true
   const [newName, setNewName] = useState('')
+  useUnsaved(newName.trim() !== '')
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
         <span className={cn('inline-block size-2.5 rounded-full', online ? 'bg-green-600' : 'bg-slate-400')} aria-hidden />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <p className="text-sm font-medium text-foreground">
             Phần mềm in: {online ? 'Đã kết nối' : 'Chưa kết nối'}
             {agent ? ` · ${agent.name}` : ' · chưa ghép máy nào'}
@@ -355,6 +365,7 @@ function StationRow({ station, printers, pending, onSave, onTest, onDelete }: {
   const [name, setName] = useState(station.name)
   const [printer, setPrinter] = useState(station.printer_name ?? '')
   const dirty = name.trim() !== station.name || printer !== (station.printer_name ?? '')
+  useUnsaved(dirty)
   const protectedStation = station.is_pos || station.is_default_kitchen
   // Máy đã lưu mà phần mềm không còn báo lên: vẫn hiện để người dùng thấy, không âm thầm đổi
   const options = printer && !printers.includes(printer) ? [printer, ...printers] : printers

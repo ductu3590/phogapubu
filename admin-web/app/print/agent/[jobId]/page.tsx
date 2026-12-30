@@ -2,6 +2,7 @@ import { ROLE_LABEL, type OperatorRole } from '@/lib/auth/roles'
 import { createAdminClient } from '@/lib/supabase/server'
 import { createPrintUserClient } from '@/lib/print/agent-user-client'
 import { loadBillQrWithClient } from '@/lib/print/load-bill-qr'
+import { loadBillTemplate } from '@/lib/print/load-bill-template'
 import { loadDayReport } from '@/lib/print/load-day-report'
 import { loadShiftReportSlip } from '@/lib/print/load-shift-report'
 import ShiftReportSlip from '@/app/print/shift-report/shift-report-slip'
@@ -14,6 +15,7 @@ import { VoidSlip } from '@/app/print/void/void-slip'
 import PrintBill from '@/app/print/bill/print-bill'
 import DayReportSlip from '@/app/print/day-report/day-report-slip'
 import type { SessionsBill } from '@/lib/actions/table-session'
+import type { BillTemplate } from '@/lib/bill-template'
 import PrintReady from './print-ready'
 
 // Trang in cho PHẦN MỀM IN ở quầy (Electron mở trong cửa sổ ẩn, rồi in thẳng ra máy đã gán).
@@ -47,10 +49,10 @@ type Plan =
   | { kind: 'table_slip'; slip: OrderSlipData }
   | { kind: 'kitchen_ticket'; slip: OrderSlipData; stationName: string | null }
   | { kind: 'void_slip'; slip: VoidSlipData; reprint: boolean; stationName: string | null }
-  | { kind: 'bill'; bill: SessionsBill; qr: Awaited<ReturnType<typeof loadBillQrWithClient>> }
+  | { kind: 'bill'; bill: SessionsBill; qr: Awaited<ReturnType<typeof loadBillQrWithClient>>; template: BillTemplate }
   | { kind: 'shift_report'; props: ShiftSlipProps }
   | { kind: 'day_report'; props: DaySlipProps }
-  | { kind: 'test'; bill: SessionsBill }
+  | { kind: 'test'; bill: SessionsBill; template: BillTemplate }
 
 async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
   const fail = (message: string, retryable = false): Plan => ({ kind: 'error', message, retryable })
@@ -117,11 +119,13 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
       const request = (ref.request ?? {}) as { sessionIds?: string[] }
       const ids = request.sessionIds ?? []
       if (ids.length === 0) return fail('Phiếu thiếu phiên hoá đơn')
+      // Mẫu của quán đọc cùng lúc với bill và QR (không bao giờ ném)
+      const template = loadBillTemplate(await getClient(), job.store_id)
       const { data: bill, error: billErr } = await (await getClient()).rpc('get_sessions_bill', { p_session_ids: ids })
       if (billErr) return readFail(billErr.message)
       if (!bill) return fail('Không lấy được hoá đơn')
       const qr = await loadBillQrWithClient(await getClient(), job.store_id, ids)
-      return { kind: 'bill', bill: bill as unknown as SessionsBill, qr }
+      return { kind: 'bill', bill: bill as unknown as SessionsBill, qr, template: await template }
     }
 
     if (job.kind === 'day_report' || job.kind === 'shift_report') {
@@ -153,6 +157,7 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
     }
 
     if (job.kind === 'test') {
+      const template = loadBillTemplate(await getClient(), job.store_id)
       const { data: store, error: storeErr } = await (await getClient()).from('stores').select('name, address, phone').eq('id', job.store_id).maybeSingle()
       if (storeErr) return readFail(storeErr.message)
       if (!store) return fail('Không tìm thấy quán')
@@ -164,7 +169,7 @@ async function planPrint(jobId: string, t: string | undefined): Promise<Plan> {
         },
         new Date(),
       )
-      return { kind: 'test', bill }
+      return { kind: 'test', bill, template: await template }
     }
 
     return fail('Loại phiếu không hợp lệ')
@@ -221,7 +226,7 @@ export default async function PrintAgentPage({
       return (
         <>
           <PrintReady jobId={jobId} />
-          <PrintBill bill={plan.bill} autoPrint={false} qr={plan.qr} />
+          <PrintBill bill={plan.bill} autoPrint={false} qr={plan.qr} template={plan.template} />
         </>
       )
     case 'shift_report':
@@ -242,7 +247,7 @@ export default async function PrintAgentPage({
       return (
         <>
           <PrintReady jobId={jobId} />
-          <PrintBill bill={plan.bill} testMode autoPrint={false} />
+          <PrintBill bill={plan.bill} testMode autoPrint={false} template={plan.template} />
         </>
       )
   }

@@ -15,11 +15,25 @@ async function getStoreId(): Promise<string> {
   return requireStoreOwnerStoreId()
 }
 
-// Cập nhật cài đặt quán: tên + logo (logo crop sẵn 1:1 từ client)
+/** Cài đặt chung tách làm hai mục, mỗi mục một form: chỉ ghi các ô của mục đó, không đụng ô của mục kia. */
+export type StoreSettingsPart = 'info' | 'mini_app'
+
+// Cập nhật cài đặt quán. `part` = mục đang lưu; logo crop sẵn 1:1 từ client.
 export async function updateStoreSettings(formData: FormData) {
+  const part = formData.get('part')
+  if (part !== 'info' && part !== 'mini_app') throw new Error('Trang đã cũ. Tải lại trang rồi lưu lại.')
   const storeId = await getStoreId()
   const admin = createAdminClient()
 
+  const patch = part === 'info' ? await infoPatch(formData, storeId, admin) : await miniAppPatch(formData, storeId, admin)
+  const { error } = await admin.from('stores').update(patch).eq('id', storeId)
+  if (error) throw new Error(`updateStoreSettings: ${error.message}`)
+  revalidatePath('/admin/settings')
+}
+
+type Admin = ReturnType<typeof createAdminClient>
+
+async function infoPatch(formData: FormData, storeId: string, admin: Admin) {
   const patch: Record<string, unknown> = { name: formData.get('name') as string }
 
   // google_maps_url (mig 090) — kiểm TRƯỚC khi tải ảnh lên để link sai không để lại ảnh mồ côi.
@@ -46,12 +60,17 @@ export async function updateStoreSettings(formData: FormData) {
   if (oaUrl) patch.zalo_oa_url = oaUrl
   else patch.zalo_oa_url = null
 
-  // address, phone, about_text — optional, set null nếu rỗng
+  // address, phone — optional, set null nếu rỗng
   const address = (formData.get('address') as string | null)?.trim()
   patch.address = address || null
 
   const phone = (formData.get('phone') as string | null)?.trim()
   patch.phone = phone || null
+  return patch
+}
+
+async function miniAppPatch(formData: FormData, storeId: string, admin: Admin) {
+  const patch: Record<string, unknown> = {}
 
   const aboutText = (formData.get('about_text') as string | null)?.trim()
   patch.about_text = aboutText || null
@@ -88,10 +107,7 @@ export async function updateStoreSettings(formData: FormData) {
   // delivery_area_note — text hiển thị, optional
   const deliveryNote = (formData.get('delivery_area_note') as string | null)?.trim()
   patch.delivery_area_note = deliveryNote || null
-
-  const { error } = await admin.from('stores').update(patch).eq('id', storeId)
-  if (error) throw new Error(`updateStoreSettings: ${error.message}`)
-  revalidatePath('/admin/settings')
+  return patch
 }
 
 // Kiểu chuông báo của quán (PA-1). Chỉ chủ quán; giá trị lạ bị chặn ở đây lẫn CHECK của DB.

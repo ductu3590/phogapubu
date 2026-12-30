@@ -1,4 +1,4 @@
-// Xuất Excel trang Báo cáo (4 tab bán hàng + 4 tab tài chính). Thuần (không gọi mạng) để test được.
+// Xuất Excel trang Báo cáo (5 tab bán hàng + 4 tab tài chính). Thuần (không gọi mạng) để test được.
 // Một workbook = một sheet, đặt tên theo nhãn tab; bảng đúng cột của view trên trang.
 // Tiền là SỐ (#,##0), % là SỐ (0.0) để chủ quán cộng / lọc tiếp trong Excel — không ghi chữ "300.000đ".
 import ExcelJS from 'exceljs'
@@ -6,7 +6,9 @@ import { vnDateTimeLabel } from '@/lib/bills-report'
 import { suggestSlug } from '@/lib/slugify'
 import { periodLabel } from './period'
 import { REPORT_TABS, type ReportTab } from './tabs'
-import { VOID_TYPE_LABEL, hourLabel, percentOf, type SalesReport, type SalesSummary } from './sales'
+import {
+  VOID_TYPE_LABEL, hourLabel, lotAdjustment, lotCallerLabel, lotTitle, percentOf, type SalesReport, type SalesSummary,
+} from './sales'
 import {
   avgPerBill, revenueRowLabel, shownPeriod,
   type CashFlowReport, type FinanceReport, type ProfitLossReport, type ReceivablesReport, type RevenueReport,
@@ -137,6 +139,40 @@ function receivablesSheet(ws: ExcelJS.Worksheet, r: ReceivablesReport) {
   addLines(ws, [['0–7 ngày', r.totals.age0to7], ['8–30 ngày', r.totals.age8to30], ['Trên 30 ngày', r.totals.ageOver30]])
 }
 
+/** Mỗi món một dòng. Cột Tiền cộng lại đúng bằng tổng trên trang: lượt lệch tiền món thì thêm một dòng bù. */
+function abandonedSheet(ws: ExcelJS.Worksheet, r: Extract<SalesReport, { tab: 'abandoned' }>) {
+  const time = (iso: string) => {
+    const d = new Date(iso)
+    return Number.isNaN(d.getTime()) ? null : vnDateTimeLabel(d)
+  }
+  const rows: Cell[][] = []
+  for (const t of r.rows) {
+    for (const lot of t.orders) {
+      const head: Cell[] = [time(t.closedAt), t.tableLabel, t.customerName, t.closedByName, lotTitle(lot.orderSource, lot.turnNo),
+        time(lot.createdAt), lotCallerLabel(lot.orderSource, lot.createdByName)]
+      for (const x of lot.items) {
+        const name = x.toppings.length ? `${x.name} (${x.toppings.join(', ')})` : x.name
+        // Món đã bỏ ghi SL 0 để cột SL cộng ra đúng "Số món"; số lượng gốc nằm ở Ghi chú.
+        rows.push([...head, name, x.voided ? 0 : x.quantity, x.amount,
+          x.voided ? `Đã bỏ (SL ${x.quantity})` : x.gift ? 'Tặng' : null])
+      }
+      const adj = lotAdjustment(lot)
+      if (adj) rows.push([...head, adj.label, null, adj.amount, null])
+    }
+  }
+  addTable(
+    ws,
+    [{ header: 'Giờ bỏ', width: 18 }, { header: 'Bàn', width: 14 }, { header: 'Khách', width: 20 }, { header: 'Người bỏ', width: 18 },
+      { header: 'Lượt', width: 15 }, { header: 'Giờ gọi', width: 18 }, { header: 'Người gọi', width: 16 }, { header: 'Món', width: 34 },
+      { header: 'SL', width: 7 }, { header: 'Tiền', width: 14, fmt: MONEY }, { header: 'Ghi chú', width: 16 }],
+    rows,
+    ['Tổng', null, null, null, null, null, null, null, sum(rows.map((x) => Number(x[8] ?? 0))), sum(rows.map((x) => Number(x[9])))],
+  )
+  ws.addRow([])
+  ws.addRow(['Số bàn đã bỏ', r.totals.tables])
+  ws.addRow(['Đây là tiền không thu, không tính vào doanh thu.'])
+}
+
 function financeSheet(ws: ExcelJS.Worksheet, report: FinanceReport) {
   switch (report.tab) {
     case 'revenue': return revenueSheet(ws, report)
@@ -212,6 +248,9 @@ export function buildReportWorkbook(report: SalesReport | FinanceReport, meta: R
       addLines(ws, [['Tiền bỏ', report.totals.cancelledAmount], ['Tiền tặng', report.totals.giftAmount], ['Giảm SL', report.totals.reducedAmount]])
       break
     }
+    case 'abandoned':
+      abandonedSheet(ws, report)
+      break
     default:
       financeSheet(ws, report)
   }

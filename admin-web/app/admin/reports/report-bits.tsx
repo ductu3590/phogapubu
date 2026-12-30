@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { formatPercent } from './report-format'
 
-// Mảnh giao diện nhỏ dùng chung cho 8 tab báo cáo — một chỗ để các tab trông giống nhau.
+// Mảnh giao diện nhỏ dùng chung cho 9 tab báo cáo — một chỗ để các tab trông giống nhau.
 
 /**
  * Chip % so với kỳ trước. null / không hữu hạn → không hiện gì. `inverse`: giảm mới là tốt (giảm giá, huỷ, chi phí, nợ).

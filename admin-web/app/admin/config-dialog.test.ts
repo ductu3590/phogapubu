@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CONFIG_TABS, settingsTabs } from './config-dialog'
+import { CONFIG_SUBPAGES, CONFIG_TABS, configTabFor, settingsTabs } from './config-dialog'
 import { adminPathAllowed } from '@/lib/auth/roles'
 
 // Mỗi tab của hộp thoại cấu hình phải có trang thật + route chặn trong slot @modal — thiếu route chặn
@@ -18,6 +18,23 @@ describe('hộp thoại cấu hình (ST-3)', () => {
   it('POS, Bếp, Báo cáo (2026-11-16) KHÔNG mở thành hộp thoại (Đặt bàn thì có, từ 2026-10-04)', () => {
     for (const segment of ['pos', 'kitchen', 'reports']) {
       expect(existsSync(join(__dirname, '@modal', '(config)', `(.)${segment}`))).toBe(false)
+    }
+  })
+})
+
+// "Sửa mẫu hoá đơn" mở ngay trong hộp Cài đặt (2026-12-30): lưu xong đóng hộp là về POS.
+describe('màn con trong hộp Cài đặt', () => {
+  it('mẫu hoá đơn nằm trong tab Cài đặt chung; trang khác thì hộp ẩn', () => {
+    expect(configTabFor('/admin/settings')?.label).toBe('Cài đặt chung')
+    expect(configTabFor('/admin/settings/bill-template')?.label).toBe('Cài đặt chung')
+    expect(configTabFor('/admin/settings/khong-co')).toBeUndefined()
+    expect(configTabFor('/admin/pos')).toBeUndefined()
+  })
+  it('mỗi màn con có trang thật và route chặn, không thì hộp che mất trang vừa mở', () => {
+    for (const href of Object.keys(CONFIG_SUBPAGES)) {
+      const [tab, ...con] = href.replace('/admin/', '').split('/')
+      expect(existsSync(join(__dirname, tab, ...con, 'page.tsx')), `thiếu trang ${href}`).toBe(true)
+      expect(existsSync(join(__dirname, '@modal', '(config)', `(.)${tab}`, ...con, 'page.tsx')), `thiếu route chặn cho ${href}`).toBe(true)
     }
   })
 })

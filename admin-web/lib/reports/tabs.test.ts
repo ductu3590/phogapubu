@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { REPORT_TABS, isFinanceTab, parseReportTab, reportTabsFor } from './tabs'
 
 describe('report tabs', () => {
-  it('4 tab bán hàng rồi 4 tab tài chính, đúng nhãn', () => {
+  it('5 tab bán hàng rồi 4 tab tài chính, đúng nhãn', () => {
     expect(REPORT_TABS.map((t) => [t.value, t.label, t.finance])).toEqual([
       ['item', 'Theo món', false],
       ['category', 'Theo danh mục', false],
       ['hour', 'Theo giờ', false],
       ['voids', 'Món huỷ', false],
+      ['abandoned', 'Bàn đã bỏ', false],
       ['revenue', 'Doanh thu', true],
       ['cashflow', 'Thu chi', true],
       ['pnl', 'Lãi lỗ', true],
@@ -15,9 +16,9 @@ describe('report tabs', () => {
     ])
   })
 
-  it('reportTabsFor(true) có 8 tab; parseReportTab("pnl", false) về item', () => {
-    expect(reportTabsFor(true)).toHaveLength(8)
-    expect(reportTabsFor(false).map((t) => t.value)).toEqual(['item', 'category', 'hour', 'voids'])
+  it('reportTabsFor(true) có 9 tab; parseReportTab("pnl", false) về item', () => {
+    expect(reportTabsFor(true)).toHaveLength(9)
+    expect(reportTabsFor(false).map((t) => t.value)).toEqual(['item', 'category', 'hour', 'voids', 'abandoned'])
     for (const t of ['revenue', 'cashflow', 'pnl', 'debts'] as const) {
       expect(parseReportTab(t, false)).toBe('item')
       expect(parseReportTab(t, true)).toBe(t)
@@ -35,7 +36,7 @@ describe('report tabs', () => {
   })
 
   it('tab hợp lệ giữ nguyên', () => {
-    for (const t of ['item', 'category', 'hour', 'voids'] as const) {
+    for (const t of ['item', 'category', 'hour', 'voids', 'abandoned'] as const) {
       expect(parseReportTab(t, false)).toBe(t)
       expect(parseReportTab(t, true)).toBe(t)
     }

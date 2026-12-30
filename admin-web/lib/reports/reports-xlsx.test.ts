@@ -268,3 +268,56 @@ describe('Excel báo cáo tài chính', async () => {
     expect(reportWorkbookFileName('Yên Garden', 'pnl', '2026-12-01', '2026-12-03')).toBe('bao-cao-pnl-yen-garden-2026-12-01_2026-12-03.xlsx')
   })
 })
+
+describe('Excel Bàn đã bỏ', () => {
+  const item = (name: string, quantity: number, amount: number, extra = {}) =>
+    ({ name, toppings: [], quantity, amount, voided: false, gift: false, ...extra })
+  const ABANDONED = parseSalesReport('abandoned', {
+    ...HEAD,
+    totals: { tables: 2, items_qty: 9, amount: 185000 },
+    rows: [
+      { session_id: 's1', closed_at: '2026-11-20T12:42:00Z', table_label: 'S23', customer_name: 'Anh Hùng',
+        closed_by_name: 'Thu ngân', items_qty: 7, amount: 175000,
+        orders: [
+          // Lượt có giảm giá: tiền món 195.000 nhưng lượt chỉ 165.000.
+          { created_at: '2026-11-20T11:05:00Z', created_by_name: 'Lan', order_source: 'staff', turn_no: 2, amount: 165000, items: [
+            item('Bia hơi', 5, 75000),
+            item('Gà nướng', 1, 120000, { toppings: ['Sốt cay', 'Rau'] }),
+            item('Món bỏ', 3, 0, { voided: true }),
+          ] },
+          { created_at: '2026-11-20T11:30:00Z', created_by_name: null, order_source: 'customer_zalo', turn_no: 3, amount: 10000,
+            items: [item('Trà đá', 1, 10000)] },
+        ] },
+      { session_id: 's2', closed_at: '2026-11-20T11:00:00Z', table_label: 'S24', customer_name: null, closed_by_name: null,
+        items_qty: 2, amount: 10000,
+        orders: [{ created_at: '2026-11-20T10:00:00Z', created_by_name: null, order_source: 'reservation_preorder', turn_no: null, amount: 10000,
+          items: [item('Lạc', 1, 10000)] },
+          { created_at: '2026-11-20T10:10:00Z', created_by_name: null, order_source: 'pos', amount: 0, items: [item('Khăn', 1, 0)] }] },
+    ],
+  })
+
+  it('mỗi món một dòng, lượt giảm giá thêm dòng "Giảm giá", tổng tiền bằng tổng trên trang', async () => {
+    const ws = await roundTrip(ABANDONED)
+    expect(ws.name).toBe('Bàn đã bỏ')
+    expect(valuesOf(ws, 'Giờ bỏ')).toEqual(['Giờ bỏ', 'Bàn', 'Khách', 'Người bỏ', 'Lượt', 'Giờ gọi', 'Người gọi', 'Món', 'SL', 'Tiền', 'Ghi chú'])
+    const header = findRow(ws, 'Giờ bỏ').number
+    const total = findRow(ws, 'Tổng')
+    const body = rowsOf(ws).filter((r) => r.n > header && r.n < total.number).map((r) => r.values)
+    expect(body.map((v) => [v[1], v[4], v[6], v[7], v[8] ?? null, v[9], v[10] ?? null])).toEqual([
+      ['S23', 'Lượt #02', 'Lan', 'Bia hơi', 5, 75000, null],
+      ['S23', 'Lượt #02', 'Lan', 'Gà nướng (Sốt cay, Rau)', 1, 120000, null],
+      ['S23', 'Lượt #02', 'Lan', 'Món bỏ', 0, 0, 'Đã bỏ (SL 3)'],
+      ['S23', 'Lượt #02', 'Lan', 'Giảm giá', null, -30000, null],
+      ['S23', 'Lượt #03', 'Khách', 'Trà đá', 1, 10000, null],
+      ['S24', 'Món đặt trước', 'Đặt trước', 'Lạc', 1, 10000, null],
+      ['S24', 'Ghi tay', 'Thu ngân ghi tay', 'Khăn', 1, 0, null],
+    ])
+    expect(body[0].slice(0, 4)).toEqual(['20/11/2026 19:42', 'S23', 'Anh Hùng', 'Thu ngân'])
+    expect(body.reduce((a, v) => a + (v[9] as number), 0)).toBe(185000)
+    expect(total.getCell(10).value).toBe(185000)
+    expect(total.getCell(10).numFmt).toBe('#,##0')
+    expect(total.getCell(9).value).toBe(9)
+    expect(rowsOf(ws).some((r) => String(r.values[0]).includes('không thu'))).toBe(true)
+    expect(rowsOf(ws).some((r) => r.values[0] === 'Doanh thu')).toBe(false)
+  })
+})

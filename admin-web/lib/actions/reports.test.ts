@@ -38,12 +38,13 @@ beforeEach(() => {
 })
 
 describe('loadReport', () => {
-  it('REPORT_RPC đủ 8 tab', () => {
+  it('REPORT_RPC đủ 9 tab', () => {
     expect(REPORT_RPC).toEqual({
       item: 'report_sales_by_item',
       category: 'report_sales_by_category',
       hour: 'report_sales_by_hour',
       voids: 'report_voids',
+      abandoned: 'report_abandoned_tables',
       revenue: 'report_revenue_series',
       cashflow: 'report_cash_flow',
       pnl: 'report_profit_loss',
@@ -88,7 +89,7 @@ describe('loadReport', () => {
         rows: [{ hour: 18, orders_count: 1, items_qty: 2, amount: 5 }] },
       error: null,
     })
-    for (const tab of ['item', 'category', 'hour', 'voids'] as const) {
+    for (const tab of ['item', 'category', 'hour', 'voids', 'abandoned'] as const) {
       const res = await loadReport(tab, '2026-11-01', '2026-11-20')
       expect(res.ok).toBe(true)
       expect(res.ok && res.report.tab).toBe(tab)

@@ -1,5 +1,6 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { requireOperator } from '@/lib/auth/operator'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -152,11 +153,14 @@ export async function saveOwnerWorkflowSettings(input: StoreWorkflowSettings): P
       return { ok: false, error: 'Dữ liệu không hợp lệ' }
     }
     const current = await loadWorkflowSettings(storeId)
-    return await saveWorkflowSettings(storeId, {
+    const res = await saveWorkflowSettings(storeId, {
       ...current,
       isAcceptingOrders: input.isAcceptingOrders,
       servingHours: input.servingHours.map((shift) => ({ open: shift.open, close: shift.close })),
     }, 'owner')
+    // Dòng "Đang nhận đơn · 10:00–22:00" ở danh mục Cài đặt chung đổi theo.
+    if (res.ok) revalidatePath('/admin/settings')
+    return res
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Không lưu được' }
   }

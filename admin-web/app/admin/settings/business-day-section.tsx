@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { saveBusinessDayStart } from '@/lib/actions/business-day'
 import { BUSINESS_DAY_START_OPTIONS } from '@/lib/daily-report'
+import { useUnsaved } from './unsaved'
 
 export default function BusinessDaySection({ initial }: { initial: string }) {
   const [start, setStart] = useState(initial)
@@ -11,6 +12,7 @@ export default function BusinessDaySection({ initial }: { initial: string }) {
   const [justSaved, setJustSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, startSave] = useTransition()
+  useUnsaved(start !== savedValue)
 
   const save = () => startSave(async () => {
     setError(null)
@@ -23,7 +25,7 @@ export default function BusinessDaySection({ initial }: { initial: string }) {
 
   return (
     <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-      <h2 className="mb-4 text-lg font-semibold text-foreground">Ngày kinh doanh</h2>
+      <h3 className="mb-4 text-base font-semibold text-foreground">Ngày kinh doanh</h3>
       <label className="block max-w-xs">
         <span className="mb-1 block text-sm font-medium text-foreground">Giờ bắt đầu ngày</span>
         <select

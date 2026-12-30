@@ -1,6 +1,8 @@
 import { requireStaffAreaOrRedirect } from '@/lib/auth/operator'
 import { getSessionsBill } from '@/lib/actions/table-session'
 import { loadBillQr } from '@/lib/print/load-bill-qr'
+import { loadBillTemplate } from '@/lib/print/load-bill-template'
+import { createClient } from '@/lib/supabase/server'
 import PrintBill from './print-bill'
 
 // Trang in hoá đơn 80mm. Route /print/bill nằm ngoài khung /staff, nạp vào iframe ẩn bằng printInPlace, in qua máy in đã cài trên PC quầy
@@ -11,10 +13,12 @@ export default async function PrintBillPage({
 }: {
   searchParams: Promise<{ ids?: string }>
 }) {
-  await requireStaffAreaOrRedirect()
+  const operator = await requireStaffAreaOrRedirect()
   const { ids } = await searchParams
   const sessionIds = (ids ?? '').split(',').filter(Boolean)
 
+  // Đọc mẫu chạy cùng lúc với bill và QR, không nối đuôi (loadBillTemplate không bao giờ ném).
+  const template = loadBillTemplate(await createClient(), operator.storeId)
   const res = await getSessionsBill(sessionIds)
   if (!res.ok) {
     return (
@@ -25,5 +29,5 @@ export default async function PrintBillPage({
   }
 
   const qr = await loadBillQr(sessionIds)
-  return <PrintBill bill={res.bill} qr={qr} />
+  return <PrintBill bill={res.bill} qr={qr} template={await template} />
 }

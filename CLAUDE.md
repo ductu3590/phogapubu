@@ -175,7 +175,9 @@ Schema DB: không chép vào đây (bản chép cũ đã lệch xa). Xem `supaba
   `lib/menu/menu-discount.ts` + `mini-app/src/utils/menu-discount.ts` ↔ `menu_discount_amount` (mig 115);
   `businessToday` (`lib/daily-report.ts`) ↔ `business_date_of` (mig 111);
   `planOrderJobs` (`lib/print/print-plan.ts`) ↔ `auto_kitchen_print_enqueue` (mig 131, phiếu bếp của đơn tự vào bếp do
-  máy chủ xếp trong `print_agent_poll`).
+  máy chủ xếp trong `print_agent_poll`);
+  `turn_no` trong `report_abandoned_tables` (mig 168) ↔ `orderRound` (`admin-web/lib/pos-work-queue.ts`) và
+  `roundNumbers` (`mini-app/src/utils/round-status.ts`).
 - POS, Hoá đơn, Đặt bàn, màn nhân viên nghe thay đổi qua MỘT chỗ: `lib/store-changes.ts` (bill: `lib/open-sessions-watch.ts`). Đừng thêm
   kênh hay `setInterval` riêng. `lib/realtime-watch.ts` chỉ còn cho màn bếp.
 

@@ -29,6 +29,7 @@
 2. Bốn cỡ chữ: Nhỏ 11px, Vừa 12px, Lớn 15px, Rất lớn 20px. Trong cụm món và tổng tiền, dòng phụ nhỏ hơn dòng chính 1px, dòng tổng cộng lớn hơn 3px, đúng tỉ lệ hôm nay.
 3. "In thử" chỉ bấm được khi đã lưu, và in phiếu có chữ "PHIẾU IN THỬ" như nay.
 4. Dòng "MEVO" luôn ở cuối, không chỉnh được.
+5. Sửa kèm (Task 6): `hhmm` ở `admin-web/app/staff/tables/tables-client.tsx` thiếu `timeZone: 'Asia/Ho_Chi_Minh'` nên màn Bàn báo lỗi React #418 khi tải trang (giờ cuối cùng vẫn đúng). Lỗi có từ trước Đợt 3, thấy khi kiểm mevo.vn 2026-12-29.
 
 ## Review Focus
 
