@@ -1,8 +1,9 @@
-import { requireAdminPageOrRedirect, signedInEmail } from '@/lib/auth/operator'
+import { realNameQuestion, requireAdminPageOrRedirect, signedInEmail } from '@/lib/auth/operator'
 import { createClient } from '@/lib/supabase/server'
 import SignOutButton from '@/components/sign-out-button'
 import { IconRailShell } from '@/components/ui/icon-rail-shell'
 import BellStyleSync from '@/components/bell-style-sync'
+import RealNamePrompt from '@/components/real-name-prompt'
 import RevisitRefresh from '@/components/revisit-refresh'
 import { PosLockProvider } from '@/components/pos-lock'
 import { ROLE_LABEL } from '@/lib/auth/roles'
@@ -46,6 +47,7 @@ export default async function AdminLayout({ children, modal }: { children: React
         <div className="flex h-full min-h-0 flex-col">{children}</div>
         <BellStyleSync style={storeResult.data?.bell_style as string | undefined} />
         <RevisitRefresh />
+        <RealNamePrompt {...await realNameQuestion()} />
         {modal}
       </IconRailShell>
     </PosLockProvider>

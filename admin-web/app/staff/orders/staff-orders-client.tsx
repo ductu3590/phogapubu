@@ -87,7 +87,9 @@ export default function StaffOrdersClient({
         ) : (
           <ul className="space-y-3">
             {orders.map((o) => {
-              const pay = paymentBadge(o.paymentMethod, !!(o.paymentReceivedAt || o.zalopayTransId), !!o.sessionId)
+              const received = !!(o.paymentReceivedAt || o.zalopayTransId)
+              // Bàn trả sau lúc nào cũng "chưa thu" cho tới khi khách về, nhãn đó không giúp gì ở đây.
+              const pay = o.sessionId && !received ? null : paymentBadge(o.paymentMethod, received, !!o.sessionId)
               return (
                 <li key={o.id} className="rounded-xl border border-border bg-surface p-3">
                   <div className="mb-2 flex items-start justify-between gap-2">
@@ -103,7 +105,7 @@ export default function StaffOrdersClient({
                     <Badge tone={isPosManualPending(o.status, o.orderSource) ? 'neutral' : orderStatusTone(o.status)}>
                       {staffOrderStatusLabel(o.status, o.orderSource, STATUS_LABEL)}
                     </Badge>
-                    <Badge tone={pay.tone === 'received' ? 'success' : 'warning'}>{pay.label}</Badge>
+                    {pay && <Badge tone={pay.tone === 'received' ? 'success' : 'warning'}>{pay.label}</Badge>}
                     <span className="text-[13px] text-muted tabular">
                       {new Date(o.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
                     </span>

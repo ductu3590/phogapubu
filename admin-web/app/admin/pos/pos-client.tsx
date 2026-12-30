@@ -87,6 +87,7 @@ import { heldTableIdsForReservationWindow } from '../reservations/reservation-ta
 import { useFloorLayout } from './use-floor-layout'
 import FloorArrange from './floor-arrange'
 import FloorGrid, { FloorGridFilters } from './floor-grid'
+import FloorZoomControls from './floor-zoom-controls'
 import {
   ALL_AREAS,
   buildGridGroups,
@@ -103,6 +104,7 @@ import { usesLanes } from '@/lib/floor-lanes'
 import { byTableName } from '@/lib/table-layout'
 import { gridTileAction, gridTileView } from '@/lib/pos-grid-tile'
 import { POS_VIEW_LABEL, type PinnableView, type PosView } from '@/lib/pos-view-pref'
+import { clampZoom, readFloorZoom, writeFloorZoom } from '@/lib/floor-zoom'
 import { usePosView } from './use-pos-view'
 import DefaultViewPin from './default-view-pin'
 import RejectOrderSheet from './reject-order-sheet'
@@ -247,6 +249,13 @@ export default function PosClient({
   const [areaFilter, setAreaFilter] = useState<string>(ALL_AREAS)
   // Bộ lọc của lưới Sơ đồ: chỉ là state trong trang, không nhớ qua lần mở.
   const [gridArea, setGridArea] = useState<string>(ALL_AREAS)
+  // Cỡ sơ đồ nhớ theo máy. Sơ đồ chỉ vẽ sau hydrate nên đọc thẳng localStorage không làm lệch HTML của máy chủ.
+  const [floorZoom, setFloorZoom] = useState(() => readFloorZoom(browserStorage(), storeId))
+  const changeFloorZoom = (value: number) => {
+    const next = clampZoom(value)
+    setFloorZoom(next)
+    writeFloorZoom(browserStorage(), storeId, next)
+  }
   const [gridStatus, setGridStatus] = useState<GridStatus>('all')
   const [gridQuery, setGridQuery] = useState('')
   const [workOpen, setWorkOpen] = useState(false)
@@ -1462,6 +1471,7 @@ export default function PosClient({
               </div>
               {/* Bố cục A (spec 2026-11-17 §5.2): ở Sơ đồ, chọn khu + lọc trạng thái + tìm + Sắp xếp bàn chung dòng với tab. */}
               {view === 'floor' && !arrange && (
+                <>
                 <FloorGridFilters
                   areaItems={gridAreaItems}
                   areaFilter={gridAreaFilter}
@@ -1472,6 +1482,8 @@ export default function PosClient({
                   query={gridQuery}
                   onQuery={setGridQuery}
                 />
+                <FloorZoomControls zoom={floorZoom} onZoom={changeFloorZoom} />
+                </>
               )}
               {view !== 'floor' && areaItems.length > 1 && (
                 <label className="flex items-center gap-2 text-[13px] font-medium text-slate-500">
@@ -1554,6 +1566,7 @@ export default function PosClient({
           {clockNow !== null && view === 'floor' && !arrange && (
             // Dưới xl bảng Ghép bàn trống là sheet đáy không chặn (cao tối đa 45dvh): chừa đáy để cuộn tới hàng ô cuối.
             <div className={cn('min-h-0 flex-1 overflow-auto px-4 py-3 md:px-5', panel === 'freeMerge' && 'pb-[45dvh] xl:pb-3')}>
+              <div data-floor-zoom={floorZoom} style={{ zoom: floorZoom / 100 }} className="transition-[zoom] duration-200 ease-out motion-reduce:transition-none">
               <FloorGrid
                 groups={gridGroups}
                 lanes={!onCanvas && keepsPlaces}
@@ -1576,6 +1589,7 @@ export default function PosClient({
                   : freeMerge && (stateByTable.has(tableId) || heldByTable.has(tableId)) ? 'Không ghép được: bàn có khách / đang giữ' : null}
                 onTile={onGridTile}
               />
+              </div>
             </div>
           )}
         </div>

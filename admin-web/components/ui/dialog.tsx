@@ -39,6 +39,7 @@ export function Dialog({
   footer,
   placement = 'center',
   dismissible = true,
+  hideClose = false,
   onEscape,
   className,
   children,
@@ -50,6 +51,8 @@ export function Dialog({
   footer?: ReactNode
   placement?: 'center' | 'side'
   dismissible?: boolean
+  /** Bỏ nút X (hộp bắt buộc trả lời). */
+  hideClose?: boolean
   /** Esc khi `dismissible=false` (mặc định: không làm gì). */
   onEscape?: () => void
   className?: string
@@ -111,7 +114,7 @@ export function Dialog({
           <h2 className="text-base font-semibold text-balance">{title}</h2>
           {description ? <p className="mt-0.5 text-sm text-muted">{description}</p> : null}
         </div>
-        <IconButton icon={<X />} label="Đóng" onClick={onClose} />
+        {!hideClose && <IconButton icon={<X />} label="Đóng" onClick={onClose} />}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
       {footer ? (

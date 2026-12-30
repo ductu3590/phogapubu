@@ -1,8 +1,7 @@
 'use client'
 
-import { printDocument } from '@/lib/print/print-document'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ellipsis, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { CircleCheckBig, Ellipsis, HandPlatter, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import SessionInfoForm from '@/components/session-info-form'
 import VoidRequestForm from './void-request-form'
 import { StatusDot } from '@/components/ui/badge'
@@ -31,6 +30,8 @@ import { staffOrderStatusLabel } from '@/lib/staff-order-display'
 import { guestLabel, sessionGuest } from '@/lib/session-guest'
 import { sessionNote } from '@/lib/session-info'
 import { canRequestVoid, cutQuantity, pendingVoid } from '@/lib/void-request'
+import { canServe, servedProgress } from '@/lib/item-served'
+import { setItemServed } from '@/lib/actions/void-requests'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
@@ -47,9 +48,6 @@ const itemLabel = (item: SessionOrderItem) => [item.name, toppingText(item)].fil
 export const voidSheetTitle = (item: SessionOrderItem, tableNumber: string) =>
   `Xin huỷ: ${itemLabel(item)} ×${item.quantity} · ${tableNumber}`
 
-// Bàn trả sau thu CẢ BÀN một lần và chỉ ở POS — màn nhân viên chỉ nhắc, không có nút thu.
-const POS_ONLY_HINT = 'Thu tiền ở POS (Thanh toán)'
-
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Chờ xử lý',
   confirmed: 'Đã nhận',
@@ -59,7 +57,7 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 // Màn này KHÔNG thu tiền: bàn trả sau chỉ thu ở POS → Thanh toán (nơi duy nhất có giảm giá, ghi nợ,
-// kết hợp tiền mặt + chuyển khoản). Ở đây chỉ xem bill, in tạm tính, thêm bàn trống vào bàn đang có khách và bỏ
+// kết hợp tiền mặt + chuyển khoản). Ở đây chỉ xem bill, xác nhận món đã ra, xin huỷ món, thêm bàn trống vào bàn đang có khách và bỏ
 // bàn (vai POS). Ghép mâm / nhập mâm / chuyển quyền gọi món là việc của POS (quyết định 2026-11-12, mig 133 chặn cả server).
 type Sheet =
   | { kind: 'none' }
@@ -159,8 +157,21 @@ export default function TablesClient({
     }
   }
 
-  const printBill = (list: OpenTableSession[]) => {
-    void printDocument({ kind: 'bill', sessionIds: list.map((s) => s.session_id) }).then((r) => { if (!r.ok) setError(r.error) })
+  // Khoá theo TỪNG món: bấm xong món này bấm ngay món khác được, không phải chờ mạng.
+  const [servingIds, setServingIds] = useState<ReadonlySet<string>>(new Set())
+  const toggleServed = async (item: SessionOrderItem) => {
+    if (servingIds.has(item.id)) return
+    setServingIds((prev) => new Set(prev).add(item.id))
+    setError(null)
+    try {
+      const res = await setItemServed(item.id, !item.served_at)
+      if (res.ok) await reload()
+      else setError(res.error)
+    } catch {
+      setError('Lỗi kết nối, chưa chắc đã lưu. Xem lại món rồi bấm lại.')
+    } finally {
+      setServingIds((prev) => { const next = new Set(prev); next.delete(item.id); return next })
+    }
   }
 
   const doSimple = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
@@ -195,6 +206,7 @@ export default function TablesClient({
         const state = TABLE_STATE[tableVisualState(s)]
         const guest = sessionGuest(s)
         const note = sessionNote(s)
+        const progress = servedProgress(s)
         return (
         <li
           key={s.session_id}
@@ -236,13 +248,16 @@ export default function TablesClient({
             <OrderList
               session={s}
               disabled={busy}
+              servingIds={servingIds}
+              onToggleServed={(item) => void toggleServed(item)}
               onRequestVoid={(order, item) => openSheet({ kind: 'void', session: s, order, item })}
             />
           )}
 
           <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 text-[13px] text-muted">{POS_ONLY_HINT}</p>
-            <IconButton icon={<Printer />} label="In bill" onClick={() => printBill([s])} disabled={busy} className="border border-border-strong bg-surface" />
+            <p className={cn('min-w-0 flex-1 text-[13px] tabular', progress.served === progress.total ? 'font-medium text-success' : 'text-muted')}>
+              {!s.needs_review && progress.total > 0 && `Đã ra ${progress.served}/${progress.total} món`}
+            </p>
             <IconButton icon={<Ellipsis />} label="Thao tác khác" onClick={() => openSheet({ kind: 'more', session: s })} disabled={busy} className="border border-border-strong bg-surface" />
           </div>
         </li>
@@ -366,9 +381,12 @@ export default function TablesClient({
 }
 
 /** Các lượt gọi trong thẻ bàn, mỗi món một dòng. Nhân viên chỉ XIN huỷ được — bỏ món là việc của POS. */
-function OrderList({ session, disabled, onRequestVoid }: {
+function OrderList({ session, disabled, servingIds, onToggleServed, onRequestVoid }: {
   session: OpenTableSession
   disabled: boolean
+  /** Món đang gửi xác nhận. */
+  servingIds: ReadonlySet<string>
+  onToggleServed: (item: SessionOrderItem) => void
   onRequestVoid: (order: SessionOrderRow, item: SessionOrderItem) => void
 }) {
   return (
@@ -391,26 +409,43 @@ function OrderList({ session, disabled, onRequestVoid }: {
                 const rejected = !it.void_type && it.void_request?.status === 'rejected'
                 // Phiên hết hạn (needs_review): thu ngân xử lý, không xin huỷ ở đây.
                 const canAsk = !session.needs_review && canRequestVoid(o, it)
+                const canMark = !session.needs_review && canServe(o, it)
+                const serving = servingIds.has(it.id)
                 return (
                   <li key={it.id} className="flex min-h-11 items-center justify-between gap-2 py-0.5">
                     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       <p className={cancelled ? 'text-muted line-through' : 'text-foreground/80'}>{it.name} ×{it.quantity}</p>
                       {toppingText(it) && <p className="text-[12px] text-muted">{toppingText(it)}</p>}
                       {cut > 0 && <p className="text-muted tabular">Đã huỷ ×{cut}</p>}
+                      {canMark && it.served_at && (
+                        <p className="text-success tabular">Đã ra {[gio(it.served_at), it.served_by_name].filter(Boolean).join(' · ')}</p>
+                      )}
                       {rejected && <p className="text-error-text">Không được duyệt</p>}
                     </div>
                     {cancelled && <span className="shrink-0 text-muted">Đã huỷ</span>}
                     {gift && <span className="shrink-0 text-muted">Tặng</span>}
                     {!it.void_type && pending && <span className="shrink-0 font-medium text-foreground tabular">Đang xin huỷ ×{pending.quantity}</span>}
+                    {canMark && (
+                      <IconButton
+                        size="touch"
+                        icon={serving ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : it.served_at ? <CircleCheckBig /> : <HandPlatter />}
+                        label={it.served_at ? `Đã ra ${itemLabel(it)}, bấm để bỏ xác nhận` : `Xác nhận đã ra ${itemLabel(it)}`}
+                        aria-pressed={Boolean(it.served_at)}
+                        aria-busy={serving || undefined}
+                        disabled={disabled || serving}
+                        onClick={() => onToggleServed(it)}
+                        className={cn('border', it.served_at ? 'border-transparent bg-success-bg text-success' : 'border-border-strong bg-surface text-foreground')}
+                      />
+                    )}
                     {canAsk && (
-                      <Button
-                        className="shrink-0 md:min-h-11"
-                        aria-label={`${rejected ? 'Xin lại' : 'Xin'} huỷ ${itemLabel(it)}`}
+                      <IconButton
+                        size="touch"
+                        icon={<X />}
+                        label={`${rejected ? 'Xin lại' : 'Xin'} huỷ ${itemLabel(it)}`}
                         disabled={disabled}
                         onClick={() => onRequestVoid(o, it)}
-                      >
-                        {rejected ? 'Xin lại' : 'Xin huỷ'}
-                      </Button>
+                        className="border border-border-strong bg-surface text-danger"
+                      />
                     )}
                   </li>
                 )

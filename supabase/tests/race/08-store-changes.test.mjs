@@ -50,12 +50,14 @@ kich('8a. bill giống từng chữ bản đang chạy trước mig 171, và l�
   await h.sql('GRANT EXECUTE ON FUNCTION public.race_list_before_171(uuid) TO authenticated')
   try {
     const before171 = (await cashier1.call('public.race_list_before_171($1::uuid)', [fx.store])).value
-    const listed = (await cashier1.call('public.list_open_table_sessions($1::uuid)', [fx.store])).value
-    const fresh = (await read(cashier1, fx.store)).value
+    // Mig 172 thêm served_at / served_by_name vào từng món; ngoài hai trường đó phải giống hệt.
+    const withoutServed = (list) => JSON.parse(JSON.stringify(list, (key, v) => (key.startsWith('served_') ? undefined : v)))
+    const listed = withoutServed((await cashier1.call('public.list_open_table_sessions($1::uuid)', [fx.store])).value)
+    const fresh = withoutServed((await read(cashier1, fx.store)).value)
     assert.equal(before171.length, 2)
     assert.equal(JSON.stringify(listed), JSON.stringify(before171))
     assert.equal(JSON.stringify(fresh), JSON.stringify(before171))
-    assert.deepEqual((await read(cashier1, fx.store, [b.session])).value, before171.filter((s) => s.session_id === b.session))
+    assert.deepEqual(withoutServed((await read(cashier1, fx.store, [b.session])).value), before171.filter((s) => s.session_id === b.session))
     assert.deepEqual((await read(cashier1, fx.store, [])).value, [])
   } finally {
     await h.sql('DROP FUNCTION public.race_list_before_171(uuid)')

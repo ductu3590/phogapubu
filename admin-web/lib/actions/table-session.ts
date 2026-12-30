@@ -29,6 +29,9 @@ export type SessionOrderItem = {
   qty_changes?: { old_quantity: number; new_quantity: number; reason: string; changed_at: string }[]
   /** Mig 166: yêu cầu xin huỷ món. Đọc qua lib/void-request.ts. DB cũ không trả. */
   void_request?: VoidRequest | null
+  /** Mig 172: lúc nhân viên xác nhận món đã ra + ai xác nhận. null = chưa ra; DB chưa có mig 172 thì thiếu hẳn. */
+  served_at?: string | null
+  served_by_name?: string | null
 }
 
 export type SessionOrderRow = {

@@ -59,6 +59,17 @@ export async function requestItemVoid(
   return { ok: true }
 }
 
+/** Nhân viên xác nhận món đã ra bàn; `served = false` để bỏ xác nhận bấm nhầm (mig 172). */
+export async function setItemServed(orderItemId: string, served: boolean): Promise<{ ok: true } | Failure> {
+  try {
+    await requireOperator()
+  } catch (e) {
+    return denied(e)
+  }
+  const res = await callRpc('set_item_served', { p_order_item_id: orderItemId, p_served: served })
+  return res.ok ? { ok: true } : res
+}
+
 export async function decideItemVoid(
   requestId: string,
   approve: boolean,

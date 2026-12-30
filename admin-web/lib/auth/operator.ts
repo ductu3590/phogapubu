@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { isBackOfficeRole, isPosRole, parseOperatorRow } from './roles'
 import { CHANGE_PASSWORD_PATH, MUST_CHANGE_PASSWORD_ERROR, mustChangePassword } from './password-gate'
 import { jwtSubject } from './jwt-subject'
+import { isPlaceholderName } from './real-name'
 
 export type Operator =
   | { userId: string; role: 'mevo_superadmin'; storeId: null }
@@ -24,12 +25,12 @@ export type AdminPageOperator = { userId: string; role: 'store_owner' | 'store_c
 // token còn hạn; jwtSubject không xác thực). Bản ghi quyền chỉ được dùng khi id đó TRÙNG id getUser đã xác thực;
 // lệch (token lạ / bị sửa) thì hỏi lại theo id đã xác thực. RLS mevo_operators (operator_read_self) vẫn là lớp khoá.
 const loadOperator = cache(async function loadOperator(): Promise<
-  { user: { id: string; email: string | null; fullName: string | null }; op: { role: string; store_id: string | null }; mustChangePassword: boolean } | null
+  { user: { id: string; email: string | null; fullName: string | null }; op: { role: string; store_id: string | null; display_name: string | null }; mustChangePassword: boolean } | null
 > {
   const supabase = await createClient()
   const readOperator = (userId: string) => Promise.resolve(supabase
     .from('mevo_operators')
-    .select('role, store_id, is_active')
+    .select('role, store_id, is_active, display_name')
     .eq('user_id', userId)
     .maybeSingle())
   const { data: { session } } = await supabase.auth.getSession()
@@ -58,6 +59,21 @@ export async function signedInEmail(): Promise<string | null> {
 export async function signedInName(): Promise<string | null> {
   const user = (await loadOperator())?.user
   return user?.fullName ?? user?.email ?? null
+}
+
+/** Có phải hỏi họ tên thật không (phục vụ, thu ngân, quản lý còn để "Nhân viên 1", "NV1"…). Chủ quán không hỏi: POS ghi
+ *  "Chủ quán" là đủ rõ. Dùng lại loadOperator, KHÔNG gọi mạng thêm. */
+export async function realNameQuestion(): Promise<{ needed: boolean; suggestion: string; email: string | null }> {
+  const loaded = await loadOperator()
+  const email = loaded?.user.email ?? null
+  const role = loaded?.op.role
+  const asks = role === 'store_staff' || role === 'store_cashier' || role === 'store_manager'
+  const fullName = loaded?.user.fullName ?? ''
+  return {
+    needed: asks && isPlaceholderName(loaded?.op.display_name, email),
+    suggestion: isPlaceholderName(fullName, email) ? '' : fullName,
+    email,
+  }
 }
 
 function toOperator(userId: string, op: { role: string; store_id: string | null }): Operator | null {

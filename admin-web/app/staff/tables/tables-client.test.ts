@@ -30,25 +30,25 @@ const COLLECT_UI = ['Thu tiền &amp; đóng bàn', 'Khách trả bằng gì', '
 const POS_HINT = 'Thu tiền ở POS (Thanh toán)'
 
 describe('staff tables permissions and timeout UI', () => {
-  it('nhân viên: xem bill, in bill; không thu tiền, không bỏ bàn, không ghép / nhập mâm; được nhắc thu ở POS', () => {
+  it('nhân viên: chỉ xem bill; không in bill, không thu tiền, không bỏ bàn, không ghép / nhập mâm', () => {
     const html = render(false)
     expect(html).toContain('20.000đ')
     expect(html).not.toContain('Ghép mâm')
     expect(html).not.toContain('Nhập vào mâm khác')
     expect(html).not.toContain('Chuyển quyền gọi món')
-    expect(html).toContain('In bill')
+    expect(html).not.toContain('In bill')
     // Phiên hết hạn còn nợ gom xuống mục riêng cuối danh sách (2026-10-09).
     expect(html).toContain('Phiên hết hạn chưa thu (1)')
     expect(html).toContain('Báo thu ngân / chủ quán xử lý trên máy POS.')
-    expect(html).toContain(POS_HINT)
+    expect(html).not.toContain(POS_HINT)
     for (const text of COLLECT_UI) expect(html).not.toContain(text)
     expect(html).not.toContain('Bỏ bàn')
   })
-  it('chủ quán / quản lý / thu ngân: cũng không còn nút thu tiền hay gộp bill, chỉ nhắc thu ở POS', () => {
+  it('chủ quán / quản lý / thu ngân: cũng không có nút thu tiền, gộp bill hay in bill', () => {
     for (const html of [render(true), render(true, 420, OPEN)]) {
       for (const text of COLLECT_UI) expect(html).not.toContain(text)
-      expect(html).toContain(POS_HINT)
-      expect(html).toContain('In bill')
+      expect(html).not.toContain(POS_HINT)
+      expect(html).not.toContain('In bill')
       expect(html).toContain('Thao tác khác')
     }
     // Phiên hết hạn còn nợ: vai quầy được nhắc thu ở POS hoặc bỏ bàn (nút Bỏ bàn nằm trong "Thao tác khác").
@@ -103,15 +103,14 @@ describe('xin huỷ món trên thẻ bàn', () => {
   /** Thẻ <button> mở đầu của nút có tên truy cập đúng bằng `name`. */
   const button = (html: string, name: string) => html.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`))?.[0]
 
-  it('mỗi món một dòng, món xin được có nút Xin huỷ cao tối thiểu 44px; tiền trên thẻ giữ nguyên', () => {
+  it('mỗi món một dòng, món xin được có nút Xin huỷ chỉ có icon, 48px; tiền trên thẻ giữ nguyên', () => {
     const html = card([order([item({ name: 'Bia hơi', quantity: 5 }), item({ id: 'i2' })])])
     expect(html).toContain('Bia hơi ×5')
     expect(html).toContain('Lạc rang ×1')
     expect(html).not.toContain('Bia hơi ×5, ')
     expect(html).toContain('Đã nhận')
     for (const name of ['Xin huỷ Bia hơi', 'Xin huỷ Lạc rang']) {
-      expect(button(html, name)).toContain('min-h-11')
-      expect(button(html, name)).toContain('md:min-h-11')
+      expect(button(html, name)).toContain('size-12')
     }
     expect(html).toContain('20.000đ')
   })
@@ -126,8 +125,7 @@ describe('xin huỷ món trên thẻ bàn', () => {
   it('bị từ chối: ghi Không được duyệt và nút Xin lại', () => {
     const html = card([order([item({ void_request: request('rejected') })])])
     expect(html).toContain('Không được duyệt')
-    expect(button(html, 'Xin lại huỷ Lạc rang')).toContain('min-h-11')
-    expect(html).toContain('Xin lại')
+    expect(button(html, 'Xin lại huỷ Lạc rang')).toBeDefined()
   })
 
   it('thu ngân đã huỷ một phần: ghi Đã huỷ ×tổng các lần giảm, nút Xin huỷ vẫn còn', () => {
@@ -169,6 +167,36 @@ describe('xin huỷ món trên thẻ bàn', () => {
       expect(html).not.toContain('Xin huỷ')
       expect(html).not.toContain('Xin lại')
     }
+  })
+
+  it('hai nút chỉ có icon, không có chữ', () => {
+    const html = card([order([item({ served_at: null, served_by_name: null })])])
+    expect(html).not.toMatch(/>(Xin huỷ|Xin lại|Đã ra)</)
+  })
+
+  it('món chưa ra có nút xác nhận; đã ra thì ghi giờ, người bấm và đếm trên thẻ', () => {
+    const html = card([order([
+      item({ served_at: '2026-09-14T01:20:00Z', served_by_name: 'Trần Thị Lan' }),
+      item({ id: 'i2', name: 'Bia hơi', served_at: null, served_by_name: null }),
+    ])])
+    expect(button(html, 'Xác nhận đã ra Bia hơi')).toContain('aria-pressed="false"')
+    expect(button(html, 'Đã ra Lạc rang, bấm để bỏ xác nhận')).toContain('aria-pressed="true"')
+    expect(html).toContain('Đã ra 08:20 · Trần Thị Lan')
+    expect(html).toContain('Đã ra 1/2 món')
+  })
+
+  it('không có nút xác nhận khi lượt chưa duyệt, món đã huỷ, bàn hết hạn hoặc DB chưa có mig 172; món tặng thì có', () => {
+    const waiting = { served_at: null, served_by_name: null }
+    for (const html of [
+      card([order([item(waiting)], { status: 'pending', needs_pos_confirmation: true })]),
+      card([order([item({ ...waiting, void_type: 'cancelled' })])]),
+      card([order([item(waiting)])], {}),
+      card([order([item()])]),
+    ]) {
+      expect(html).not.toContain('Xác nhận đã ra')
+      expect(html).not.toMatch(/Đã ra \d/)
+    }
+    expect(card([order([item({ ...waiting, void_type: 'gift', is_gift: true })])])).toContain('Xác nhận đã ra Lạc rang')
   })
 
   it('hai dòng cùng món khác topping phân biệt được: chữ trên thẻ, tên nút, tiêu đề ngăn kéo', () => {

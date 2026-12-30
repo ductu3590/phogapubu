@@ -21,6 +21,7 @@ vi.mock('@/lib/auth/operator', () => ({
   requireOperatorOrRedirect: vi.fn(async () => mocks.operator),
   requireAdminPageOrRedirect: vi.fn(async () => mocks.operator),
   signedInEmail: vi.fn(async () => 'ql@yengarden.vn'),
+  realNameQuestion: vi.fn(async () => ({ needed: false, suggestion: '', email: 'ql@yengarden.vn' })),
 }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({
