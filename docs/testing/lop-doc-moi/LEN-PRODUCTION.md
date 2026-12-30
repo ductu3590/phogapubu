@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
 
-**Trạng thái: chờ anh Tú duyệt TỪNG bước.** Chưa làm bước nào. Anh đã PASS bản thử Docker ngày 30/12/2026.
+**Trạng thái (30/12/2026): anh Tú đã duyệt bước 1 và 2, chờ anh nhắn "quán đóng" mới bắt đầu.** Bước 3, 4 chưa duyệt. Chưa làm bước nào. Anh đã PASS bản thử Docker ngày 30/12/2026.
 
 Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
 
