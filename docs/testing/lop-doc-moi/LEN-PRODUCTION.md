@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
 
-**Trạng thái (30/12/2026): anh Tú đã duyệt bước 1 và 2, chờ anh nhắn "quán đóng" mới bắt đầu.** Bước 3, 4 chưa duyệt. Chưa làm bước nào. Anh đã PASS bản thử Docker ngày 30/12/2026.
+**Trạng thái (30/12/2026): bước 1 và 2 ĐÃ LÀM XONG lúc 11:24–11:28, còn chờ anh thử một bàn Bảo Lương trên mevo.vn.** Bước 3, 4 chưa duyệt. Anh đã PASS bản thử Docker ngày 30/12/2026.
 
 Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
 
@@ -33,6 +33,15 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 - Cả hai chỉ thêm phần mới. Không sửa, không xoá dòng đơn, bill, tiền nào.
 - 170 phải khoá 21 bảng trong chốc lát. Chờ khoá quá 3 giây thì nó tự bỏ, không đổi gì, chạy lại sau.
 - **Dừng và gỡ nếu:** dòng kiểm sai, hoặc gọi món / thu tiền trên Bảo Lương lỗi.
+
+### Kết quả bước 1 và 2 (30/12/2026)
+- Sao lưu `D:\Code\mevo-sao-luu\2026-12-30-1124-truoc-mig-170`: 62 bảng, 12.225 dòng, không lệch. Nạp vào Docker đủ dòng (bảng `offline_journal_events` rỗng, không có ở nhánh này).
+- Trước khi áp trên máy thật đã áp thử trên đúng bản sao đó: 61 bảng không đổi dòng nào, bill cả 4 quán giống từng chữ.
+- Áp 170, 171 lúc 11:26. Dòng kiểm `21|1|t|t|t|t|t`; hàm, quyền, trigger, luật nghe giống bản Docker từng dấu vân tay.
+- 10 phiên còn nợ của Yên Garden: bill giống từng chữ trước và sau. 2.457 đơn, 341 lần thu, tổng tiền không đổi.
+- Bán thử trên Bảo Lương bằng chính các lệnh web gọi (gọi món, đọc bill, duyệt, thu 160.000đ, báo thay đổi) trong một giao dịch rồi huỷ: đạt, không để lại đơn nào.
+- Nhật ký tới 11:28: không lỗi. Hai cảnh báo "transaction in progress" là do tệp 170 tự mở giao dịch trong công cụ áp, vô hại.
+- **Chưa làm:** bấm thử bằng tay trên mevo.vn (phiên này không có đăng nhập).
 
 ## Bước 3 — Anh test link xem trước trên Bảo Lương
 1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
