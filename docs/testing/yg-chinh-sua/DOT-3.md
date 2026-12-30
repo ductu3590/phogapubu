@@ -62,14 +62,16 @@ Mở một bàn **Khách lẻ** ở POS, gọi một món số lượng 3 và m�
 - [ ] Bước 3: màn Thanh toán nhắc "Còn 1 món đang xin huỷ", nhưng vẫn cho thu.
 
 ## Test 6 🅱 — Phiếu huỷ ra giấy (làm sau khi đã lên mevo.vn)
+**Kết quả 2026-12-30:** anh Tú báo PASS.
+
 Tải lại trang POS một lần trước khi làm. Bật MEVO In.
 1. Nhân viên xin huỷ một món, POS bấm **Duyệt & in phiếu huỷ**.
 2. Ở món khác, thu ngân tự giảm số lượng rồi bấm **Lưu & in phiếu huỷ**.
 
 Đạt khi:
-- [ ] Mỗi lần ra đúng **một** phiếu, chữ to, đầu phiếu ghi **HUỶ MÓN**.
-- [ ] Phiếu có tên bàn, giờ, món và số lượng **bị huỷ** (không phải số còn lại), lý do, người duyệt. Phiếu ở bước 1 có thêm người xin.
-- [ ] Phiếu **không có tiền**. Cầm xuống bếp đọc hiểu ngay.
+- [x] Mỗi lần ra đúng **một** phiếu, chữ to, đầu phiếu ghi **HUỶ MÓN**.
+- [x] Phiếu có tên bàn, giờ, món và số lượng **bị huỷ** (không phải số còn lại), lý do, người duyệt. Phiếu ở bước 1 có thêm người xin.
+- [x] Phiếu **không có tiền**. Cầm xuống bếp đọc hiểu ngay.
 
 ## Cần biết
 - **Lượt chưa duyệt không huỷ lẻ được từng món.** Thu ngân bấm **Từ chối** cả lượt, rồi gọi lại món đúng.
