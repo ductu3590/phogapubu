@@ -1,6 +1,6 @@
 # Thu phóng sơ đồ, món đã ra, họ tên nhân viên — bài test (trong Docker)
 
-**Trạng thái: anh Tú PASS Test 1–5 (2026-12-30); chờ Test 6–7.** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 **chưa** áp lên máy chủ thật.
+**Trạng thái: anh Tú PASS hết Test 1–7 (2026-12-30).** Nhánh `feat/zoom-mon-ra-ten-that`, chỉ ở máy này. Migration 172 **chưa** áp lên máy chủ thật.
 Bản thử dùng quán giả "Quán thử", bấm thoải mái, không ảnh hưởng quán nào.
 
 - **Cửa sổ POS** (Chrome thường): http://localhost:3055/admin/pos, đăng nhập `nguoi1@thu.test`
