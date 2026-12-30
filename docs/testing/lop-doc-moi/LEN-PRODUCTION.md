@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
 
-**Trạng thái (30/12/2026): bước 1 và 2 ĐÃ LÀM XONG lúc 11:24–11:28, còn chờ anh thử một bàn Bảo Lương trên mevo.vn.** Bước 3, 4 chưa duyệt. Anh đã PASS bản thử Docker ngày 30/12/2026.
+**Trạng thái (30/12/2026): bước 1 và 2 XONG, đã thử bán trên mevo.vn ở Bảo Lương lúc 11:38.** Bước 3, 4 chưa duyệt. Anh đã PASS bản thử Docker ngày 30/12/2026.
 
 Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
 
@@ -41,7 +41,9 @@ Bước này cần khoá của máy thật. Phiên này không có khoá; phiên
 - 10 phiên còn nợ của Yên Garden: bill giống từng chữ trước và sau. 2.457 đơn, 341 lần thu, tổng tiền không đổi.
 - Bán thử trên Bảo Lương bằng chính các lệnh web gọi (gọi món, đọc bill, duyệt, thu 160.000đ, báo thay đổi) trong một giao dịch rồi huỷ: đạt, không để lại đơn nào.
 - Nhật ký tới 11:28: không lỗi. Hai cảnh báo "transaction in progress" là do tệp 170 tự mở giao dịch trong công cụ áp, vô hại.
-- **Chưa làm:** bấm thử bằng tay trên mevo.vn (phiên này không có đăng nhập).
+- Bấm thử trên mevo.vn (web cũ `cb51ca9`), Bảo Lương Bàn 1, 11:38: gọi món từ màn nhân viên → hiện ở POS sau 0,9 giây → duyệt (2 phiếu in xong) → thu tiền mặt 89.000đ → bàn về Trống ở cả hai màn. Để lại một hoá đơn thử 89.000đ ở Bảo Lương.
+- Phiên Đợt 4 báo 6 bộ e2e trên Bảo Lương sau khi áp: 80 bài đạt, 0 hỏng, 1 bỏ qua như trước.
+- Nhật ký 11:28–11:40, khoảng 8.700 lượt gọi: một lượt 400 là câu từ chối đúng nghiệp vụ ("Bàn đã đóng"); một lượt 502 lúc 11:37:00 do cổng mạng Supabase (Hồng Kông) trả sau 4ms, chưa tới cơ sở dữ liệu. `list_open_table_sessions`: 877/878 lượt tốt, trung bình 114ms. Gặp lại 502 nhiều lần thì phải xem tiếp.
 
 ## Bước 3 — Anh test link xem trước trên Bảo Lương
 1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
