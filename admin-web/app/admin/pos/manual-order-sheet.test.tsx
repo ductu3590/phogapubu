@@ -18,11 +18,11 @@ describe('ManualOrderSheet — hai chỗ dùng cũ', () => {
   it('Thêm món tay: tiêu đề, mô tả, tạm tính 0 và hai nút đang khoá', () => {
     const html = render()
     expect(html).toContain('Thêm món tay · Bàn 3')
-    expect(html).toContain('Món thêm thẳng vào bill. Chọn có in phiếu bếp hay không ở nút bên dưới.')
+    expect(html).toContain('Món thêm thẳng vào bill. Chọn có in phiếu hay không ở nút bên dưới.')
     expect(html).toContain('Tạm tính')
     expect(html).toContain('>0đ<')
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Thêm, không in/)
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Thêm &amp; in phiếu bếp/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Thêm &amp; in 2 liên/)
     expect(html).not.toContain('không báo bếp')
     expect(html).not.toContain('không gửi thông báo bếp')
     expect(html).not.toContain('<textarea')
@@ -38,14 +38,14 @@ describe('ManualOrderSheet — hai chỗ dùng cũ', () => {
 })
 
 describe('ManualOrderSheet — chế độ đặt bàn', () => {
-  it('giữ một nút lưu, không có hai nút thêm món', () => {
+  it('hai nút lưu tại chỗ: không in, và in 2 liên', () => {
     const html = renderToStaticMarkup(
       <ManualOrderSheet tableNumber="Bàn 3" categories={categories} busy={false} onClose={vi.fn()}
         preorder={{ initialLines: [], initialNote: '', onSave: async () => ({ ok: true }), onClear: async () => ({ ok: true }) }} />,
     )
-    expect(html).toContain('Lưu món đặt trước')
+    expect(html).toContain('Lưu, không in')
+    expect(html).toContain('Lưu &amp; in 2 liên')
     expect(html).not.toContain('Thêm, không in')
-    expect(html).not.toContain('in phiếu bếp')
   })
 })
 
@@ -61,11 +61,11 @@ describe('ManualOrderSheet — gửi món', () => {
     return findButton(node.props.children, text)
   }
 
-  it('Thêm, không in gửi print=false; Thêm & in phiếu bếp gửi print=true', () => {
+  it('Thêm, không in gửi print=false; Thêm & in 2 liên gửi print=true', () => {
     const props = footer()
     findButton(AddItemsFooter(props), 'Thêm, không in')!.props.onClick()
     expect(props.onPress).toHaveBeenLastCalledWith(false)
-    findButton(AddItemsFooter(props), 'Thêm & in phiếu bếp')!.props.onClick()
+    findButton(AddItemsFooter(props), 'Thêm & in 2 liên')!.props.onClick()
     expect(props.onPress).toHaveBeenLastCalledWith(true)
   })
 
@@ -80,7 +80,7 @@ describe('ManualOrderSheet — gửi món', () => {
   it('đang gửi: nút vừa bấm quay, nút kia khoá', () => {
     const html = renderToStaticMarkup(<AddItemsFooter {...footer({ pressed: 'print' })} />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Thêm, không in/)
-    expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*>(?:(?!<\/button>).)*Thêm &amp; in phiếu bếp/)
+    expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*>(?:(?!<\/button>).)*Thêm &amp; in 2 liên/)
   })
 
   it('giỏ khoá: ô món và nút tăng / bớt đều khoá', () => {

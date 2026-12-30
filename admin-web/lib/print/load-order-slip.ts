@@ -37,15 +37,20 @@ export async function loadOrderSlip(
         toppings?: Array<{ name: string; price: number }>; selected_toppings?: Array<{ name: string; price: number }>
       }>
       table_numbers?: string[]
+      reservation?: { customer_name?: string | null; arrival_at?: string | null; party_size?: number | null } | null
     }
+    const booking = snapshot.reservation
     return {
       ok: true,
       slip: {
         storeName: store?.name ?? 'Quán', storePhone: cleanStoreText(store?.phone), storeAddress: cleanStoreText(store?.address),
-        tableLabel: snapshot.table_numbers?.join(', ') || 'Chưa nhận khách', createdAt: printJob.requested_at as string,
+        tableLabel: snapshot.table_numbers?.join(', ') || 'Chưa xếp bàn', createdAt: printJob.requested_at as string,
         orderNote: snapshot.note ?? null, orderTotal: snapshot.total_amount ?? 0, sessionTotal: snapshot.total_amount ?? 0,
         orderSource: 'reservation_preorder', preorderPrintKind: printJob.kind as 'original' | 'adjustment' | 'reprint',
         preorderRevision: printJob.revision as number,
+        reservation: booking?.arrival_at
+          ? { customerName: booking.customer_name?.trim() || 'Khách đặt bàn', arrivalAt: booking.arrival_at, partySize: booking.party_size ?? null }
+          : null,
         // Snapshot không đổi nên chỉ số trong mảng là khoá ổn định của món.
         items: (snapshot.items ?? []).map((item, i) => ({
           key: String(i),
@@ -119,6 +124,23 @@ export async function loadOrderSlip(
       .reduce((n: number, o: { total_amount: number }) => n + o.total_amount, 0)
   }
 
+  // Bàn mở từ đặt bàn: quán hay bấm "Khách đã đến" rồi thêm món trước cả tiếng để bếp chuẩn bị, nên phiếu in trước giờ
+  // hẹn phải nói khách nào, mấy giờ. Sau giờ hẹn, hoặc đơn khách / nhân viên gọi tại bàn, là khách đã ngồi: không ghi.
+  // Đọc lỗi thì bỏ qua, không chặn phiếu.
+  let reservation: OrderSlip['reservation'] = null
+  if (order.session_id && (order.order_source === 'pos' || order.order_source === 'reservation_preorder')) {
+    const { data: bookings, error: bookingErr } = await supabase
+      .from('reservations')
+      .select('customer_name, arrival_at, party_size')
+      .eq('store_id', storeId)
+      .eq('session_id', order.session_id)
+    const orderedAt = Date.parse(order.created_at as string)
+    const next = (bookingErr ? [] : (bookings ?? []) as { customer_name: string; arrival_at: string; party_size: number }[])
+      .filter((b) => Date.parse(b.arrival_at) > orderedAt)
+      .sort((a, b) => Date.parse(a.arrival_at) - Date.parse(b.arrival_at))[0]
+    if (next) reservation = { customerName: next.customer_name.trim() || 'Khách đặt bàn', arrivalAt: next.arrival_at, partySize: next.party_size }
+  }
+
   // Tên người gọi chỉ để ghi lên phiếu: đọc lỗi (không quyền, DB chưa có hàm, mạng) thì dùng nhãn cũ, không chặn phiếu.
   let callerName: string | null = null
   try {
@@ -132,6 +154,7 @@ export async function loadOrderSlip(
     ok: true,
     slip: {
       callerName,
+      reservation,
       storeName: store?.name ?? 'Quán',
       storePhone: cleanStoreText(store?.phone),
       storeAddress: cleanStoreText(store?.address),

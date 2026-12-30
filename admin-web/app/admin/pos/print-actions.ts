@@ -18,19 +18,17 @@ async function printError(req: PrintRequest, printDocument: PrintDocument): Prom
   }
 }
 
-/** Thu ngân thêm món rồi chọn in: chỉ phiếu bếp của lượt đó. Trả câu lỗi hoặc null — không ném, món đã lưu rồi. */
+/** Thu ngân thêm món rồi chọn in: phiếu bếp + phiếu bàn của lượt đó, như khi duyệt món nhân viên gọi. Trả câu lỗi hoặc null — không ném, món đã lưu rồi. */
 export async function printAddedItems(
   orderId: string,
   printDocument: PrintDocument,
 ): Promise<string | null> {
-  return printError({ kind: 'order', orderId, slip: 'kitchen' }, printDocument)
+  return printError({ kind: 'order', orderId }, printDocument)
 }
 
-/** Nút "In lại" của một lượt: lượt thu ngân thêm tay chỉ có phiếu bếp, lượt khác in lại đủ như cũ. */
-export function reprintRequest(order: { id: string; order_source: string }): PrintRequest {
-  return order.order_source === 'pos'
-    ? { kind: 'order', orderId: order.id, slip: 'kitchen', reprint: true }
-    : { kind: 'order', orderId: order.id, reprint: true }
+/** Nút "In lại" của một lượt: đủ phiếu bếp + phiếu bàn. */
+export function reprintRequest(orderId: string): PrintRequest {
+  return { kind: 'order', orderId, reprint: true }
 }
 
 /**

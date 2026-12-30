@@ -628,9 +628,8 @@ export default function PosClient({
   }
 
   const onPrintOrder = (orderId: string) => {
-    // Lượt thêm tay chỉ in lại phiếu bếp, lượt khác in đủ; lỗi xếp hàng (chế độ phần mềm in) báo cho thu ngân
-    const order = sessions.flatMap((s) => s.orders).find((o) => o.id === orderId)
-    void printDocument(order ? reprintRequest(order) : { kind: 'order', orderId, reprint: true }).then((r) => { if (!r.ok) reportActionError(r.error) })
+    // Lỗi xếp hàng (chế độ phần mềm in) báo cho thu ngân
+    void printDocument(reprintRequest(orderId)).then((r) => { if (!r.ok) reportActionError(r.error) })
   }
 
   const onConfirmOrder = async (orderId: string) => {
@@ -707,7 +706,7 @@ export default function PosClient({
     if (!print) toast({ tone: 'success', title: 'Đã thêm món' })
     else {
       const printError = await printAddedItems(orderId, printDocument)
-      if (printError) reportActionError(`Đã thêm món nhưng chưa tạo được phiếu bếp: ${printError}. Bấm In lại ở tab Lịch sử.`)
+      if (printError) reportActionError(`Đã thêm món nhưng chưa in được phiếu: ${printError}. Bấm In lại ở tab Lịch sử.`)
       else toast({ tone: 'success', title: 'Đã thêm món. Không thấy phiếu ra thì bấm In lại ở tab Lịch sử' })
     }
     await reloadAfterItems()
@@ -876,6 +875,23 @@ export default function PosClient({
     } else reportActionError('Phiếu đã tạo nhưng chưa có mã in. Mở lại từ POS để in.')
     await reloadPreorders()
     return result
+  }
+
+  // "Lưu & in 2 liên" ở hộp Chọn món: món đã lưu và hộp đã đóng, nên lỗi in lên băng của trang và chỉ chỗ in lại.
+  const printSavedPreorder = async (reservationId: string) => {
+    const fail = (error: string) => reportActionError(`Đã lưu món đặt trước nhưng chưa in được phiếu: ${error.replace(/\.$/, '')}. Bấm Duyệt & in ở khung đặt bàn.`)
+    try {
+      const latest = await readPreorderQueue(supabase, storeId)
+      if (!latest.ok) { fail(latest.error); return }
+      const row = activePreorder(latest.rows, reservationId)
+      if (!row) { fail('không tìm thấy món vừa lưu'); return }
+      const printed = await onPrintPreorder(row, 'original')
+      if (!printed.ok) fail(printed.error)
+    } catch {
+      fail('mất kết nối')
+    } finally {
+      await reloadPreorders()
+    }
   }
 
   const onResolvePreorderWaste = async (row: ReservationPreorderRow, reason: string) => {
@@ -1803,9 +1819,11 @@ export default function PosClient({
           preorder={{
             initialLines: snapshotToDraft(foodPick.preorder?.currentSnapshot.items ?? [], categories),
             initialNote: foodPick.preorder?.currentSnapshot.note ?? '',
-            onSave: async (items, note, requestId) => {
+            onSave: async (items, note, requestId, print) => {
               const result = await savePreorder(foodPick.reservation.reservationId, items, note, foodPick.preorder?.revision ?? 0, requestId)
-              if (result.ok) await reloadPreorders()
+              if (!result.ok) return result
+              if (print) void printSavedPreorder(foodPick.reservation.reservationId)
+              else await reloadPreorders()
               return result
             },
             onClear: async (requestId) => {

@@ -43,7 +43,8 @@ type SaveResult = { ok: true } | { ok: false; error: string }
 export type PreorderMode = {
   initialLines: PreorderDraftLine[]
   initialNote: string
-  onSave: (items: PosManualItem[], note: string, clientRequestId: string) => Promise<SaveResult>
+  /** print: lưu xong in luôn 2 liên (chạy sau, ngoài lời hứa này). */
+  onSave: (items: PosManualItem[], note: string, clientRequestId: string, print: boolean) => Promise<SaveResult>
   onClear: (clientRequestId: string) => Promise<SaveResult>
 }
 
@@ -189,7 +190,8 @@ export default function ManualOrderSheet({
   }
 
   const runPreorder = async (run: (mode: PreorderMode, id: string) => Promise<SaveResult>) => {
-    if (!preorder || working) return
+    if (!preorder || working || submitting.current) return
+    submitting.current = true
     setSaving(true)
     setError(null)
     try {
@@ -199,6 +201,8 @@ export default function ManualOrderSheet({
     } catch {
       setError('Lỗi kết nối. Kiểm tra mạng rồi bấm lại.')
     } finally {
+      submitting.current = false
+      setPressed(null)
       setSaving(false)
       setConfirmingClear(false)
     }
@@ -213,8 +217,8 @@ export default function ManualOrderSheet({
         onClose={close}
         title={title ?? `Thêm món tay · ${tableNumber}`}
         description={preorder
-          ? 'Món tính vào bill khi khách đến. Chưa in bếp cho tới khi bấm Duyệt & in.'
-          : 'Món thêm thẳng vào bill. Chọn có in phiếu bếp hay không ở nút bên dưới.'}
+          ? 'Món tính vào bill khi khách đến. Phiếu in ra có tên khách, bàn và giờ đến.'
+          : 'Món thêm thẳng vào bill. Chọn có in phiếu hay không ở nút bên dưới.'}
         className="max-w-2xl sm:max-w-2xl"
         footer={action ? (
           <PreorderSheetFooter
@@ -222,10 +226,12 @@ export default function ManualOrderSheet({
             error={error}
             unavailableNames={unavailable.map((line) => line.name)}
             action={action}
+            pressed={pressed}
             busy={working}
-            onPress={() => {
-              if (action.kind === 'clear') setConfirmingClear(true)
-              else void runPreorder((mode, id) => mode.onSave(draftToItems(lines), note, id))
+            onPress={(print) => {
+              if (action.kind === 'clear') { setConfirmingClear(true); return }
+              setPressed(print ? 'print' : 'silent')
+              void runPreorder((mode, id) => mode.onSave(draftToItems(lines), note, id, print))
             }}
           />
         ) : (
@@ -331,7 +337,7 @@ export function AddItemsFooter({ total, error, pressed, disabled, onPress }: {
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button size="touch" isLoading={pressed === 'silent'} onClick={() => onPress(false)} disabled={disabled || pressed === 'print'} className="sm:flex-1">Thêm, không in</Button>
-        <Button variant="primary" size="touch" isLoading={pressed === 'print'} onClick={() => onPress(true)} disabled={disabled || pressed === 'silent'} className="sm:flex-1">Thêm &amp; in phiếu bếp</Button>
+        <Button variant="primary" size="touch" isLoading={pressed === 'print'} onClick={() => onPress(true)} disabled={disabled || pressed === 'silent'} className="sm:flex-1">Thêm &amp; in 2 liên</Button>
       </div>
     </div>
   )
@@ -395,13 +401,15 @@ export function DraftLines({ lines, locked, unavailable, working, showNote, onCh
   )
 }
 
-export function PreorderSheetFooter({ total, error, unavailableNames, action, busy, onPress }: {
+export function PreorderSheetFooter({ total, error, unavailableNames, action, pressed, busy, onPress }: {
   total: number
   error: string | null
   unavailableNames: string[]
   action: PreorderSheetAction
+  /** Nút đang gửi: nút đó quay, nút kia khoá. */
+  pressed: 'silent' | 'print' | null
   busy: boolean
-  onPress: () => void
+  onPress: (print: boolean) => void
 }) {
   return (
     <div className="flex w-full flex-col gap-3">
@@ -415,9 +423,14 @@ export function PreorderSheetFooter({ total, error, unavailableNames, action, bu
         <span className="text-muted">Tạm tính</span>
         <b className="text-lg font-semibold tabular">{dong(total)}</b>
       </div>
-      <Button variant={action.kind === 'clear' ? 'danger' : 'primary'} size="touch" isLoading={busy} disabled={action.disabled} onClick={onPress} className="w-full">
-        {action.label}
-      </Button>
+      {action.kind === 'clear' ? (
+        <Button variant="danger" size="touch" isLoading={busy} disabled={action.disabled} onClick={() => onPress(false)} className="w-full">Bỏ hết món</Button>
+      ) : (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button size="touch" isLoading={pressed === 'silent'} disabled={action.disabled || busy} onClick={() => onPress(false)} className="sm:flex-1">Lưu, không in</Button>
+          <Button variant="primary" size="touch" isLoading={pressed === 'print'} disabled={action.disabled || busy} onClick={() => onPress(true)} className="sm:flex-1">Lưu &amp; in 2 liên</Button>
+        </div>
+      )}
     </div>
   )
 }

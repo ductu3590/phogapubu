@@ -108,6 +108,8 @@ before(async () => {
   await db.exec(await sql('153_pos_reservation_preorder.sql'))
   await db.exec(await sql('154_preorder_adjustment_once_per_revision.sql'))
   await db.exec(await sql('155_customer_preorders_hide_dropped.sql'))
+  await db.exec(fn(await sql('072_reservation_preorder_assigned_tables.sql'), 'reservation_preorder_table_numbers', '\n$$;'))
+  await db.exec(await sql('173_preorder_slip_assigned_tables.sql'))
 })
 
 beforeEach(async () => {
@@ -349,6 +351,25 @@ test('mig 154: hai máy cùng xin phiếu thì mỗi phiên bản chỉ ra một
   assert.equal((await askPrint(order, 2, 'adjustment', id(503))).already, true)
   await reject(() => askPrint(order, 2, 'adjustment', id(504)), /đã có phiếu/)
   assert.equal((await askPrint(order, 2, 'reprint', id(505), 'Kẹt giấy')).snapshot.kind, 'reprint')
+})
+
+// ----- mig 173: số bàn trên phiếu -----
+test('mig 173: phiếu in trước khi khách đến ghi bàn đã xếp, khách đến rồi thì ghi bàn đang ngồi', async () => {
+  const { order_id: order } = await save()
+  await release(order, 1, id(500))
+  const before = await askPrint(order, 1, 'original', id(501))
+  const [assigned] = await asAdmin('SELECT table_number FROM tables WHERE id=$1', [table])
+  assert.deepEqual(before.snapshot.table_numbers, [assigned.table_number])
+  assert.equal(before.snapshot.reservation.customer_name, 'Nguyễn Văn A')
+  assert.equal(before.snapshot.reservation.party_size, 6)
+
+  // Khách ngồi bàn khác bàn đã xếp: phiếu in lại theo bàn thật.
+  await asAdmin("INSERT INTO tables VALUES($1,$2,'S99')", [id(502), store])
+  await asAdmin('INSERT INTO table_sessions(id,store_id,table_id) VALUES($1,$2,$3)', [id(503), store, id(502)])
+  await asAdmin('INSERT INTO session_tables(session_id,table_id) VALUES($1,$2)', [id(503), id(502)])
+  await asAdmin('UPDATE orders SET session_id=$1, table_id=$2 WHERE id=$3', [id(503), id(502), order])
+  const after = await askPrint(order, 1, 'reprint', id(504), 'mất phiếu')
+  assert.deepEqual(after.snapshot.table_numbers, ['S99'])
 })
 
 // ----- mig 155: khách không thấy món quán đã bỏ -----

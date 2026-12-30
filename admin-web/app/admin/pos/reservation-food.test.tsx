@@ -109,7 +109,7 @@ describe('Hộp chọn món ở chế độ đặt bàn', () => {
 
   it('tiêu đề, mô tả, nạp sẵn món + ghi chú', () => {
     const html = sheet(categories)
-    for (const text of ['Chọn món · Anh Nam · Bàn 4', 'Chưa in bếp cho tới khi bấm Duyệt &amp; in.', '+ Rau thêm', 'Ghi chú: ít cay', 'Ghi chú chung', 'Sinh nhật', 'Lưu món đặt trước']) expect(html).toContain(text)
+    for (const text of ['Chọn món · Anh Nam · Bàn 4', 'Món tính vào bill khi khách đến.', '+ Rau thêm', 'Ghi chú: ít cay', 'Ghi chú chung', 'Sinh nhật', 'Lưu, không in', 'Lưu &amp; in 2 liên']) expect(html).toContain(text)
     expect(html).not.toContain('không gửi thông báo bếp')
     expect(html).not.toContain('Tạm hết')
   })
@@ -118,15 +118,27 @@ describe('Hộp chọn món ở chế độ đặt bàn', () => {
     const html = sheet([])
     expect(html).toContain('Tạm hết: Lẩu gà.')
     expect(html).toContain('Bỏ dòng')
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Lưu món đặt trước/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Lưu, không in/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Lưu &amp; in 2 liên/)
   })
 
   it('lỗi của server hiện ngay trong chân hộp, món nháp còn nguyên', () => {
     const html = renderToStaticMarkup(<PreorderSheetFooter total={540000} error="Món đặt trước vừa được thay đổi, vui lòng tải lại"
-      unavailableNames={[]} action={{ kind: 'save', label: 'Lưu món đặt trước', disabled: false }} busy={false} onPress={vi.fn()} />)
+      unavailableNames={[]} action={{ kind: 'save', disabled: false }} pressed={null} busy={false} onPress={vi.fn()} />)
     expect(html).toContain('role="alert"')
     expect(html).toContain('Món đặt trước vừa được thay đổi, vui lòng tải lại')
   })
+})
+
+it('chân hộp đặt bàn: đang lưu & in thì nút đó quay, nút kia khoá; bỏ hết món chỉ còn một nút', () => {
+  const footer = (props: Partial<Parameters<typeof PreorderSheetFooter>[0]>) => renderToStaticMarkup(
+    <PreorderSheetFooter total={0} error={null} unavailableNames={[]} action={{ kind: 'save', disabled: false }} pressed={null} busy={false} onPress={vi.fn()} {...props} />)
+  const saving = footer({ pressed: 'print', busy: true })
+  expect(saving).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Lưu, không in/)
+  expect(saving).toMatch(/<button[^>]*aria-busy="true"[^>]*>(?:(?!<\/button>).)*Lưu &amp; in 2 liên/)
+  const clear = footer({ action: { kind: 'clear', disabled: false } })
+  expect(clear).toContain('Bỏ hết món')
+  expect(clear.match(/<button/g)).toHaveLength(1)
 })
 
 // Khung đặt bàn và hộp Chọn món là anh em trong PosClient, mở CÙNG lúc cho cùng một đặt bàn: trùng key thì React nhân bản khung.

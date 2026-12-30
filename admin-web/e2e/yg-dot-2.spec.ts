@@ -434,12 +434,12 @@ test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sá
   // Bill tạm tính.
   await bill(page).getByRole('button', { name: 'In tạm tính' }).click()
   await expect.poll(() => prints.length).toBe(1)
-  // Gọi thêm một món thường rồi in phiếu bếp.
+  // Gọi thêm một món thường rồi in 2 liên.
   await bill(page).getByRole('button', { name: 'Gọi thêm món' }).click()
   const sheet = dialog(page, 'Thêm món tay')
   const items = sheet.locator('div.grid button:not([disabled])')
   await expect(items.first()).toBeVisible()
-  const send = sheet.getByRole('button', { name: 'Thêm & in phiếu bếp' })
+  const send = sheet.getByRole('button', { name: 'Thêm & in 2 liên' })
   // Món thường vào thẳng "Món bổ sung"; món có loại / topping mở hộp lựa chọn → đóng hộp đó, thử món kế.
   const option = page.getByRole('button', { name: /^Thêm · / })
   for (let i = 0; i < await items.count(); i++) {
@@ -455,7 +455,7 @@ test('thu ngân sửa tên và ghi chú ở bill → ô bàn, Timeline, Danh sá
   await expect.poll(() => prints.length).toBe(2)
   const paper = await page.context().newPage()
   watchConsole(paper, consoleErrors)
-  for (const [url, path] of [[prints[0], /^\/print\/bill\?/], [prints[1], /^\/print\/order\?.*slip=kitchen/]] as const) {
+  for (const [url, path] of [[prints[0], /^\/print\/bill\?/], [prints[1], /^\/print\/order\?id=/]] as const) {
     expect(url).toMatch(path)
     await paper.goto(url)
     await expect(paper.locator('body')).toContainText(table.name)

@@ -82,3 +82,32 @@ describe('phiếu bếp riêng, tên người gọi, IN LẠI', () => {
     expect(renderToStaticMarkup(<PrintOrder slip={asReprint(slip)} />)).toContain('PHIẾU BẾP · IN LẠI')
   })
 })
+
+describe('Phiếu món đặt trước — bếp phải biết khách nào, bàn nào, mấy giờ đến', () => {
+  const datTruoc: OrderSlip = {
+    ...slip, tableLabel: 'S21, S22', preorderPrintKind: 'original', preorderRevision: 1,
+    createdAt: '2026-12-30T09:58:54.000Z',
+    reservation: { customerName: 'Anh Hùng', arrivalAt: '2026-12-30T11:30:00.000Z', partySize: 12 },
+  }
+  const cacLien = (s: OrderSlip) => renderToStaticMarkup(<PrintOrder slip={s} />).split('<div class="lien">').slice(1)
+
+  it('in đủ 2 liên, liên nào cũng có tên khách, số khách, số bàn và giờ đến theo giờ Việt Nam', () => {
+    const lien = cacLien(datTruoc)
+    expect(lien).toHaveLength(2)
+    for (const l of lien) {
+      expect(l).toContain('Anh Hùng')
+      expect(l).toContain('12 khách')
+      expect(l).toContain('S21, S22')
+      expect(l).toContain('18:30')
+      expect(l).toContain('30/12')
+    }
+  })
+  it('phiếu bếp ra máy in bếp (phần mềm in) cũng có đủ', () => {
+    const bep = renderToStaticMarkup(<KitchenSlip slip={datTruoc} showPrices={false} />)
+    expect(bep).toContain('Anh Hùng')
+    expect(bep).toContain('18:30')
+  })
+  it('đơn thường không có khối khách đặt', () => {
+    expect(cacLien({ ...slip, orderSource: 'staff' }).join('')).not.toContain('KHÁCH ĐẾN')
+  })
+})

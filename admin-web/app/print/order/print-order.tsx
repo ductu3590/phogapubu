@@ -31,17 +31,40 @@ export type OrderSlip = {
   items: SlipItem[]
   preorderPrintKind?: 'original' | 'adjustment' | 'reprint'
   preorderRevision?: number
+  // Món gọi trước giờ hẹn của khách đặt bàn: bếp làm theo giờ khách đến nên cả hai liên đều in.
+  reservation?: { customerName: string; arrivalAt: string; partySize: number | null } | null
 }
 
 const dong = (n: number) => n.toLocaleString('vi-VN')
 
 const gio = (iso: string) =>
   new Date(iso).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
   })
+
+const gioDen = (iso: string) => {
+  // Ghép tay từng phần: bản ICU mỗi nơi in ngày một kiểu (30/12, 30-12).
+  const phan = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
+  )
+  return `${phan.hour}:${phan.minute} · ${phan.day}/${phan.month}`
+}
+
+function KhachDat({ slip }: { slip: OrderSlip }) {
+  const r = slip.reservation
+  if (!r) return null
+  return (
+    <div className="khachdat">
+      <div className="gioden">KHÁCH ĐẾN {gioDen(r.arrivalAt)}</div>
+      <div className="to">{r.customerName}{r.partySize ? ` · ${r.partySize} khách` : ''}</div>
+    </div>
+  )
+}
 
 const donGia = (it: SlipItem) => it.isGift ? 0 : it.price + it.toppings.reduce((s, t) => s + t.price, 0)
 
@@ -65,6 +88,8 @@ export function SlipStyles() {
         .tieude { text-align: center; font-weight: 700; font-size: 15px; }
         .ban { text-align: center; font-weight: 700; font-size: 20px; margin: 4px 0; }
         .to { font-size: 15px; font-weight: 700; }
+        .khachdat { border: 2px solid #000; padding: 4px 6px; margin: 4px 0; text-align: center; overflow-wrap: anywhere; }
+        .gioden { font-size: 17px; font-weight: 700; }
         .ghichu { font-style: italic; }
         .diachi { text-align: center; overflow-wrap: anywhere; }
       `}</style>
@@ -89,6 +114,7 @@ export function KitchenSlip({
     <div className="lien">
       <p className="tieude">{stationName ? `${tieuDe} · ${stationName}` : tieuDe}</p>
       <p className="ban">{slip.tableLabel}</p>
+      <KhachDat slip={slip} />
       <div className="row">
         <span>{gio(slip.createdAt)}</span>
         <span>{slip.preorderRevision ? `Đặt trước · v${slip.preorderRevision}` : orderCallerLabel(slip.orderSource, slip.callerName, 'Khách tự gọi')}</span>
@@ -137,6 +163,7 @@ export function TableSlip({ slip }: { slip: OrderSlip }) {
         <span>{slip.tableLabel}</span>
         <span className="num">{gio(slip.createdAt)}</span>
       </div>
+      <KhachDat slip={slip} />
       <hr />
       {slip.items.map((it, i) => (
         <div key={i} style={{ marginBottom: 2 }}>

@@ -6,7 +6,7 @@ Yên Garden). Tạo một đặt bàn, xác nhận và chọn bàn.
 ## Test 1 — Chọn món lần đầu
 1. Ở Việc cần xử lý (đặt bàn sắp đến giờ), bấm **Chọn món** trên thẻ. Nếu thẻ chưa hiện thì bấm đặt bàn trên Timeline.
    - [ ] Hộp tiêu đề "Chọn món · tên khách · bàn", mô tả "Món tính vào bill khi khách đến. Chưa in bếp…".
-2. Chọn 2 món, một món có lựa chọn hoặc topping, gõ Ghi chú chung, bấm **Lưu món đặt trước**.
+2. Chọn 2 món, một món có lựa chọn hoặc topping, gõ Ghi chú chung, bấm **Lưu, không in**.
    - [ ] Hộp đóng; khung đặt bàn hiện món, số lượng, topping, thành tiền, **Tạm tính**.
    - [ ] Bàn vẫn "Đã đặt". Chưa có phiếu nào in ra.
    - [ ] Thẻ ở Việc cần xử lý đổi nút thành **Sửa món**.

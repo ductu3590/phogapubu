@@ -69,14 +69,14 @@ export function draftToItems(lines: PreorderDraftLine[]): PosManualItem[] {
   }))
 }
 
-export type PreorderSheetAction = { kind: 'save' | 'clear'; label: string; disabled: boolean }
+export type PreorderSheetAction = { kind: 'save' | 'clear'; disabled: boolean }
 
-/** Nút chính của hộp: bỏ hết món đang có → "Bỏ hết món" (hỏi lại); món hết hoặc chưa sửa gì → khoá lưu. */
+/** Chân hộp: bỏ hết món đang có → "Bỏ hết món" (hỏi lại); món hết hoặc chưa sửa gì → khoá lưu. */
 export function preorderSheetAction({ hadItems, lineCount, unavailableCount, dirty }: {
   hadItems: boolean; lineCount: number; unavailableCount: number; dirty: boolean
 }): PreorderSheetAction {
-  if (hadItems && lineCount === 0) return { kind: 'clear', label: 'Bỏ hết món', disabled: false }
-  return { kind: 'save', label: 'Lưu món đặt trước', disabled: lineCount === 0 || unavailableCount > 0 || !dirty }
+  if (hadItems && lineCount === 0) return { kind: 'clear', disabled: false }
+  return { kind: 'save', disabled: lineCount === 0 || unavailableCount > 0 || !dirty }
 }
 
 /** Đơn đặt trước còn sống của một đặt bàn (hàng chờ còn giữ cả đơn đã huỷ đang chờ đối soát). */

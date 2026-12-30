@@ -11,6 +11,7 @@ const cfg = {
   orderMany: ok([]) as R,
   items: ok([]) as R,
   sessionTables: ok([]) as R,
+  reservations: ok([]) as R,
   table: ok(null) as R,
   store: ok({ name: 'Bia lẩu Bảo Lương', phone: '0826', address: ' 236 Bảo Lương ' }) as R,
   rpc: ok(null) as R,
@@ -31,6 +32,7 @@ function builder(table: string) {
       table === 'orders' ? cfg.orderMany
         : table === 'order_items' ? cfg.items
         : table === 'session_tables' ? cfg.sessionTables
+        : table === 'reservations' ? cfg.reservations
         : ok([]),
     )
   }
@@ -60,6 +62,7 @@ describe('loadOrderSlip — nhánh đơn thường', () => {
         { id: 'i3', menu_item_id: 'm3', item_name: 'Khách bỏ', quantity: 1, item_price: 99000, note: null, selected_toppings: [], void_type: 'cancelled' },
       ]),
       sessionTables: ok([{ is_open: true, tables: { table_number: 'Bàn 10' } }, { is_open: true, tables: { table_number: 'Bàn 2' } }, { is_open: false, tables: { table_number: 'Bàn 9' } }]),
+      reservations: ok([]),
       table: ok({ table_number: 'Bàn X' }),
       store: ok({ name: 'Bia lẩu Bảo Lương', phone: '0826', address: ' 236 Bảo Lương ' }),
       rpc: ok(null),
@@ -101,6 +104,45 @@ describe('loadOrderSlip — nhánh đơn thường', () => {
     const r = await load({ orderId: 'o1' })
     expect(r.ok).toBe(true)
     expect(r.ok && r.slip.callerName).toBeNull()
+  })
+
+  describe('bàn mở từ đặt bàn', () => {
+    // order tạo lúc 10:00Z
+    const hen = (arrival_at: string) => ({ customer_name: ' Anh Hùng ', arrival_at, party_size: 12 })
+    const khach = { customerName: 'Anh Hùng', arrivalAt: '2026-11-05T11:30:00Z', partySize: 12 }
+
+    it.each(['pos', 'reservation_preorder'])('%s thêm trước giờ hẹn: phiếu có tên khách, giờ đến, số khách', async (order_source) => {
+      cfg.orderOne = ok({ ...order, order_source })
+      cfg.reservations = ok([hen('2026-11-05T11:30:00Z')])
+      const r = await load({ orderId: 'o1' })
+      expect(r.ok && r.slip.reservation).toEqual(khach)
+      expect(filters).toContainEqual({ table: 'reservations', col: 'store_id', val: 'store-1' })
+      expect(filters).toContainEqual({ table: 'reservations', col: 'session_id', val: 'sess1' })
+    })
+    it('gộp hai đặt bàn: lấy khách hẹn sớm nhất', async () => {
+      cfg.orderOne = ok({ ...order, order_source: 'pos' })
+      cfg.reservations = ok([hen('2026-11-05T13:00:00Z'), hen('2026-11-05T11:30:00Z')])
+      const r = await load({ orderId: 'o1' })
+      expect(r.ok && r.slip.reservation).toEqual(khach)
+    })
+    it('món gọi thêm sau giờ hẹn: không ghi giờ đến nữa', async () => {
+      cfg.orderOne = ok({ ...order, order_source: 'pos' })
+      cfg.reservations = ok([hen('2026-11-05T09:00:00Z')])
+      const r = await load({ orderId: 'o1' })
+      expect(r.ok && r.slip.reservation).toBeNull()
+    })
+    it('khách hoặc nhân viên gọi tại bàn: khách đã ngồi, không ghi giờ đến', async () => {
+      cfg.orderOne = ok({ ...order, order_source: 'staff' })
+      cfg.reservations = ok([hen('2026-11-05T11:30:00Z')])
+      const r = await load({ orderId: 'o1' })
+      expect(r.ok && r.slip.reservation).toBeNull()
+    })
+    it('đọc đặt bàn lỗi: phiếu vẫn ra', async () => {
+      cfg.orderOne = ok({ ...order, order_source: 'pos' })
+      cfg.reservations = err('network down')
+      const r = await load({ orderId: 'o1' })
+      expect(r.ok && r.slip.reservation).toBeNull()
+    })
   })
 
   it('lọc đơn theo store_id của caller', async () => {
@@ -184,6 +226,20 @@ describe('loadOrderSlip — nhánh đặt trước', () => {
     expect(r.slip.preorderRevision).toBe(2)
     expect(r.slip.orderSource).toBe('reservation_preorder')
     expect(client.rpc).toHaveBeenCalledWith('get_reservation_preorder_print_job', { p_print_job_id: 'pj1' })
+  })
+
+  it('phiếu đặt trước mang tên khách, giờ đến, số khách; chưa có bàn thì ghi rõ chưa xếp bàn', async () => {
+    const reservation = { customer_name: 'Anh Hùng', arrival_at: '2026-12-30T11:30:00Z', party_size: 12 }
+    cfg.rpc = ok(job({ snapshot: { total_amount: 0, items: [], table_numbers: [], reservation } }))
+    const r = await load({ preorderJobId: 'pj1' })
+    expect(r.ok && r.slip.reservation).toEqual({ customerName: 'Anh Hùng', arrivalAt: '2026-12-30T11:30:00Z', partySize: 12 })
+    expect(r.ok && r.slip.tableLabel).toBe('Chưa xếp bàn')
+  })
+
+  it('phiếu cũ không có thông tin đặt bàn vẫn in được', async () => {
+    cfg.rpc = ok(job({ snapshot: { total_amount: 0, items: [] } }))
+    const r = await load({ preorderJobId: 'pj1' })
+    expect(r.ok && r.slip.reservation).toBeNull()
   })
 
   it('store_id của phiếu khác quán caller: từ chối, không dựng phiếu', async () => {

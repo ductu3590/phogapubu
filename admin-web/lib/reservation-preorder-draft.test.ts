@@ -42,7 +42,7 @@ describe('snapshotToDraft → draftToItems', () => {
 describe('preorderSheetAction', () => {
   const base = { hadItems: true, lineCount: 2, unavailableCount: 0, dirty: true }
   it('lưu khi giỏ đã sửa và mọi món còn bán', () => {
-    expect(preorderSheetAction(base)).toEqual({ kind: 'save', label: 'Lưu món đặt trước', disabled: false })
+    expect(preorderSheetAction(base)).toEqual({ kind: 'save', disabled: false })
   })
   it('khoá khi còn món hết, chưa sửa gì, hoặc chưa chọn món nào', () => {
     expect(preorderSheetAction({ ...base, unavailableCount: 1 }).disabled).toBe(true)
@@ -50,7 +50,7 @@ describe('preorderSheetAction', () => {
     expect(preorderSheetAction({ ...base, hadItems: false, lineCount: 0 }).disabled).toBe(true)
   })
   it('bỏ hết món đang có → Bỏ hết món (hộp hỏi lại trước khi gọi huỷ)', () => {
-    expect(preorderSheetAction({ ...base, lineCount: 0 })).toEqual({ kind: 'clear', label: 'Bỏ hết món', disabled: false })
+    expect(preorderSheetAction({ ...base, lineCount: 0 })).toEqual({ kind: 'clear', disabled: false })
   })
 })
 

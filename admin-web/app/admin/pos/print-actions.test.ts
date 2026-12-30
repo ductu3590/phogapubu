@@ -31,11 +31,11 @@ describe('confirmAndPrint', () => {
 })
 
 describe('printAddedItems', () => {
-  it('chỉ in phiếu bếp của đúng lượt vừa thêm', async () => {
+  it('in đủ 2 liên của đúng lượt vừa thêm', async () => {
     const d = deps()
     expect(await printAddedItems('o1', d.printDocument)).toBeNull()
     expect(d.printDocument).toHaveBeenCalledTimes(1)
-    expect(d.printDocument).toHaveBeenCalledWith({ kind: 'order', orderId: 'o1', slip: 'kitchen' })
+    expect(d.printDocument).toHaveBeenCalledWith({ kind: 'order', orderId: 'o1' })
   })
   it('in trả lỗi hoặc ném: trả câu lỗi, không ném', async () => {
     const d = deps({ print: { ok: false, error: 'Hàng đợi đầy' } })
@@ -56,11 +56,8 @@ describe('mất mạng lúc xếp phiếu', () => {
 })
 
 describe('reprintRequest', () => {
-  it('lượt thu ngân thêm tay: chỉ in lại phiếu bếp', () => {
-    expect(reprintRequest({ id: 'o1', order_source: 'pos' })).toEqual({ kind: 'order', orderId: 'o1', slip: 'kitchen', reprint: true })
-  })
-  it('lượt khác: in lại như cũ', () => {
-    expect(reprintRequest({ id: 'o1', order_source: 'staff' })).toEqual({ kind: 'order', orderId: 'o1', reprint: true })
+  it('mọi lượt in lại đủ 2 liên, kể cả lượt thu ngân thêm tay', () => {
+    expect(reprintRequest('o1')).toEqual({ kind: 'order', orderId: 'o1', reprint: true })
   })
 })
 
