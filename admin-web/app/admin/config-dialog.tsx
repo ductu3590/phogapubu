@@ -7,6 +7,7 @@ import { CalendarDays, HandCoins, Package, ReceiptText, QrCode, Settings, Shield
 import { IconButton } from '@/components/ui/button'
 import { useBackdropDismiss } from '@/components/ui/use-backdrop-dismiss'
 import { cn } from '@/lib/utils'
+import { ConfigCloseGuardContext, type CloseGuard } from './config-close-guard'
 import type { OperatorRole } from '@/lib/auth/roles'
 
 // Hộp thoại quản trị đè lên POS — bản Stitch A01–A05 (Pha 4 ST-3, 2026-10-03).
@@ -35,11 +36,19 @@ export const CONFIG_TABS = [
 type ConfigTab = (typeof CONFIG_TABS)[number]
 const isSettingsTab = (t: ConfigTab) => 'settings' in t && t.settings
 
+/** Màn con mở ngay trong hộp → tab chứa nó. Mỗi màn phải có route chặn trong @modal, y như tab. */
+export const CONFIG_SUBPAGES: Readonly<Record<string, ConfigTab['href']>> = {
+  '/admin/settings/bill-template': '/admin/settings',
+}
+
 /**
- * Tab ứng với địa chỉ đang mở; không có = hộp thoại phải ẩn. So ĐÚNG địa chỉ, không so đầu địa chỉ: trang con như
- * /admin/settings/bill-template là trang riêng, mà Next vẫn giữ nội dung hộp cũ khi bấm sang đó.
+ * Tab ứng với địa chỉ đang mở; không có = hộp thoại phải ẩn. So ĐÚNG địa chỉ, không so đầu địa chỉ: sang trang không có
+ * route chặn thì Next vẫn giữ nội dung hộp cũ, để hộp hiện là che mất trang đó.
  */
-export const configTabFor = (pathname: string): ConfigTab | undefined => CONFIG_TABS.find((t) => t.href === pathname)
+export const configTabFor = (pathname: string): ConfigTab | undefined => {
+  const href = Object.hasOwn(CONFIG_SUBPAGES, pathname) ? CONFIG_SUBPAGES[pathname] : pathname
+  return CONFIG_TABS.find((t) => t.href === href)
+}
 
 /**
  * Tab trong nhóm ⚙ Cài đặt theo vai trò. Chủ quán thấy mọi tab; vai khác (thu ngân, quản lý) chỉ tab có cờ
@@ -73,6 +82,7 @@ export function ModalBaseReset() {
 export default function ConfigDialog({ storeName, role, children }: { storeName: string; role: OperatorRole; children: ReactNode }) {
   const pathname = usePathname()
   const panel = useRef<HTMLDivElement>(null)
+  const closeGuardRef = useRef<CloseGuard | null>(null)
   const active = configTabFor(pathname)
   const open = active !== undefined
   const tabs = active && isSettingsTab(active) ? settingsTabs(role) : []
@@ -87,12 +97,14 @@ export default function ConfigDialog({ storeName, role, children }: { storeName:
     } catch { /* bỏ qua */ }
   }, [open])
 
-  const close = () => {
+  const closeNow = () => {
     const base = readBase()
     try { window.sessionStorage.removeItem(BASE_KEY) } catch { /* bỏ qua */ }
     const steps = base === null ? 1 : Math.max(1, window.history.length - base)
     window.history.go(-steps)
   }
+  // Màn bên trong còn thay đổi chưa lưu thì để màn đó hỏi trước.
+  const close = () => { if (closeGuardRef.current) closeGuardRef.current(closeNow); else closeNow() }
   // Bấm nền tối để đóng: chỉ khi nhấn VÀ thả đều trên nền — quét chọn chữ trong ô nhập lỡ thả ra ngoài không đóng.
   const backdrop = useBackdropDismiss(close)
 
@@ -100,7 +112,12 @@ export default function ConfigDialog({ storeName, role, children }: { storeName:
   useEffect(() => {
     if (!open) return
     // defaultPrevented: một <Dialog> phía trên vừa nhận chính lần bấm Esc này (và có thể đã đóng xong trước khi tới đây).
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) close() }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
+      // Chưa lưu thì close() mở hộp hỏi ngay trong lần bấm này; không chặn thì trình duyệt dùng chính phím Esc đó đóng luôn hộp vừa mở.
+      e.preventDefault()
+      close()
+    }
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -138,7 +155,8 @@ export default function ConfigDialog({ storeName, role, children }: { storeName:
                 <Link
                   key={t.href}
                   href={t.href}
-                  aria-current={isActive ? 'page' : undefined}
+                  // Đang ở màn con của tab: tab vẫn sáng nhưng chưa phải "trang này", bấm vào là về lại tab.
+                  aria-current={isActive ? (t.href === pathname ? 'page' : 'true') : undefined}
                   className={cn(
                     'inline-flex min-h-12 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold whitespace-nowrap transition-colors [&>svg]:size-4',
                     isActive ? 'border-orange-600 text-orange-700' : 'border-transparent text-slate-500 hover:text-slate-900',
@@ -150,7 +168,9 @@ export default function ConfigDialog({ storeName, role, children }: { storeName:
             })}
           </nav>
         )}
-        <div className="relative min-h-0 flex-1 overflow-y-auto bg-slate-50">{children}</div>
+        <div className="relative min-h-0 flex-1 overflow-y-auto bg-slate-50">
+          <ConfigCloseGuardContext value={closeGuardRef}>{children}</ConfigCloseGuardContext>
+        </div>
       </div>
     </div>
   )

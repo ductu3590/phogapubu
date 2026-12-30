@@ -19,7 +19,8 @@ type StoreInfo = { name: string | null; address: string | null; phone: string | 
 /** stationId = trạm Quầy; null = Quầy chưa chọn máy in nên chưa in thử được. */
 export type PrintTest = { mode: 'browser' } | { mode: 'agent'; stationId: string | null }
 type Busy = 'save' | 'reset' | 'test' | null
-type Shared = { store: StoreInfo; now: string; printTest: PrintTest }
+/** inModal = đang nằm trong hộp Cài đặt (không phải trang riêng). */
+type Shared = { store: StoreInfo; now: string; printTest: PrintTest; inModal?: boolean }
 
 const GOC = parseBillTemplate(null)
 // parseBillTemplate luôn trả cùng thứ tự khoá, trang chỉ thay giá trị → so bằng chuỗi là đủ.
@@ -100,9 +101,9 @@ export default function TemplateEditor({ initial, ...shared }: Shared & { initia
         open={guard.asking}
         busy={false}
         tone="danger"
-        title="Rời trang khi chưa lưu?"
+        title="Thoát khi chưa lưu?"
         description="Thay đổi trên mẫu hoá đơn sẽ mất."
-        confirmLabel="Rời trang"
+        confirmLabel="Thoát, không lưu"
         onCancel={guard.stay}
         // Bỏ bản đang sửa: có mục (Món, Hoá đơn…) mở thành hộp đè lên, trang này vẫn còn ở dưới.
         onConfirm={() => { setDraft(saved); guard.leave() }}
@@ -112,7 +113,7 @@ export default function TemplateEditor({ initial, ...shared }: Shared & { initia
 }
 
 /** Phần nhìn, không giữ trạng thái: bên trái chỉnh, bên phải xem trước (màn hẹp thì xem trước xuống dưới). */
-export function TemplateEditorView({ store, now, printTest, draft, dirty, canReset, busy, notice, error, onChange, onSave, onReset, onTest }: Shared & {
+export function TemplateEditorView({ store, now, printTest, inModal = false, draft, dirty, canReset, busy, notice, error, onChange, onSave, onReset, onTest }: Shared & {
   draft: BillTemplate
   dirty: boolean
   canReset: boolean
@@ -129,6 +130,9 @@ export function TemplateEditorView({ store, now, printTest, draft, dirty, canRes
     ...(cleanStoreText(store.address) ? [] : ['address' as const]),
     ...(cleanStoreText(store.phone) ? [] : ['phone' as const]),
   ]
+  // Trong hộp: quay lại nội dung Cài đặt ngay trong hộp đó. Trang riêng thì phải tải cứng (thẻ a thường): <Link> sẽ mở hộp
+  // Cài đặt đè lên chính trang này, đóng hộp lại rơi về đây.
+  const VeCaiDat = inModal ? Link : 'a'
   const stationId = printTest.mode === 'agent' ? printTest.stationId : null
   const chuaIn = dirty
     ? 'Có thay đổi chưa lưu. Lưu xong mới in thử được.'
@@ -137,10 +141,10 @@ export function TemplateEditorView({ store, now, printTest, draft, dirty, canRes
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-3 md:px-6">
-        <Link href="/admin/settings" className={getButtonClasses('outline') + ` ${NUT}`}>
+        <VeCaiDat href="/admin/settings" className={getButtonClasses('outline') + ` ${NUT}`}>
           <ArrowLeft className="size-4" aria-hidden />
           Cài đặt
-        </Link>
+        </VeCaiDat>
         <div className="min-w-0 flex-1 basis-60">
           <h1 className="text-xl font-bold text-foreground">Mẫu hoá đơn</h1>
           <p id="trang-thai-mau" role="status" className="min-h-5 text-sm text-muted">{[notice, chuaIn].filter(Boolean).join(' ')}</p>

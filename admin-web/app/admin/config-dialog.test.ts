@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CONFIG_TABS, configTabFor, settingsTabs } from './config-dialog'
+import { CONFIG_SUBPAGES, CONFIG_TABS, configTabFor, settingsTabs } from './config-dialog'
 import { adminPathAllowed } from '@/lib/auth/roles'
 
 // Mỗi tab của hộp thoại cấu hình phải có trang thật + route chặn trong slot @modal — thiếu route chặn
@@ -22,17 +22,20 @@ describe('hộp thoại cấu hình (ST-3)', () => {
   })
 })
 
-// Bấm "Sửa mẫu hoá đơn" trong hộp Cài đặt: Next giữ nguyên nội dung cũ của slot @modal (điều hướng mềm, trang mới không
-// có trong slot) → hộp phải tự ẩn, không thì nó che mất trang vừa mở.
-describe('trang con của Cài đặt là trang riêng', () => {
-  it('hộp thoại chỉ hiện ở đúng địa chỉ của tab', () => {
+// "Sửa mẫu hoá đơn" mở ngay trong hộp Cài đặt (2026-12-30): lưu xong đóng hộp là về POS.
+describe('màn con trong hộp Cài đặt', () => {
+  it('mẫu hoá đơn nằm trong tab Cài đặt chung; trang khác thì hộp ẩn', () => {
     expect(configTabFor('/admin/settings')?.label).toBe('Cài đặt chung')
-    expect(configTabFor('/admin/settings/bill-template')).toBeUndefined()
+    expect(configTabFor('/admin/settings/bill-template')?.label).toBe('Cài đặt chung')
+    expect(configTabFor('/admin/settings/khong-co')).toBeUndefined()
     expect(configTabFor('/admin/pos')).toBeUndefined()
   })
-  it('mẫu hoá đơn có trang thật, không có route chặn trong @modal', () => {
-    expect(existsSync(join(__dirname, 'settings/bill-template/page.tsx'))).toBe(true)
-    expect(existsSync(join(__dirname, '@modal/(config)/(.)settings/bill-template'))).toBe(false)
+  it('mỗi màn con có trang thật và route chặn, không thì hộp che mất trang vừa mở', () => {
+    for (const href of Object.keys(CONFIG_SUBPAGES)) {
+      const [tab, ...con] = href.replace('/admin/', '').split('/')
+      expect(existsSync(join(__dirname, tab, ...con, 'page.tsx')), `thiếu trang ${href}`).toBe(true)
+      expect(existsSync(join(__dirname, '@modal', '(config)', `(.)${tab}`, ...con, 'page.tsx')), `thiếu route chặn cho ${href}`).toBe(true)
+    }
   })
 })
 

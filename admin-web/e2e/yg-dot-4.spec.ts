@@ -73,7 +73,7 @@ async function doanhThu() {
 const khoi = (page: Page, ten: string) => page.getByRole('listitem').filter({ has: page.getByRole('button', { name: `Đưa ${ten} lên`, exact: true }) })
 const luu = async (page: Page) => {
   await page.getByRole('button', { name: 'Lưu', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Đã lưu mẫu hoá đơn.')
+  await expect(page.locator('#trang-thai-mau')).toContainText('Đã lưu mẫu hoá đơn.')
 }
 
 test('bỏ bàn có món: tab "Bàn đã bỏ" hiện đúng bàn, món, tiền, và không vào doanh thu', async ({ page }) => {
@@ -96,35 +96,74 @@ test('bỏ bàn có món: tab "Bàn đã bỏ" hiện đúng bàn, món, tiền,
   await page.screenshot({ path: 'test-results/dot4-ban-da-bo.png' })
 })
 
-test('mẫu hoá đơn: mở từ hộp Cài đặt trên POS, hộp không che trang; rời trang khi chưa lưu thì hỏi', async ({ page }) => {
+test('mẫu hoá đơn: chỉnh ngay trong hộp Cài đặt trên POS, lưu rồi đóng hộp là về POS; chưa lưu thì hỏi', async ({ page }) => {
   await page.goto('/admin/pos')
-  await page.getByRole('link', { name: 'Cài đặt', exact: true }).click()
-  const link = page.getByRole('link', { name: 'Sửa mẫu hoá đơn' })
-  await expect(link).toBeVisible({ timeout: 30_000 })
-  await link.click()
-  await expect(page).toHaveURL(/\/admin\/settings\/bill-template$/)
-  await expect(page.getByRole('heading', { name: 'Mẫu hoá đơn' })).toBeVisible()
+  const hop = page.getByRole('dialog', { name: 'Cài đặt', exact: true })
+  const tieuDe = hop.getByRole('heading', { name: 'Mẫu hoá đơn', exact: true })
+  const hoi = page.locator('dialog[open]').filter({ hasText: 'Thoát khi chưa lưu?' })
+  const dong = hop.getByRole('button', { name: 'Đóng (Esc)', exact: true })
+  const moMau = async () => {
+    await page.getByRole('link', { name: 'Cài đặt', exact: true }).first().click()
+    await hop.getByRole('link', { name: 'Sửa mẫu hoá đơn' }).click({ timeout: 30_000 })
+    await expect(tieuDe).toBeVisible({ timeout: 30_000 })
+  }
 
+  // Mở trong đúng hộp đó; đầu hộp, nút Lưu và hình xem trước đều nằm trong màn.
+  await moMau()
+  await expect(hop.getByRole('region', { name: 'Xem trước hoá đơn' })).toBeInViewport()
+  await expect(hop.getByRole('button', { name: 'Lưu', exact: true })).toBeInViewport()
+  expect(await tieuDe.evaluate((h) => { const khung = h.closest('header')!.parentElement!.parentElement!.parentElement!; return khung.scrollHeight - khung.clientHeight }), 'Thân hộp không cuộn cả thanh nút').toBeLessThanOrEqual(0)
+  await page.screenshot({ path: 'test-results/dot4-mau-trong-hop.png' })
+
+  // Nút "Cài đặt" quay về nội dung Cài đặt ngay trong hộp.
+  await hop.getByRole('link', { name: 'Cài đặt', exact: true }).click()
+  await expect(hop.getByRole('link', { name: 'Sửa mẫu hoá đơn' })).toBeVisible({ timeout: 30_000 })
+  await expect(tieuDe).toBeHidden()
+  await hop.getByRole('link', { name: 'Sửa mẫu hoá đơn' }).click()
+  await expect(tieuDe).toBeVisible({ timeout: 30_000 })
+
+  // Chưa lưu: X, Esc, nền tối, và liên kết ở rail đều hỏi; ở lại thì thay đổi còn nguyên.
   await khoi(page, 'Địa chỉ').getByRole('button', { name: 'Đưa Địa chỉ lên', exact: true }).click()
-  const hoi = page.getByText('Rời trang khi chưa lưu?')
-  // Liên kết "Cài đặt" ở đầu trang (không phải nút ở rail): cũng hỏi; ở lại thì thay đổi còn nguyên.
-  await page.locator('header').getByRole('link', { name: 'Cài đặt', exact: true }).click()
-  await expect(hoi).toBeVisible()
-  await page.locator('dialog[open]').getByRole('button', { name: 'Huỷ', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Lưu', exact: true })).toBeEnabled()
+  for (const thoat of [
+    () => dong.click(),
+    () => page.keyboard.press('Escape'),
+    () => page.mouse.click(90, 5),
+    () => page.getByRole('link', { name: 'POS', exact: true }).click(),
+  ]) {
+    await thoat()
+    await expect(hoi).toBeVisible()
+    await hoi.getByRole('button', { name: 'Huỷ', exact: true }).click()
+    await expect(hoi).toBeHidden()
+    await expect(hop.getByRole('button', { name: 'Lưu', exact: true })).toBeEnabled()
+  }
 
-  await page.getByRole('link', { name: 'POS', exact: true }).click()
-  await expect(hoi).toBeVisible()
-  await page.getByRole('button', { name: 'Rời trang', exact: true }).click()
+  // Lưu rồi tắt hộp: về thẳng POS, không hỏi, không còn hộp nào.
+  await hop.getByLabel('Nội dung lời cuối').fill('Hẹn gặp lại ở quán')
+  await luu(page)
+  await dong.click()
   await expect(page).toHaveURL(/\/admin\/pos/)
+  await expect(hop).toBeHidden()
+  await expect(hoi).toBeHidden()
 
-  // Không sửa gì thì "Cài đặt" mở thẳng hộp Cài đặt; đóng hộp là về lại trang mẫu, không kẹt.
-  await page.goto('/admin/settings/bill-template')
+  // Mở lại thấy đúng mẫu vừa lưu; đồng ý thoát khi chưa lưu thì đóng hộp và bỏ thay đổi.
+  await moMau()
+  await expect(hop.getByLabel('Nội dung lời cuối')).toHaveValue('Hẹn gặp lại ở quán')
+  await hop.getByLabel('Nội dung lời cuối').fill('Bỏ câu này')
+  await dong.click()
+  await hoi.getByRole('button', { name: 'Thoát, không lưu', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/pos/)
+  await expect(hop).toBeHidden()
+  await moMau()
+  await expect(hop.getByLabel('Nội dung lời cuối')).toHaveValue('Hẹn gặp lại ở quán')
+
+  // Tải lại trang thì ra trang riêng: "Cài đặt" về trang Cài đặt, không bật hộp đè lên.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Mẫu hoá đơn', exact: true })).toBeVisible()
+  await expect(hop).toBeHidden()
   await page.locator('header').getByRole('link', { name: 'Cài đặt', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/settings$/)
   await expect(page.getByRole('link', { name: 'Sửa mẫu hoá đơn' })).toBeVisible({ timeout: 30_000 })
-  await page.getByRole('link', { name: 'Sửa mẫu hoá đơn' }).click()
-  await expect(page.getByRole('heading', { name: 'Mẫu hoá đơn' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Sửa mẫu hoá đơn' })).toBeHidden()
+  await expect(hop).toBeHidden()
 })
 
 test('mẫu hoá đơn: sửa, lưu, in ra đúng mẫu trên giấy 80mm, rồi về mẫu gốc', async ({ page, context }) => {

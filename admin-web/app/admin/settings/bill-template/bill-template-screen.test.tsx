@@ -7,7 +7,7 @@ vi.mock('@/lib/auth/operator', () => ({ requireAdminPageOrRedirect: mocks.requir
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: mocks.from, rpc: mocks.rpc }) }))
 vi.mock('./template-editor', () => ({ default: (props: unknown) => { mocks.editor(props); return <p>trang chỉnh</p> } }))
 
-const { default: BillTemplatePage } = await import('./page')
+const { default: BillTemplateScreen } = await import('./bill-template-screen')
 
 const bang = (rows: Record<string, unknown>) => (ten: string) => {
   const q = { select: () => q, eq: (cot: string, v: string) => { expect(v, `${ten}.${cot}`).toBe('store-1'); return q }, single: async () => rows[ten], maybeSingle: async () => rows[ten] }
@@ -18,7 +18,7 @@ const settings = (mode: string, printer: string | null) => ({
   data: { mode, stations: [{ id: 'bep', is_pos: false, printer_name: 'X' }, { id: 'quay', is_pos: true, printer_name: printer }] }, error: null,
 })
 const props = () => mocks.editor.mock.lastCall![0] as Record<string, unknown>
-const ve = async () => renderToStaticMarkup(await BillTemplatePage())
+const ve = async () => renderToStaticMarkup(await BillTemplateScreen({}))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -28,10 +28,10 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue(settings('browser', null))
 })
 
-describe('/admin/settings/bill-template', () => {
+describe('màn Mẫu hoá đơn', () => {
   it('chỉ chủ quán vào được', async () => {
     mocks.requireOwner.mockRejectedValue(new Error('NEXT_REDIRECT'))
-    await expect(BillTemplatePage()).rejects.toThrow('NEXT_REDIRECT')
+    await expect(BillTemplateScreen({})).rejects.toThrow('NEXT_REDIRECT')
     expect(mocks.requireOwner).toHaveBeenCalledWith('owner')
     expect(mocks.from).not.toHaveBeenCalled()
   })

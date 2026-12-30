@@ -16,15 +16,17 @@ Nếu đang có mẫu hoá đơn muốn giữ thì đừng bấm **Về mẫu g�
 - [ ] Excel có đủ bàn và món như trên màn.
 
 ## Test 2 — Sửa mẫu hoá đơn
-1. **Cài đặt** → mục **In ấn** → **Sửa mẫu hoá đơn**.
+1. Từ POS bấm **Cài đặt** → mục **In ấn** → **Sửa mẫu hoá đơn**. Màn chỉnh mẫu hiện ngay trong hộp Cài đặt.
 2. Đổi **Tên quán** thành **Rất lớn**. Ẩn **Giờ in**. Kéo (hoặc bấm mũi tên) đưa **Số điện thoại** lên trên **Địa chỉ**. Sửa **Lời cuối**.
-3. Chưa lưu, bấm sang **POS** ở cột trái. Chọn ở lại.
-4. Bấm **Lưu**, tải lại trang.
+3. Chưa lưu, bấm **X** tắt hộp. Chọn **Huỷ** để ở lại.
+4. Bấm **Lưu**, rồi bấm **X** tắt hộp.
+5. Mở lại **Cài đặt** → **Sửa mẫu hoá đơn**, bấm nút **Cài đặt** phía trên bên trái.
 
 Đạt khi:
 - [ ] Mỗi lần sửa, hình hoá đơn bên phải đổi theo ngay.
-- [ ] Bước 3 có hỏi trước khi rời trang, và chọn ở lại thì thay đổi còn nguyên.
-- [ ] Tải lại trang vẫn đúng mẫu vừa lưu.
+- [ ] Bước 3 có hỏi trước khi thoát, và chọn ở lại thì thay đổi còn nguyên.
+- [ ] Bước 4 về thẳng POS, không hỏi, không còn hộp nào hiện ra.
+- [ ] Bước 5 mở lại vẫn đúng mẫu vừa lưu, và nút **Cài đặt** về lại các mục cài đặt trong cùng hộp.
 - [ ] Không có nút ẩn ở **Tên quán** và **Bàn, món, tổng tiền**.
 
 ## Test 3 — Về mẫu gốc
@@ -51,6 +53,7 @@ Phần mềm MEVO In lấy hoá đơn từ mevo.vn nên mẫu mới chỉ ra gi�
 - **Khách đã trả tiền mà quán bấm Bỏ bàn thì tiền nằm ở đây, không nằm ở doanh thu.** Thu tiền xong phải bấm **Thanh toán**.
 - **Mẫu chỉ áp cho hoá đơn đưa khách.** Phiếu bếp, phiếu huỷ không đổi.
 - **Phiếu in thử** luôn ghi "PHIẾU IN THỬ" và không có mã QR. Mã QR trong hình xem trước là mã giả.
-- **Nút Back của trình duyệt và Đăng xuất không hỏi** khi mẫu chưa lưu. Muốn quay lại thì bấm **Cài đặt** ở đầu trang.
+- **Nút Back của trình duyệt và Đăng xuất không hỏi** khi mẫu chưa lưu. Muốn thoát thì bấm **X** hoặc nút **Cài đặt**.
+- **Tải lại trang (F5) khi đang chỉnh mẫu** thì màn này thành trang riêng; bấm **Cài đặt** là về trang Cài đặt.
 - **Lưu mẫu xong là áp ngay** cho mọi máy in của quán, kể cả lúc đang bán.
 - Mạng chập đúng lúc in thì hoá đơn ra theo mẫu gốc, vẫn đủ món và tiền.

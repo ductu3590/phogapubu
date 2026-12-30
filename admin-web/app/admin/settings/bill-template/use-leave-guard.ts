@@ -1,14 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { ConfigCloseGuardContext } from '@/app/admin/config-close-guard'
 
 /**
- * Hỏi trước khi rời trang lúc còn thay đổi chưa lưu. Đóng tab / tải lại: trình duyệt tự hỏi (beforeunload). Bấm liên kết
- * trong ứng dụng: chặn ở pha capture của document, TRƯỚC khi <Link> của Next nhận được, rồi để trang hiện hộp xác nhận.
+ * Hỏi trước khi rời màn lúc còn thay đổi chưa lưu. Đóng tab / tải lại: trình duyệt tự hỏi (beforeunload). Bấm liên kết
+ * trong ứng dụng: chặn ở pha capture của document, TRƯỚC khi <Link> của Next nhận được, rồi để màn hiện hộp xác nhận.
+ * Nằm trong hộp Cài đặt: đóng hộp cũng hỏi (config-close-guard.ts).
  */
 export function useLeaveGuard(dirty: boolean) {
-  const [link, setLink] = useState<HTMLAnchorElement | null>(null)
+  // Việc đang chờ người dùng đồng ý: bấm lại liên kết, hoặc đóng hộp Cài đặt.
+  const [pending, setPending] = useState<{ go: () => void } | null>(null)
   const leaving = useRef(false)
+  const closeGuardRef = useContext(ConfigCloseGuardContext)
 
   useEffect(() => {
     if (!dirty) return
@@ -25,24 +29,26 @@ export function useLeaveGuard(dirty: boolean) {
       if (a.pathname === window.location.pathname) return
       e.preventDefault()
       e.stopPropagation()
-      setLink(a)
+      // Bấm lại đúng liên kết đó (không tự điều hướng) để giữ mọi việc kèm theo của nó, vd. đóng ngăn kéo menu.
+      setPending({ go: () => a.click() })
     }
     window.addEventListener('beforeunload', onUnload)
     document.addEventListener('click', onClick, true)
+    if (closeGuardRef) closeGuardRef.current = (proceed) => setPending({ go: proceed })
     return () => {
       window.removeEventListener('beforeunload', onUnload)
       document.removeEventListener('click', onClick, true)
+      if (closeGuardRef) closeGuardRef.current = null
     }
-  }, [dirty])
+  }, [dirty, closeGuardRef])
 
   return {
-    asking: link !== null,
-    stay: () => setLink(null),
-    /** Bấm lại đúng liên kết đó (không tự điều hướng) để giữ mọi việc kèm theo của nó, vd. đóng ngăn kéo menu. */
+    asking: pending !== null,
+    stay: () => setPending(null),
     leave: () => {
       leaving.current = true
-      setLink(null)
-      link?.click()
+      setPending(null)
+      pending?.go()
     },
   }
 }

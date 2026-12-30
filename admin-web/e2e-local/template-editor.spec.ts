@@ -197,7 +197,7 @@ test('rời trang khi chưa lưu thì hỏi: bấm liên kết và tải lại t
 
   await nut(page, 'Chữ đậm Tên quán').click()
   await pos.click()
-  const hop = page.getByRole('dialog').filter({ hasText: 'Rời trang khi chưa lưu?' })
+  const hop = page.getByRole('dialog').filter({ hasText: 'Thoát khi chưa lưu?' })
   await expect(hop).toBeVisible()
   await hop.getByRole('button', { name: 'Huỷ' }).click()
   expect(await daBam()).toBe(1)
@@ -209,7 +209,7 @@ test('rời trang khi chưa lưu thì hỏi: bấm liên kết và tải lại t
   await expect.poll(() => hoi).toEqual(['beforeunload'])
 
   await pos.click()
-  await hop.getByRole('button', { name: 'Rời trang' }).click()
+  await hop.getByRole('button', { name: 'Thoát, không lưu' }).click()
   await expect.poll(daBam).toBe(2) // chạy đúng việc của liên kết, đúng một lần
   await expect(nut(page, 'Lưu')).toBeDisabled()
   await expect(hop).toBeHidden()
@@ -225,13 +225,13 @@ test('liên kết về Cài đặt: chưa sửa thì đi luôn, chưa lưu thì 
   await page.goto(URL_TRANG)
   await nut(page, 'Chữ đậm Tên quán').click()
   await ve.click()
-  const hop = page.getByRole('dialog').filter({ hasText: 'Rời trang khi chưa lưu?' })
+  const hop = page.getByRole('dialog').filter({ hasText: 'Thoát khi chưa lưu?' })
   await hop.getByRole('button', { name: 'Huỷ' }).click()
   await expect(page).toHaveURL(URL_TRANG)
   await expect(nut(page, 'Lưu')).toBeEnabled()
 
   await ve.click()
-  await hop.getByRole('button', { name: 'Rời trang' }).click()
+  await hop.getByRole('button', { name: 'Thoát, không lưu' }).click()
   await expect(page).toHaveURL('http://mevo.test/admin/settings')
 })
 
