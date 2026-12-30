@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — bài test (chỉ trong Docker)
 
-**Trạng thái: chờ anh Tú test.** Mã nằm ở nhánh `feat/lop-doc-moi` trên máy, chưa đẩy lên GitHub, chưa đụng máy chủ thật.
+**Trạng thái: PASS hết (anh Tú, 30/12/2026), chưa lên production.** Các bước tiếp theo: [LEN-PRODUCTION.md](LEN-PRODUCTION.md). Mã nằm ở nhánh `feat/lop-doc-moi` trên máy, chưa đẩy lên GitHub, chưa đụng máy chủ thật.
 Bản thử chạy hoàn toàn trên máy tính này với **quán giả "Quán thử"**: gọi món, thu tiền thoải mái, không ảnh hưởng Yên Garden hay Bảo Lương.
 
 Mở hai cửa sổ trên máy tính này (điện thoại không vào được bản thử):
@@ -50,9 +50,3 @@ Trang không mở được thì mở Docker Desktop rồi chạy lệnh này tro
   `decide_item_void`, xem `docs/decisions.md`.
 - Trình duyệt với máy thử: gọi món, thu tiền, chuyển bàn, đặt bàn hiện sau 0,1–0,3 giây; tắt tín hiệu 20 giây và đóng băng cơ sở dữ liệu 45 giây đều tự hồi.
 - Người soát độc lập đọc mã: 4 điểm cần sửa, đã sửa 3; điểm thứ tư là cách áp ở dưới.
-
-## Khi lên production (từng bước phải hỏi anh)
-1. Sao lưu toàn bộ cơ sở dữ liệu về máy anh, mở thử bản sao.
-2. Áp migration 170 rồi 171 **lúc quán đóng cửa**: 170 khoá ghi 21 bảng trong chốc lát, đơn hoặc lượt thu tiền trúng lúc đó có thể bị huỷ. Bản web cũ vẫn chạy bình thường.
-3. Kiểm 171 đã áp xong (hàm `read_open_sessions` có thật), rồi mới đưa web mới lên. Test trên Bảo Lương trước.
-

@@ -1,6 +1,6 @@
 # Lớp đọc mới, Đợt 1 — kế hoạch làm
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [x]`) syntax.
 
 **Goal:** POS và màn nhân viên nghe tín hiệu ngắn của cơ sở dữ liệu và chỉ tải lại phần vừa đổi, thay cho hỏi dày.
 **Architecture:** Trigger ghi `store_changes` + `realtime.send` vào kênh riêng `quan:<store_id>`. Mỗi tab có MỘT bộ nghe (`lib/store-changes.ts`)
@@ -33,8 +33,8 @@ chia tin cho các màn đăng ký theo chủ đề. Bill đọc theo phiên qua 
 **Files:** `supabase/migrations/170_store_changes.sql`, `171_read_open_sessions.sql`; test `supabase/tests/race/08-store-changes.test.mjs`.
 **Produces:** `pos_changes_since(p_store_id uuid, p_cursor jsonb) → {cursor, reload, changes?: [{i,t,k}]}`; `read_open_sessions(p_store_id uuid, p_session_ids uuid[])`;
 `list_open_table_sessions` thành vỏ (dọn phiên hết hạn rồi gọi `read_open_sessions`).
-- [ ] Viết test: bill giống từng chữ trước / sau 171; chỉ trả phiên được hỏi; đơn chốt trễ không lọt; hai giao dịch không chờ nhau; quán khác / khách bị từ chối; một đơn nhiều món báo một lần; từng bảng báo đúng chủ đề; báo tin hỏng thì đơn vẫn vào
-- [ ] Chạy thấy đỏ → viết migration → xanh → cả bộ race xanh → commit
+- [x] Viết test: bill giống từng chữ trước / sau 171; chỉ trả phiên được hỏi; đơn chốt trễ không lọt; hai giao dịch không chờ nhau; quán khác / khách bị từ chối; một đơn nhiều món báo một lần; từng bảng báo đúng chủ đề; báo tin hỏng thì đơn vẫn vào
+- [x] Chạy thấy đỏ → viết migration → xanh → cả bộ race xanh → commit
 
 ### Task 2: Bộ thử tải theo migration thật
 **Files:** sửa `scripts/thu-tai/{dung-may,chay,kiem-dung}.sh`, xoá `lop-doc-moi.sql`; thêm `DEN=<số>` để dựng máy của cách A/B không có 170+.
@@ -42,11 +42,11 @@ chia tin cho các màn đăng ký theo chủ đề. Bill đọc theo phiên qua 
 ### Task 3: `admin-web/lib/store-changes.ts`
 **Produces:** `watchStoreChanges({client, storeId, topics, keyed?, load, onConnected?, everyMs?, loadOnStart?, debounceMs?, eventTarget?}) → {refresh(): Promise<void>, dispose()}`;
 `load(keys: Partial<Record<ChangeTopic, string[]>> | null, stale: () => boolean) → Promise<boolean | void>` (null = tải đầy đủ; false / ném = hỏng).
-- [ ] Test theo Review Focus + nhịp hỏi + một kênh cho nhiều màn → đỏ → viết → xanh → commit
+- [x] Test theo Review Focus + nhịp hỏi + một kênh cho nhiều màn → đỏ → viết → xanh → commit
 
 ### Task 4: `admin-web/lib/open-sessions-watch.ts`
 **Produces:** `mergeSessions(current, ids, rows)`; `watchOpenSessions({client, storeId, initial, onSessions, onError, onConnected?}) → {refresh, dispose}`. `readOpenSessions(client, storeId, ids?)`.
-- [ ] Test: gộp đúng thứ tự `opened_at`, phiên đóng biến mất, đổi tên bàn thì tải đầy đủ → đỏ → viết → xanh → commit
+- [x] Test: gộp đúng thứ tự `opened_at`, phiên đóng biến mất, đổi tên bàn thì tải đầy đủ → đỏ → viết → xanh → commit
 
 ### Task 5: POS, Hoá đơn, Đặt bàn
 `pos-client.tsx`, `use-service-requests.ts`, `use-cash-shift.ts`, `use-print-status.ts`, `use-floor-layout.ts`, `reservation-queue-watcher.ts`, `orders-realtime.tsx`, `reservations-client.tsx`; xoá `cashier-session-watcher.ts`.
@@ -55,7 +55,7 @@ chia tin cho các màn đăng ký theo chủ đề. Bill đọc theo phiên qua 
 `tables-client.tsx`, `staff-order-client.tsx`, `staff-orders-client.tsx`, `staff-call-watcher.ts`. Test chặn: chỉ màn bếp và `realtime-watch.ts` còn `postgres_changes`.
 
 ### Task 7: Kiểm toàn bộ, chỉ trong Docker
-- [ ] admin-web test + tsc + eslint + build; race; PGlite; `kiem-dung.sh`
-- [ ] Chạy web thật nối Supabase Docker, kiểm bằng trình duyệt: POS + 3 màn nhân viên, đếm lượt gọi, ngắt kênh, mất máy chủ
-- [ ] Thử tải lại B và C (240MB, đông gấp đôi) bằng mã SQL thật
-- [ ] Checklist `docs/testing/lop-doc-moi/DOT-1.md`, `TESTING.md`, `docs/decisions.md`; xoá máy thử của mình (Docker đang dùng chung với Căng tin → không tắt)
+- [x] admin-web test + tsc + eslint + build; race; PGlite; `kiem-dung.sh`
+- [x] Chạy web thật nối Supabase Docker, kiểm bằng trình duyệt: POS + 3 màn nhân viên, đếm lượt gọi, ngắt kênh, mất máy chủ
+- [x] Thử tải lại B và C (240MB, đông gấp đôi) bằng mã SQL thật
+- [x] Checklist `docs/testing/lop-doc-moi/DOT-1.md`, `TESTING.md`, `docs/decisions.md`; xoá máy thử của mình (Docker đang dùng chung với Căng tin → không tắt)

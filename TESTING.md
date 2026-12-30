@@ -6,7 +6,7 @@
 
 ## Chờ test
 
-- ⏳ [Lớp đọc mới Đợt 1 — POS và màn nhân viên (chỉ trong Docker)](docs/testing/lop-doc-moi/DOT-1.md) — chờ anh Tú test
+- ✅ [Lớp đọc mới Đợt 1 — POS và màn nhân viên (chỉ trong Docker)](docs/testing/lop-doc-moi/DOT-1.md) — PASS 2026-12-30; chờ duyệt từng bước [lên production](docs/testing/lop-doc-moi/LEN-PRODUCTION.md)
 - ⏳ [Yên Garden chỉnh sửa Đợt 3 — nhân viên xin huỷ món, phiếu huỷ](docs/testing/yg-chinh-sua/DOT-3.md) — agent ✓ 2.362 test web, 67 test đua, 6 bài trình duyệt Bảo Lương; mig 165–167 đã áp prod 2026-12-29; anh Tú PASS Test 1–5 (2026-12-29), đã gộp main; chờ Test 6 (giấy) trên mevo.vn
 - ✅ [Kênh báo trực tiếp im lặng sau khi tải trang](docs/testing/yg-chinh-sua/KENH-NGHE.md) — agent ✓ 2.237 test admin-web + bài trình duyệt Bảo Lương; anh Tú PASS Test 1–3 (2026-12-29), đã vào main cùng Đợt 3 (cb51ca9)
 - ✅ [Tốc độ mở Cài đặt / Báo cáo / Kho / Hoá đơn](docs/testing/yg-chinh-sua/TOC-DO.md) — agent ✓ 2.226 test + bản dựng thật; anh Tú PASS Test 1–4 (2026-12-28), Test 5 (2026-12-29); đã lên mevo.vn 2026-12-29 (main 8f3028f)

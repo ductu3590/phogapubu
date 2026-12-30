@@ -1,0 +1,76 @@
+# Lớp đọc mới, Đợt 1 — các bước lên máy chủ thật
+
+**Trạng thái: chờ anh Tú duyệt TỪNG bước.** Chưa làm bước nào. Anh đã PASS bản thử Docker ngày 30/12/2026.
+
+Yên Garden đang bán thật, nên cách đi là: mỗi bước một câu duyệt riêng, chỉ làm lúc quán đóng cửa, bước sau chỉ mở khi bước trước đã kiểm xong.
+
+| Bước | Việc | Khi nào | Yên Garden thấy gì |
+|---|---|---|---|
+| 1 | Sao lưu toàn bộ dữ liệu, mở thử bản sao | Quán đóng, ngay trước bước 2 | Không gì cả |
+| 2 | Cập nhật cơ sở dữ liệu (migration 170, 171) | Ngay sau bước 1 | Không gì cả, vẫn dùng web cũ |
+| 3 | Mở link xem trước, anh test trên Bảo Lương | Hôm sau, ban ngày | Không gì cả, vẫn dùng web cũ |
+| 4 | Đưa web mới lên mevo.vn | Quán đóng, sau khi anh PASS bước 3 | Hôm sau dùng bản mới |
+| 5 | Theo dõi buổi tối đầu tiên | Buổi bán kế tiếp | |
+
+Giữa bước 2 và bước 4, Yên Garden bán ít nhất một buổi bằng web cũ trên cơ sở dữ liệu mới. Nếu phần cơ sở dữ liệu có vấn đề thì lộ ra lúc web chưa đổi, dễ biết lỗi do đâu.
+
+## Bước 1 — Sao lưu
+1. Anh nhắn "quán đóng". Không làm nếu quán còn bán.
+2. Chép mọi bảng về `D:\Code\mevo-sao-luu\<ngày giờ>-truoc-mig-170`, đếm số dòng từng bảng so với máy thật, như hai lần sao lưu ngày 29/12.
+3. Nạp bản sao vào một máy Docker, đếm lại số dòng.
+4. Chép riêng thân hàm `list_open_table_sessions` đang chạy.
+5. Chạy `supabase/quay-lui/170-171-kiem.sql` (chỉ đọc). Phải ra `0 | 0 | f | f | f | t | t`, không có giao dịch treo, và còn trống ít nhất 1 khe sao chép.
+
+**Dừng nếu:** số dòng lệch, bản sao không mở được, hoặc dòng kiểm khác ở trên.
+
+Bước này cần khoá của máy thật. Phiên này không có khoá; phiên Yên Garden đã làm hai lần sao lưu trước nên sẽ nhờ phiên đó.
+
+## Bước 2 — Cập nhật cơ sở dữ liệu
+1. Áp nguyên văn `170_store_changes.sql`, rồi `171_read_open_sessions.sql`, lấy từ git, không chép tay.
+2. Chạy lại tệp kiểm. Phải ra `21 | 1 | t | t | t | t | t`.
+3. Trên **Bảo Lương**, bằng web đang chạy: mở một bàn, gọi món, duyệt, thu tiền. Xem nhật ký máy chủ không có cảnh báo `mark_store_change` hay `store_change_trigger`.
+
+- Cả hai chỉ thêm phần mới. Không sửa, không xoá dòng đơn, bill, tiền nào.
+- 170 phải khoá 21 bảng trong chốc lát. Chờ khoá quá 3 giây thì nó tự bỏ, không đổi gì, chạy lại sau.
+- **Dừng và gỡ nếu:** dòng kiểm sai, hoặc gọi món / thu tiền trên Bảo Lương lỗi.
+
+## Bước 3 — Anh test link xem trước trên Bảo Lương
+1. Đẩy nhánh `feat/lop-doc-moi` lên GitHub, Vercel tạo link riêng. mevo.vn chưa đổi.
+2. Link này nối **dữ liệu thật**, nên chỉ đăng nhập Bảo Lương, không mở Yên Garden.
+3. Anh làm lại Test 1, 2, 3 trong [DOT-1.md](DOT-1.md) trên link đó, bằng điện thoại thật và máy in thật.
+
+## Bước 4 — Web mới lên mevo.vn
+1. Anh nhắn "quán đóng". Gộp nhánh vào `main`, đẩy lên, chờ Vercel và GitHub xanh.
+2. Kiểm `mevo.vn` đã trỏ đúng commit mới, mở từng trang POS và màn nhân viên trên Bảo Lương.
+3. **Trước giờ bán, quán tải lại trang ở máy POS và mọi điện thoại nhân viên.** Máy nào quên thì vẫn chạy bản cũ, không hỏng, chỉ chưa nhẹ hơn.
+
+Không đưa Đợt 4 (bàn đã bỏ, mẫu hoá đơn) lên cùng buổi: hai thay đổi một lúc thì khó biết lỗi do bên nào. Gộp thử hai nhánh chỉ vướng ở ba tệp ghi chép, không vướng ở mã.
+
+## Bước 5 — Buổi tối đầu tiên
+Theo dõi bằng nhật ký và số đo của Supabase, không chạy lệnh nặng lúc quán bán.
+
+**Đưa web cũ lên lại ngay nếu** có một trong các dấu hiệu:
+- món nhân viên gọi không hiện ở POS sau 10 giây;
+- số tiền ở POS và điện thoại lệch nhau;
+- POS báo "mất kết nối" lặp đi lặp lại dù mạng quán vẫn tốt.
+
+## Quay lui
+| Tình huống | Cách làm | Mất gì |
+|---|---|---|
+| Web mới có lỗi | Trỏ mevo.vn về bản trước trên Vercel, quán tải lại trang. Cơ sở dữ liệu để yên | Không mất đơn, không mất tiền |
+| Cơ sở dữ liệu có vấn đề | Chạy `supabase/quay-lui/170-171.sql`, lúc quán đóng | Không mất đơn, không mất tiền |
+
+Bản sao lưu ở bước 1 là lưới cuối, hai cách trên không cần tới nó.
+
+## Chi phí
+Dự kiến không tăng phí. Gói Pro gồm 5 triệu tin báo mỗi tháng, vượt thì 2,5 USD cho mỗi triệu; mỗi thiết bị nhận một tin tính một lần.
+Ước rộng tay: 2.000 thay đổi mỗi buổi × 8 thiết bị × 30 ngày ≈ 0,5 triệu, bằng khoảng 1/10 mức có sẵn. Đây là ước tính, xem lại số thật sau tuần đầu.
+Nguồn: [Realtime Pricing](https://supabase.com/docs/guides/realtime/pricing), [Manage Realtime Messages usage](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages).
+
+## Đã diễn tập trong Docker (30/12/2026)
+Máy thử cỡ Micro, có đúng các migration máy thật đang có (tới 169), dữ liệu giả. Chạy lại: `bash scripts/thu-tai/dien-tap-len-that.sh` (khoảng 1 phút).
+- Áp 170 và 171 trong lúc 4 người gửi 600 đơn: mỗi tệp dưới 1 giây, 600 đơn vào đủ, 0 lỗi.
+- Gỡ ra: hàm đọc bill cũ trở lại giống từng chữ, vẫn gọi món được. Áp lại được.
+- Web đang chạy trên mevo.vn (`cb51ca9`) nối vào cơ sở dữ liệu đã có 170–171: POS báo "Trực tuyến", ba đơn hiện sau 0,2–0,7 giây, duyệt và thu tiền mặt đúng.
+
+**Chưa diễn tập được:** nạp đủ dữ liệu thật của quán, tốc độ mạng Việt Nam ↔ máy chủ, và máy in thật. Bước 2 và 3 kiểm những phần đó trên Bảo Lương.
