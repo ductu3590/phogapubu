@@ -76,7 +76,7 @@ Thời gian tính từ lúc bấm tới lúc màn kia đổi:
 - Yên Garden: 1.239 đơn, 444.814.500đ, 0 báo đổi, 10 phiên còn nợ vẫn nguyên.
 - Để lại ở Bảo Lương: hoá đơn thử V4 239.000đ, hai đơn đã huỷ (Bàn 1 do người khác đang thử từ chối, V5 do Claude bỏ bàn). Không đụng Bàn 4, Bàn 12.
 - **Chưa thử được: in qua phần mềm in.** Lúc 13:01:52 có người đổi Bảo Lương sang in bằng trình duyệt, nên hai lần "Duyệt & in bếp" không tạo phiếu cho phần mềm in. Phải bật lại ở Cài đặt → In ấn trước khi anh thử máy in.
-- Lần đầu mở, màn Bàn mất 16 giây mới nối. Mở lại 6 lần thì nối sau 0,6–4 giây. Lúc đó tab nằm nền; POS mở ở tab nền cũng đứng ở "Đang tải trang" trên cả mevo.vn, nên nhiều khả năng do trình duyệt hãm tab ẩn. Khi thử điện thoại nhớ để ý.
+- Lần đầu mở, màn Bàn mất 16 giây mới nối. Mở lại 5 lần thì nối sau 0,6–4 giây. Lúc đó tab nằm nền; POS mở ở tab nền cũng đứng ở "Đang tải trang" trên cả mevo.vn, nên nhiều khả năng do trình duyệt hãm tab ẩn. Khi thử điện thoại nhớ để ý.
 - Bảng lỗi trình duyệt của tab POS có 2 dòng React #418 (chữ máy chủ dựng khác chữ trình duyệt dựng). Mở mới từng trang thì không lặp lại, chưa rõ nguyên nhân, không thấy ảnh hưởng.
 
 ## Bước 4 — Web mới lên mevo.vn
