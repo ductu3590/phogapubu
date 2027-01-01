@@ -47,7 +47,7 @@ Trang không mở được thì mở Docker Desktop rồi chạy lệnh này tro
 2. Bấm vào chữ của một thẻ.
 3. Bấm **Khách đã đến** ở một thẻ.
 
-Đạt: bấm vào chữ thì mở ra Sửa món / Chọn món, Chi tiết, Hoãn nhắc; bấm lần nữa thì gọn lại. Khách đã đến vẫn chạy như cũ.
+Đạt: bấm vào chữ thì mở ra Sửa món / Chọn món, Chi tiết (khách trễ hoặc sắp đến có thêm Hoãn nhắc); bấm lần nữa thì gọn lại. Khách đã đến vẫn chạy như cũ.
 
 ## Test 7 — Nhân viên xem món khách đặt trước
 1. Cửa sổ nhân viên: tab **Đặt trước**, xem **Theo bàn** rồi **Gom món**.

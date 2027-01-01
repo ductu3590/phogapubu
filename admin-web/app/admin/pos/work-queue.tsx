@@ -335,7 +335,7 @@ export function ReservationCard({ item, reservation: r, call, dishCount, snoozab
           </span>
           <span className="mt-0.5 block text-[13px] text-muted">
             <b className="font-semibold text-foreground">{r.tableNumbers.length ? r.tableNumbers.join(', ') : 'Chưa xếp bàn'}</b>
-            {' · '}<span className={cn('font-semibold', TONE_TEXT[item.tone])}>{reasonLabel}</span>
+            {' · '}<span className={cn('font-semibold', TONE_TEXT[urgent ? item.tone : 'neutral'])}>{reasonLabel}</span>
             {canPickFood && ` · ${dishCount ? `${dishCount} món` : 'chưa chọn món'}`}
             {call && <span className="font-semibold text-info"> · cần gọi nhắc</span>}
           </span>

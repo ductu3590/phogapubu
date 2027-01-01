@@ -1427,7 +1427,7 @@ export default function PosClient({
 
         {/* Hàng đợi — dải tối như Stitch P01: chip viền màu + số tô đặc. Bấm chip mở Việc cần xử lý đúng bộ lọc. */}
         <div className="flex items-center gap-2 overflow-x-auto bg-slate-900 px-4 py-2 [scrollbar-width:none] md:px-5 [&::-webkit-scrollbar]:hidden">
-          <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold tracking-wide text-amber-400 uppercase">
+          <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold tracking-wide text-amber-400 uppercase max-xl:-order-2">
             <Zap className="size-3.5" aria-hidden />Hàng đợi:
           </span>
           {chips.map((c) => {
@@ -1441,6 +1441,8 @@ export default function PosClient({
                 className={cn(
                   'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors [&>svg]:size-3.5',
                   active ? dark.chip : 'border-slate-700 text-slate-400 hover:text-slate-200',
+                  // Dưới xl cột phải bị gập: chip nợ là dấu duy nhất, phải đứng đầu chứ không khuất sau mép cuộn.
+                  c.debt && 'max-xl:-order-1',
                 )}
               >
                 {c.icon}

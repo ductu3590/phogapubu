@@ -987,7 +987,6 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
             {payButtonLabel(method, total, printBill)}
           </Button>
           <Button icon={<Printer className="text-blue-600" />} onClick={onPrint} disabled={busy || !!discountError} className="mt-2 w-full font-semibold">In tạm tính</Button>
-          <p className="mt-2 text-[12px] text-slate-500">Máy in lỗi vẫn thu tiền bình thường, in lại ở Hoá đơn.</p>
         </>
       }
     >

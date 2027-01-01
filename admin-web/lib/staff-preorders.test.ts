@@ -22,7 +22,7 @@ describe('món khách đặt trước cho nhân viên', () => {
       row({ kitchen: null }),
     ])
     expect(gatherDishes(rows)).toEqual([
-      { name: 'Gà đồi nướng', quantity: 4, parts: ['18:30 T6, T10: 2', '19:00 Chưa xếp bàn: 2 (Thêm muối, ít cay)'] },
+      { name: 'Gà đồi nướng', quantity: 4, parts: ['18:30 T6, T10: 2', '19:00 Anh Minh: 2 (Thêm muối, ít cay)'] },
       { name: 'Nem chua rán', quantity: 3, parts: ['18:30 T6, T10: 3'] },
     ])
   })

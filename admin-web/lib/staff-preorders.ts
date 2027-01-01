@@ -48,6 +48,9 @@ export const arrivalTime = (iso: string) =>
 
 export const tablesLabel = (r: StaffPreorder) => (r.tableNumbers.length ? r.tableNumbers.join(', ') : 'Chưa xếp bàn')
 
+/** Nhãn ngắn khi gom món: bàn, chưa xếp bàn thì tên khách. */
+export const placeLabel = (r: StaffPreorder) => (r.tableNumbers.length ? r.tableNumbers.join(', ') : r.customerName)
+
 /** "Còn 25 phút" / "Còn 2 giờ 5 phút" / "Đến giờ" / "Trễ 20 phút". soon = trong 30 phút tới. */
 export function arrivalCountdown(arrivalAt: string, now: number): { label: string; state: 'late' | 'soon' | 'later' } {
   const minutes = Math.round((new Date(arrivalAt).getTime() - now) / 60_000)
@@ -71,7 +74,7 @@ export function gatherDishes(rows: StaffPreorder[]): PreorderDish[] {
       const dish = dishes.get(i.name) ?? { name: i.name, quantity: 0, parts: [] }
       const extras = itemExtras(i)
       dish.quantity += i.quantity
-      dish.parts.push(`${arrivalTime(r.arrivalAt)} ${tablesLabel(r)}: ${i.quantity}${extras ? ` (${extras})` : ''}`)
+      dish.parts.push(`${arrivalTime(r.arrivalAt)} ${placeLabel(r)}: ${i.quantity}${extras ? ` (${extras})` : ''}`)
       dishes.set(i.name, dish)
     }
   }

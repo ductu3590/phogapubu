@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Banner, EmptyState } from '@/components/ui/feedback'
 import {
-  arrivalCountdown, arrivalTime, gatherDishes, itemExtras, KITCHEN_LABEL, tablesLabel, type StaffPreorder,
+  arrivalCountdown, arrivalTime, gatherDishes, itemExtras, KITCHEN_LABEL, placeLabel, tablesLabel, type StaffPreorder,
 } from '@/lib/staff-preorders'
 import { cn } from '@/lib/utils'
 import { useStaffPreorders } from '../preorders-provider'
@@ -106,7 +106,7 @@ function Dishes({ rows }: { rows: StaffPreorder[] }) {
         </>
       )}
       {empty.length > 0 && (
-        <p className="text-sm text-muted">{`Chưa chọn món: ${empty.map((r) => `${tablesLabel(r)} (${arrivalTime(r.arrivalAt)})`).join(', ')}`}</p>
+        <p className="text-sm text-muted">{`Chưa chọn món: ${empty.map((r) => `${placeLabel(r)} (${arrivalTime(r.arrivalAt)})`).join(', ')}`}</p>
       )}
     </>
   )

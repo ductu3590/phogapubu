@@ -26,6 +26,8 @@ BEGIN
     PERFORM set_config('session_replication_role','replica',true); -- bỏ luật "đặt bàn phải bắt đầu từ pending"
     UPDATE reservation_tables SET released_at=now() WHERE store_id=q AND released_at IS NULL
        AND table_id IN (SELECT id FROM tables WHERE store_id=q AND table_number=ANY(r.ban));
+    UPDATE orders SET status='cancelled' WHERE order_source='reservation_preorder' AND status='pending'
+       AND reservation_id IN (SELECT id FROM reservations WHERE store_id=q AND customer_name=r.ten AND session_id IS NULL);
     UPDATE reservations SET status='cancelled_by_store' WHERE store_id=q AND customer_name=r.ten AND status='confirmed';
     INSERT INTO reservations(id,store_id,status,customer_name,customer_phone,party_size,arrival_at,note,client_request_id,customer_token_hash,minimum_advance_minutes,booking_horizon_days,slot_interval_minutes,default_table_capacity,planning_hold_minutes,reservation_preorder_edit_cutoff_minutes)
     VALUES (rid,q,'confirmed',r.ten,'0900000000',r.khach,date_trunc('minute',now())+r.phut*interval '1 minute',r.ghi_chu,gen_random_uuid(),repeat('0',64),30,7,30,6,180,30);
