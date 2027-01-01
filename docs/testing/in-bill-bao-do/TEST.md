@@ -1,6 +1,6 @@
 # Tự in hoá đơn, báo đỏ gọn lại, nhân viên xem món đặt trước — bài test (trong Docker)
 
-**Trạng thái: chờ anh Tú test.** Chưa có gì lên mevo.vn, migration 174 chưa áp lên máy chủ thật.
+**Trạng thái: Claude test bằng Playwright trên bản thử Docker, đạt; anh Tú bận nên duyệt đưa thẳng lên thật (2027-01-01).** Migration 174 áp lên máy chủ thật 2027-01-01 18:30, web lên mevo.vn ngay sau đó. Chưa in thử ra giấy. Quay lui web: trỏ mevo.vn về `dpl_52hmnouAx4mzcmA6jSU6RNwxVHJv` trên Vercel, cơ sở dữ liệu để yên.
 Bản thử dùng quán giả "Quán thử", bấm thoải mái, không ảnh hưởng quán nào.
 
 - **Cửa sổ POS** (Chrome thường): http://localhost:3055/admin/pos, đăng nhập `nguoi1@thu.test`
