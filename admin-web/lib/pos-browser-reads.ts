@@ -19,6 +19,7 @@ import { parseCashShiftReport, parseCashShiftState, type CashShiftReport, type C
 import { CASH_BOOK_CATEGORY_COLUMNS, parseCashBookCategories, type CashBookCategory } from '@/lib/cash-book'
 import { parseDebtList, type DebtCustomerSummary } from '@/lib/debts'
 import type { StaffReservedTable } from '@/lib/actions/staff-reservations'
+import { parseStaffPreorders, type StaffPreorder } from './staff-preorders'
 import { toCustomerCallTask, toPreorderRow, toReservationRow, toStaffReservedTables, type PreorderRpcRow, type ReservationRpcRow } from './reservation-rows'
 
 type BrowserClient = ReturnType<typeof createClient>
@@ -104,6 +105,18 @@ export async function readStaffReservedTables(client: BrowserClient, storeId: st
   const { data, error } = await client.rpc('list_staff_upcoming_reserved_tables', { p_store_id: storeId })
   if (error) return { ok: false, error: error.message }
   return { ok: true, rows: toStaffReservedTables(data) }
+}
+
+/** Khách đặt hôm nay + món đã đặt trước, cho tab Đặt trước của nhân viên (mig 174: không có SĐT, không có giá). */
+export async function readStaffPreorders(client: BrowserClient, storeId: string): Promise<
+  { ok: true; rows: StaffPreorder[] } | { ok: false; error: string; missing: boolean }
+> {
+  const { data, error } = await client.rpc('list_staff_preorders_today', { p_store_id: storeId })
+  if (error) {
+    const missing = error.code === 'PGRST202'
+    return { ok: false, missing, error: missing ? 'máy chủ chưa có phần này' : error.message }
+  }
+  return { ok: true, rows: parseStaffPreorders(data) }
 }
 
 export type PrintProblemJob = {

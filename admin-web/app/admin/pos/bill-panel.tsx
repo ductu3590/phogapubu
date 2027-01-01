@@ -46,10 +46,10 @@ import DebtCustomerPicker from './debt-customer-picker'
 // tiền khách đưa lên collect_table_bill; server tự tính số phải thu và từ chối nếu lệch.
 
 /**
- * Một lần bấm "Xác nhận đã nhận" ở màn Thanh toán → tham số của collectTableBill (trừ sessionIds).
+ * Một lần bấm "Đã nhận" ở màn Thanh toán → tham số của collectTableBill (trừ sessionIds).
  * debtCustomer (mig 123): khách nợ khi có phần ghi nợ, không thì null — đổi sang tham số RPC bằng buildCollectPayload.
  */
-export type PosPayment = { lines: PaymentLine[]; cashGiven: number | null; clientRequestId: string; debtCustomer: DebtCustomerChoice | null }
+export type PosPayment = { lines: PaymentLine[]; cashGiven: number | null; clientRequestId: string; debtCustomer: DebtCustomerChoice | null; printBill: boolean }
 
 /** Đọc danh sách khách nợ (readDebtCustomers, đọc từ trình duyệt — không poll bằng server action). */
 export type LoadDebtCustomers = () => Promise<{ ok: true; customers: DebtCustomerSummary[] } | { ok: false; error: string }>
@@ -861,6 +861,8 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
   const [cashText, setCashText] = useState('')
   const [bankText, setBankText] = useState('')
   const [givenText, setGivenText] = useState('')
+  // Mỗi lần mở màn lại bật sẵn: bỏ tích chỉ cho đúng bill này.
+  const [printBill, setPrintBill] = useState(true)
   // Một mã cho cả lần mở màn này, kể cả bấm lại sau lỗi: lần trước lỗi thì server đã huỷ cả giao dịch; lần
   // trước mất mạng mà server đã thu thì cùng mã trả 'already' — bấm hai lần không thành hai khoản thu.
   const [clientRequestId] = useState(() => crypto.randomUUID())
@@ -945,7 +947,7 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
     const other = fillOtherSide(total, parseVnd(text))
     setCashText(other === null ? '' : other.toLocaleString('vi-VN'))
   }
-  const thu = () => onPay({ lines: draft.lines, cashGiven: cashPart > 0 ? given : null, clientRequestId, debtCustomer: debtPart > 0 ? debtChoice : null })
+  const thu = () => onPay({ lines: draft.lines, cashGiven: cashPart > 0 ? given : null, clientRequestId, debtCustomer: debtPart > 0 ? debtChoice : null, printBill })
   // Giảm giá ĐANG LƯU trên phiên. Lỗi (vd giảm VNĐ > tiền hàng sau khi bỏ món) thì `discount` = 0 để số thu giữ
   // nguyên trước giảm, nhưng vẫn phải cho thu ngân thấy mức đã đặt và sửa nó — không hiện "Thêm giảm giá".
   const storedDiscount = discountError ? combinedDiscount(list) : discount
@@ -977,11 +979,15 @@ export function PaymentView({ title, list, goods, paid, expiredNote, discount, d
           {debtPart > 0 && debtChoice === null && (
             <p className="mb-2 text-center text-[13px] font-semibold text-amber-700">Chọn khách ghi nợ</p>
           )}
+          <label className="mb-1 flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-slate-900">
+            <input type="checkbox" checked={printBill} disabled={busy} onChange={(e) => setPrintBill(e.target.checked)} className="size-5 accent-primary" />
+            In hoá đơn khi thu
+          </label>
           <Button variant="primary" size="touch" icon={<Banknote />} isLoading={busy} disabled={blocked} onClick={thu} className="w-full text-base font-bold whitespace-nowrap">
-            {payButtonLabel(method, total)}
+            {payButtonLabel(method, total, printBill)}
           </Button>
-          <Button icon={<Printer className="text-blue-600" />} onClick={onPrint} disabled={busy || !!discountError} className="mt-2 w-full font-semibold">In tạm tính / hoá đơn</Button>
-          <p className="mt-2 text-[12px] text-slate-500">Máy in lỗi vẫn thu tiền bình thường — in hoá đơn sau cũng được.</p>
+          <Button icon={<Printer className="text-blue-600" />} onClick={onPrint} disabled={busy || !!discountError} className="mt-2 w-full font-semibold">In tạm tính</Button>
+          <p className="mt-2 text-[12px] text-slate-500">Máy in lỗi vẫn thu tiền bình thường, in lại ở Hoá đơn.</p>
         </>
       }
     >

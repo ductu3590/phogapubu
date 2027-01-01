@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BILL_EDIT_CONNECTION_ERROR } from '@/lib/pos-bill-history'
-import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
+import { confirmAndPrint, decideAndPrint, paidBillFailure, printAddedItems, printPaidBill, printQuantityCut, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
 
 const deps = (over: { confirm?: unknown; print?: unknown } = {}) => ({
   confirmOrder: vi.fn(async () => (over.confirm ?? { ok: true, already: false }) as never),
@@ -27,6 +27,17 @@ describe('confirmAndPrint', () => {
     const d = deps()
     d.printDocument.mockRejectedValueOnce(new Error('network'))
     expect(await confirmAndPrint('o1', d)).toEqual({ ok: true, already: false, printError: 'network' })
+  })
+})
+
+describe('printPaidBill', () => {
+  it('in đúng các phiên vừa thu; lỗi thì trả câu lỗi, không ném', async () => {
+    const d = deps()
+    expect(await printPaidBill(['s1', 's2'], d.printDocument)).toBeNull()
+    expect(d.printDocument).toHaveBeenCalledWith({ kind: 'bill', sessionIds: ['s1', 's2'], paid: true })
+    d.printDocument.mockRejectedValueOnce(new Error('Failed to fetch'))
+    expect(paidBillFailure((await printPaidBill(['s1'], d.printDocument))!)).toBe(
+      'Đã thu tiền nhưng chưa in được hoá đơn: mất kết nối. In lại ở Hoá đơn, mục Đã thanh toán, bấm hình máy in.')
   })
 })
 

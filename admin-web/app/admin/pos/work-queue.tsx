@@ -1,9 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Bell, BellRing, CalendarDays, CircleCheck, Phone, Printer, Trash2, TriangleAlert, Users, X } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { BellRing, Phone, Printer, Trash2, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getButtonClasses } from '@/components/ui/button-classes'
 import { Banner, EmptyState } from '@/components/ui/feedback'
@@ -71,7 +70,7 @@ export default function WorkQueue({
   customerCallsById,
   trayColors,
   reminderIds,
-  preorderReservationIds,
+  preorderCounts,
   busy,
   requestBusyId,
   requestError,
@@ -90,8 +89,8 @@ export default function WorkQueue({
   trayColors: Map<string, TrayAssignment>
   /** Đặt bàn đang đến lượt chuông nhắc — hiện nút hoãn +10/+15/+30. */
   reminderIds: Set<string>
-  /** Đặt bàn đã có món đặt trước còn sống — nút ghi "Sửa món" thay "Chọn món". */
-  preorderReservationIds?: Set<string>
+  /** Số món đặt trước còn sống theo đặt bàn — hiện trên thẻ, và nút ghi "Sửa món" thay "Chọn món". */
+  preorderCounts?: Map<string, number>
   busy: boolean
   requestBusyId: string | null
   requestError: string | null
@@ -140,26 +139,26 @@ export default function WorkQueue({
       const r = requestsById.get(item.requestId)
       if (!r) return null
       const s = item.sessionId ? sessionsById.get(item.sessionId) : undefined
-      return card(
-        item,
-        <Bell />,
-        s ? sessionName(s) : r.table_number,
-        `chờ ${waitLabel(item.since, now)}`,
-        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-          Bàn gọi nhân viên · {r.ping_count} lần <span className="font-normal text-amber-800">· lần cuối {clock(new Date(r.last_ping_at).getTime())}</span>
-        </p>,
-        <div className="grid w-full grid-cols-2 gap-2">
-          {s ? <Button onClick={() => handlers.onOpenSession(s.session_id)} className="font-semibold">Mở bill</Button> : <span />}
+      const title = (
+        <>
+          <span className="block text-sm font-semibold text-foreground">{s ? sessionName(s) : r.table_number} <span className="font-normal text-muted">· gọi nhân viên {r.ping_count} lần</span></span>
+          <span className="mt-0.5 block text-[13px] font-semibold text-warning tabular">Chờ {waitLabel(item.since, now)}</span>
+        </>
+      )
+      return (
+        <li key={item.key} className={cn('flex items-center gap-2 rounded-xl border bg-white p-2 pl-0', TONE_BORDER[item.tone])}>
+          {s
+            ? <button type="button" aria-label={`Mở bill ${sessionName(s)}`} onClick={() => handlers.onOpenSession(s.session_id)} className="min-h-11 min-w-0 flex-1 cursor-pointer pl-3 text-left">{title}</button>
+            : <div className="min-w-0 flex-1 pl-3">{title}</div>}
           <Button
-            icon={<CircleCheck />}
             isLoading={requestBusyId === r.id}
             disabled={requestBusyId !== null && requestBusyId !== r.id}
             onClick={() => handlers.onResolveRequest(r.id)}
-            className="border-emerald-700 bg-emerald-600 font-bold text-white hover:bg-emerald-700 hover:text-white"
+            className="shrink-0 border-emerald-700 bg-emerald-700 px-3 font-semibold whitespace-nowrap text-white hover:bg-emerald-800 hover:text-white"
           >
-            Đã xử lý xong
+            Đã xử lý
           </Button>
-        </div>,
+        </li>
       )
     }
 
@@ -235,62 +234,17 @@ export default function WorkQueue({
     if (item.kind === 'reservation') {
       const r = reservationsById.get(item.reservationId)
       if (!r) return null
-      const call = item.callTaskId ? customerCallsById.get(item.callTaskId) : undefined
-      const callHref = call ? phoneHref(call.customerPhone) : null
-      const canPickFood = r.status === 'confirmed' && !!handlers.onPickReservationFood
-      const reasonLabel = item.reason === 'late' ? `Trễ ${item.minutes} phút` : item.reason === 'upcoming' ? `Còn ${-item.minutes} phút` : REASON_LABEL[item.reason]
-      return card(
-        item,
-        item.reason === 'conflict' || item.reason === 'late' ? <TriangleAlert /> : <CalendarDays />,
-        <>{r.customerName} <span className="font-normal text-muted">· {r.partySize} khách</span></>,
-        `hẹn ${clock(new Date(r.arrivalAt).getTime())}`,
-        // Bàn + trạng thái chung một dòng — không xếp nhãn thành hàng riêng thò ra thụt vào.
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-          <span>{r.tableNumbers.length ? r.tableNumbers.join(', ') : 'Chưa xếp bàn'}</span>
-          <Badge tone={item.tone} withDot>{reasonLabel}</Badge>
-        </p>,
-        // Hàng nút: nút chính giãn hết chỗ, "Chi tiết" gọn bên phải. Hoãn nhắc là một hàng đủ rộng bên dưới.
-        <>
-          <div className={cn('grid w-full gap-2', canPickFood ? 'grid-cols-[1fr_auto_auto]' : 'grid-cols-[1fr_auto]')}>
-            {r.status === 'pending' && <Button variant="primary" disabled={busy} onClick={() => handlers.onConfirmReservation(r)}>Xác nhận &amp; chọn bàn</Button>}
-            {r.status === 'confirmed' && <Button variant="primary" disabled={busy} onClick={() => handlers.onArriveReservation(r)} className={cn(canPickFood && 'px-2 whitespace-nowrap')}>Khách đã đến</Button>}
-            {r.status === 'change_requested' && <Link href="/admin/reservations" className={getButtonClasses('primary')}>Xử lý ở trang Đặt bàn</Link>}
-            {canPickFood && (
-              <Button disabled={busy} onClick={() => handlers.onPickReservationFood?.(r.reservationId)} className="px-3 whitespace-nowrap">
-                {preorderReservationIds?.has(r.reservationId) ? 'Sửa món' : 'Chọn món'}
-              </Button>
-            )}
-            <Button variant="ghost" onClick={() => handlers.onOpenReservation(r.reservationId)} className={cn(canPickFood && 'px-2 whitespace-nowrap')}>Chi tiết</Button>
-          </div>
-          {reminderIds.has(r.reservationId) && (
-            <div className="grid w-full grid-cols-[auto_1fr_1fr_1fr] items-center gap-1.5 text-[13px] text-muted">
-              <span>Hoãn nhắc</span>
-              {([10, 15, 30] as const).map((m) => (
-                <Button key={m} disabled={busy} onClick={() => handlers.onSnoozeReservation(r.reservationId, m)} className="min-h-8 px-2 text-[13px] whitespace-nowrap tabular md:min-h-8">+{m} phút</Button>
-              ))}
-            </div>
-          )}
-        </>,
-        <>
-          {item.reason === 'conflict' && (
-            <p className="mt-3 rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-[13px] text-critical">Bàn giữ cho khách này vẫn còn khách khác ngồi.</p>
-          )}
-          {call && (
-            // Gọi nhắc khách gộp vào thẻ đặt bàn: một khối rộng hết thẻ, cùng mép với hàng nút.
-            <div className="mt-3 rounded-lg border border-info-border bg-info-bg p-2.5">
-              <div className="flex items-center justify-between gap-2 text-[13px]">
-                <span className="flex items-center gap-1.5 font-semibold text-info"><Phone className="size-3.5" aria-hidden />Gọi nhắc khách</span>
-                {callHref
-                  ? <a href={callHref} className="font-semibold text-foreground tabular underline-offset-4 hover:underline">{call.customerPhone}</a>
-                  : <span className="text-critical">Số không hợp lệ</span>}
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <Button disabled={busy} onClick={() => handlers.onResolveCustomerCall(call.taskId, 'called')} className="min-h-9 bg-surface text-[13px] whitespace-nowrap md:min-h-9">Đã gọi</Button>
-                <Button disabled={busy} onClick={() => handlers.onResolveCustomerCall(call.taskId, 'unreachable')} className="min-h-9 bg-surface text-[13px] whitespace-nowrap md:min-h-9">Không gọi được</Button>
-              </div>
-            </div>
-          )}
-        </>,
+      return (
+        <ReservationCard
+          key={item.key}
+          item={item}
+          reservation={r}
+          call={item.callTaskId ? customerCallsById.get(item.callTaskId) : undefined}
+          dishCount={preorderCounts?.get(r.reservationId) ?? 0}
+          snoozable={reminderIds.has(r.reservationId)}
+          busy={busy}
+          handlers={handlers}
+        />
       )
     }
 
@@ -331,10 +285,100 @@ export default function WorkQueue({
             {emptyText[filter]}
           </EmptyState>
         ) : (
-          <ul className="space-y-3">{visible.map(render)}</ul>
+          <ul className="space-y-2">{visible.map(render)}</ul>
         )}
         {(filter === 'all' || filter === 'booking') && footer}
       </div>
     </div>
+  )
+}
+
+/** Chữ màu theo mức gấp, dùng trong dòng trạng thái của thẻ đặt bàn. */
+const TONE_TEXT: Record<StatusTone, string> = {
+  critical: 'text-critical',
+  warning: 'text-warning',
+  success: 'text-success',
+  info: 'text-info',
+  accent: 'text-accent',
+  neutral: 'text-muted',
+}
+
+/** Khách sắp đến trong ngần này phút thì nút "Khách đã đến" tô đặc. */
+const SOON_MINUTES = 30
+
+/**
+ * Thẻ đặt bàn: bình thường hai dòng + nút chính, để quán đông vẫn thấy hết khách sắp đến. Bấm vào chữ mới hiện gọi nhắc,
+ * món, chi tiết, hoãn nhắc.
+ */
+export function ReservationCard({ item, reservation: r, call, dishCount, snoozable, busy, handlers, defaultOpen = false }: {
+  item: Extract<WorkItem, { kind: 'reservation' }>
+  reservation: ReservationRow
+  call?: ReservationCustomerCallTask
+  dishCount: number
+  snoozable: boolean
+  busy: boolean
+  handlers: WorkQueueHandlers
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const callHref = call ? phoneHref(call.customerPhone) : null
+  const canPickFood = r.status === 'confirmed' && !!handlers.onPickReservationFood
+  const reasonLabel = item.reason === 'late' ? `Trễ ${item.minutes} phút` : item.reason === 'upcoming' ? `Còn ${-item.minutes} phút` : REASON_LABEL[item.reason]
+  const urgent = item.reason !== 'upcoming' || -item.minutes <= SOON_MINUTES
+  const mainClass = cn('shrink-0 px-3 font-semibold whitespace-nowrap', !urgent && 'border border-primary bg-surface text-primary hover:bg-primary-light')
+  return (
+    <li className={cn('rounded-xl border bg-white', item.tone === 'critical' ? 'border-red-300' : 'border-border')}>
+      <div className="flex items-center gap-2 p-2 pl-0">
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="min-h-11 min-w-0 flex-1 cursor-pointer pl-3 text-left">
+          <span className="block text-sm font-semibold text-foreground [overflow-wrap:anywhere] tabular">
+            {clock(new Date(r.arrivalAt).getTime())} · {r.customerName} <span className="font-normal text-muted">· {r.partySize} khách</span>
+          </span>
+          <span className="mt-0.5 block text-[13px] text-muted">
+            <b className="font-semibold text-foreground">{r.tableNumbers.length ? r.tableNumbers.join(', ') : 'Chưa xếp bàn'}</b>
+            {' · '}<span className={cn('font-semibold', TONE_TEXT[item.tone])}>{reasonLabel}</span>
+            {canPickFood && ` · ${dishCount ? `${dishCount} món` : 'chưa chọn món'}`}
+            {call && <span className="font-semibold text-info"> · cần gọi nhắc</span>}
+          </span>
+        </button>
+        {r.status === 'pending' && <Button variant="primary" disabled={busy} onClick={() => handlers.onConfirmReservation(r)} className={mainClass}>Xác nhận</Button>}
+        {r.status === 'confirmed' && <Button variant="primary" disabled={busy} onClick={() => handlers.onArriveReservation(r)} className={mainClass}>Khách đã đến</Button>}
+        {r.status === 'change_requested' && <Link href="/admin/reservations" className={cn(getButtonClasses('primary'), mainClass)}>Xử lý</Link>}
+      </div>
+      {open && (
+        <div className="space-y-2 border-t border-border p-3">
+          {item.reason === 'conflict' && (
+            <p className="rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-[13px] text-critical">Bàn giữ cho khách này vẫn còn khách khác ngồi.</p>
+          )}
+          {call && (
+            <>
+              <p className="flex items-center justify-between gap-2 text-[13px]">
+                <span className="flex items-center gap-1.5 font-semibold text-info"><Phone className="size-3.5" aria-hidden />Gọi nhắc khách</span>
+                {callHref
+                  ? <a href={callHref} className="font-semibold text-foreground tabular underline-offset-4 hover:underline">{call.customerPhone}</a>
+                  : <span className="text-critical">Số không hợp lệ</span>}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button disabled={busy} onClick={() => handlers.onResolveCustomerCall(call.taskId, 'called')} className="px-2 text-[13px] whitespace-nowrap">Đã gọi</Button>
+                <Button disabled={busy} onClick={() => handlers.onResolveCustomerCall(call.taskId, 'unreachable')} className="px-2 text-[13px] whitespace-nowrap">Không gọi được</Button>
+              </div>
+            </>
+          )}
+          <div className={cn('grid gap-2', canPickFood && 'grid-cols-2')}>
+            {canPickFood && (
+              <Button disabled={busy} onClick={() => handlers.onPickReservationFood?.(r.reservationId)} className="px-2 text-[13px] whitespace-nowrap">{dishCount ? 'Sửa món' : 'Chọn món'}</Button>
+            )}
+            <Button onClick={() => handlers.onOpenReservation(r.reservationId)} className="px-2 text-[13px] whitespace-nowrap">Chi tiết</Button>
+          </div>
+          {snoozable && (
+            <div className="grid grid-cols-[auto_1fr_1fr_1fr] items-center gap-1.5 text-[13px] text-muted">
+              <span>Hoãn nhắc</span>
+              {([10, 15, 30] as const).map((m) => (
+                <Button key={m} disabled={busy} onClick={() => handlers.onSnoozeReservation(r.reservationId, m)} className="px-2 text-[13px] whitespace-nowrap tabular">+{m} phút</Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   )
 }

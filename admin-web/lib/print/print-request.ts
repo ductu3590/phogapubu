@@ -5,7 +5,8 @@ export type PrintRequest = (
   | { kind: 'preorder_job'; jobId: string }
   // Phiếu huỷ món (mig 167): changeId null = bỏ cả dòng, có = lần giảm số lượng.
   | { kind: 'void_slip'; orderItemId: string; changeId: string | null }
-  | { kind: 'bill'; sessionIds: string[] }
+  // paid: tờ in ngay khi thu tiền. Chỉ để không bị coi là bấm đúp của tờ tạm tính vừa in; server tự đọc bill đã thu hay chưa.
+  | { kind: 'bill'; sessionIds: string[]; paid?: true }
   | { kind: 'day_report'; date: string }
   | { kind: 'shift_report'; shiftId: string }
   // Bảng kê công nợ một khách (mig 123). Chỉ in bằng trình duyệt (không có trong AGENT_KINDS).

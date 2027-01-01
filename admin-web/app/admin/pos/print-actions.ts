@@ -26,6 +26,15 @@ export async function printAddedItems(
   return printError({ kind: 'order', orderId }, printDocument)
 }
 
+/** Thu tiền xong: in hoá đơn cho khách. Trả câu lỗi hoặc null — không ném, tiền đã ghi rồi. */
+export function printPaidBill(sessionIds: string[], printDocument: PrintDocument): Promise<string | null> {
+  return printError({ kind: 'bill', sessionIds, paid: true }, printDocument)
+}
+
+/** Câu báo khi đã thu tiền mà hoá đơn không ra. */
+export const paidBillFailure = (error: string) =>
+  `Đã thu tiền nhưng chưa in được hoá đơn: ${error.replace(/\.$/, '')}. In lại ở Hoá đơn, mục Đã thanh toán, bấm hình máy in.`
+
 /** Nút "In lại" của một lượt: đủ phiếu bếp + phiếu bàn. */
 export function reprintRequest(orderId: string): PrintRequest {
   return { kind: 'order', orderId, reprint: true }

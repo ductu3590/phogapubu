@@ -53,6 +53,13 @@ describe('printDocument', () => {
     expect(mocks.printInPlace).not.toHaveBeenCalled()
   })
 
+  it('tạm tính rồi thu tiền ngay: hoá đơn đã thu không bị coi là bấm đúp', async () => {
+    await printDocument({ kind: 'bill', sessionIds: ['s1'] })
+    await printDocument({ kind: 'bill', sessionIds: ['s1'], paid: true })
+    await printDocument({ kind: 'bill', sessionIds: ['s1'], paid: true })
+    expect(mocks.printInPlace.mock.calls).toEqual([['/print/bill?ids=s1'], ['/print/bill?ids=s1']])
+  })
+
   it('browser + shift_report: in trình duyệt như cũ', async () => {
     mocks.rpc.mockResolvedValue({ data: 'browser', error: null })
     await printDocument({ kind: 'shift_report', shiftId: 's1' })

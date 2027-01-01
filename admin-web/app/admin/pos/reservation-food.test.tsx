@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
 import type { ReservationRow, ReservationStatus } from '@/lib/actions/reservations'
-import { buildWorkQueue } from '@/lib/pos-work-queue'
+import { buildWorkQueue, type WorkItem } from '@/lib/pos-work-queue'
 import { activePreorder, snapshotToDraft } from '@/lib/reservation-preorder-draft'
 import ManualOrderSheet, { PreorderSheetFooter, type PosMenuCategory } from './manual-order-sheet'
 import ReservationDetail from './reservation-detail'
-import WorkQueue from './work-queue'
+import WorkQueue, { ReservationCard } from './work-queue'
 
 const now = new Date('2026-12-25T10:00:00Z').getTime()
 const reservation = (status: ReservationStatus = 'confirmed') => ({
@@ -73,20 +73,40 @@ describe('Khung đặt bàn', () => {
 })
 
 describe('Thẻ đặt bàn ở Việc cần xử lý', () => {
-  const card = (status: ReservationStatus, hasFood = false, canPick = true) => {
+  const handlers = (canPick = true) => ({
+    onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(), onDecideVoid: vi.fn(),
+    onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(),
+    onSnoozeReservation: vi.fn(), onResolveCustomerCall: vi.fn(), onPickReservationFood: canPick ? vi.fn() : undefined,
+  })
+  const collapsed = (status: ReservationStatus, dishCount = 0) => {
     const r = reservation(status)
     const items = buildWorkQueue({ sessions: [], requests: [], reservations: [r], reservationBars: new Map(), customerCalls: [], now })
     return renderToStaticMarkup(
       <WorkQueue items={items} filter="all" onFilter={vi.fn()} now={now} reservationsEnabled sessionsById={new Map()}
         requestsById={new Map()} reservationsById={new Map([['r1', r]])} customerCallsById={new Map()} trayColors={new Map()}
-        reminderIds={new Set()} preorderReservationIds={new Set(hasFood ? ['r1'] : [])} busy={false} requestBusyId={null} requestError={null}
-        handlers={{
-          onOpenSession: vi.fn(), onOpenReservation: vi.fn(), onConfirmOrder: vi.fn(), onRejectOrder: vi.fn(), onDecideVoid: vi.fn(),
-          onResolveRequest: vi.fn(), onConfirmReservation: vi.fn(), onArriveReservation: vi.fn(),
-          onSnoozeReservation: vi.fn(), onResolveCustomerCall: vi.fn(), onPickReservationFood: canPick ? vi.fn() : undefined,
-        }} />,
+        reminderIds={new Set()} preorderCounts={new Map([['r1', dishCount]])} busy={false} requestBusyId={null} requestError={null}
+        handlers={handlers()} />,
     )
   }
+  const card = (status: ReservationStatus, hasFood = false, canPick = true) => {
+    const r = reservation(status)
+    const [item] = buildWorkQueue({ sessions: [], requests: [], reservations: [r], reservationBars: new Map(), customerCalls: [], now })
+    return renderToStaticMarkup(
+      <ReservationCard item={item as Extract<WorkItem, { kind: 'reservation' }>} reservation={r} dishCount={hasFood ? 2 : 0}
+        snoozable busy={false} handlers={handlers(canPick)} defaultOpen
+        call={{ taskId: 'c1', reservationId: 'r1', customerName: 'Anh Nam', customerPhone: '0900000000', partySize: 4, arrivalAt: r.arrivalAt, dueAt: r.arrivalAt, createdAt: r.createdAt }} />,
+    )
+  }
+  it('lúc đầu gọn: giờ, tên, bàn, số món và một nút; phần còn lại giấu', () => {
+    const html = collapsed('confirmed', 3)
+    for (const text of ['17:10', 'Anh Nam', '4 khách', 'Bàn 4', 'Còn 10 phút', '3 món', 'Khách đã đến', 'aria-expanded="false"']) expect(html).toContain(text)
+    for (const text of ['Sửa món', 'Chi tiết', 'Hoãn nhắc']) expect(html).not.toContain(text)
+    expect(collapsed('confirmed')).toContain('chưa chọn món')
+    expect(collapsed('pending')).toContain('Xác nhận')
+  })
+  it('mở ra: gọi nhắc, chi tiết, hoãn nhắc', () => {
+    for (const text of ['Gọi nhắc khách', '0900000000', 'Đã gọi', 'Không gọi được', 'Chi tiết', '+10 phút']) expect(card('confirmed')).toContain(text)
+  })
   it('confirmed: Chọn món; đã có món: Sửa món', () => {
     expect(card('confirmed')).toContain('Chọn món')
     expect(card('confirmed', true)).toContain('Sửa món')

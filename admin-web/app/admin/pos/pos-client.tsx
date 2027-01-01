@@ -5,9 +5,9 @@
 // Logic dữ liệu / thao tác giữ nguyên của POS cũ: cùng server action, cùng watcher realtime, cùng chuông.
 
 import { printDocument } from '@/lib/print/print-document'
-import { confirmAndPrint, decideAndPrint, printAddedItems, printQuantityCut, printVoidSlip, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
+import { confirmAndPrint, decideAndPrint, paidBillFailure, printAddedItems, printPaidBill, printQuantityCut, printVoidSlip, quantitySlipFailure, reprintRequest, voidSlipFailure } from './print-actions'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Bell, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check, Layers, ListTodo, TriangleAlert, UserPlus, UserRound, Volume2, X, Zap } from 'lucide-react'
+import { ArrowLeftRight, Bell, BellRing, CalendarClock, CalendarDays, CalendarPlus, Check, Layers, ListTodo, ReceiptText, TriangleAlert, UserPlus, UserRound, Volume2, X, Zap } from 'lucide-react'
 import { TableStateLegend } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { Banner, Skeleton, SkeletonList } from '@/components/ui/feedback'
@@ -53,7 +53,7 @@ import { serviceRequestSession } from '@/lib/service-request-queue'
 import { bellIds, buildWorkQueue, type WorkFilter } from '@/lib/pos-work-queue'
 import { watchOpenSessions } from '@/lib/open-sessions-watch'
 import { watchStoreChanges } from '@/lib/store-changes'
-import { ExpiredDebtBar, ExpiredSessions } from './expired-sessions'
+import { expiredDebtSummary, ExpiredSessions } from './expired-sessions'
 import { actionError, applyReloadError, type CashierError } from '@/lib/cashier-error-state'
 import { BILL_EDIT_CONNECTION_ERROR, saveBillEdit, type BillEditResult } from '@/lib/pos-bill-history'
 import { UNSURE_CLOSED_BANNER, type AddItemsResult } from '@/lib/pos-add-items'
@@ -259,6 +259,8 @@ export default function PosClient({
   const [gridStatus, setGridStatus] = useState<GridStatus>('all')
   const [gridQuery, setGridQuery] = useState('')
   const [workOpen, setWorkOpen] = useState(false)
+  // Danh sách bàn hết hạn chưa thu: bình thường chỉ một dòng, bấm chip "Chưa thu" hoặc dòng đó mới xổ ra.
+  const [debtOpen, setDebtOpen] = useState(false)
   const [volumeOpen, setVolumeOpen] = useState(false)
   const [workFilter, setWorkFilter] = useState<WorkFilter>('all')
   const serviceRequests = useServiceRequests(storeId, initialRequests, initialRequestError)
@@ -552,8 +554,9 @@ export default function PosClient({
   const onPay = async (list: OpenTableSession[], payment: PosPayment) => {
     setBusy(true)
     // Khách nợ chỉ gửi khi có dòng ghi nợ (buildCollectPayload); không có thì đúng 4 tham số như trước.
-    const { debtCustomer, ...rest } = payment
-    const out = await runCollect(() => collectTableBill({ sessionIds: list.map((s) => s.session_id), ...rest, ...buildCollectPayload(rest.lines, debtCustomer) }))
+    const { debtCustomer, printBill, ...rest } = payment
+    const sessionIds = list.map((s) => s.session_id)
+    const out = await runCollect(() => collectTableBill({ sessionIds, ...rest, ...buildCollectPayload(rest.lines, debtCustomer) }))
     if (out.kind !== 'done') {
       setBusy(false)
       reportActionError(out.error)
@@ -567,7 +570,13 @@ export default function PosClient({
     }
     // Gộp bill đã thu xong → tự thoát chế độ gộp, không bắt thu ngân bấm "Thoát gộp bill".
     setMergeMode(false)
+    // In chạy nền: máy in hỏng hay chậm không giữ màn thu tiền. "Đã thu từ trước" vẫn in, vì lần trước có thể mất
+    // mạng nên chưa kịp in; thừa một tờ còn hơn khách không có hoá đơn.
+    const printing = printBill ? printPaidBill(sessionIds, printDocument) : null
     await sauKhiXong(out.message ?? undefined)
+    const slipError = await printing
+    if (slipError) reportActionError(paidBillFailure(slipError))
+    else if (!out.message) toast({ tone: 'success', title: printBill ? 'Đã chốt bill, đang in hoá đơn' : 'Đã chốt bill' })
   }
 
   // Chuyển bàn: panel bill GIỮ NGUYÊN phiên (không dùng sauKhiXong vì nó bỏ chọn phiên).
@@ -1269,7 +1278,9 @@ export default function PosClient({
     [offlineWatch.outage, sessions],
   )
 
-  const chips: { key: string; label: string; count: number; tone: StatusTone; icon: ReactNode; filter: WorkFilter }[] = [
+  // Bàn hết hạn còn nợ: POS là lối thu DUY NHẤT nên luôn có chip ở mọi cách xem; không còn bàn nào thì chip tự ẩn.
+  const expiredDebt = expiredDebtSummary(sessions)
+  const chips: { key: string; label: string; count: number; tone: StatusTone; icon: ReactNode; filter: WorkFilter; debt?: boolean }[] = [
     { key: 'orders', label: 'Lượt món chờ duyệt', count: workItems.filter((i) => i.filter === 'orders').length, tone: 'success', icon: <BellRing />, filter: 'orders' },
     { key: 'calls', label: 'Gọi nhân viên', count: serviceRequests.requests.length, tone: 'info', icon: <Bell />, filter: 'calls' },
     ...(reservationsEnabled ? [
@@ -1277,6 +1288,7 @@ export default function PosClient({
       { key: 'late', label: 'Khách trễ / xung đột', count: timeline.summary.lateReservations + timeline.summary.conflicts, tone: 'critical' as const, icon: <TriangleAlert />, filter: 'booking' as const },
       { key: 'unassigned', label: 'Chưa xếp bàn', count: timeline.summary.unassignedReservations, tone: 'neutral' as const, icon: <CalendarClock />, filter: 'booking' as const },
     ] : []),
+    ...(expiredDebt ? [{ key: 'debt', label: 'Chưa thu', count: expiredDebt.count, tone: 'critical' as const, icon: <ReceiptText />, filter: 'all' as const, debt: true }] : []),
   ]
   const workTotal = workItems.length
   // Kiểu chuông "Báo liên tục": hết việc chờ thì im ngay, không đợi người chạm màn hình.
@@ -1425,7 +1437,7 @@ export default function PosClient({
               <button
                 key={c.key}
                 type="button"
-                onClick={() => openWork(c.filter)}
+                onClick={() => { openWork(c.filter); if (c.debt) setDebtOpen(true) }}
                 className={cn(
                   'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors [&>svg]:size-3.5',
                   active ? dark.chip : 'border-slate-700 text-slate-400 hover:text-slate-200',
@@ -1574,11 +1586,6 @@ export default function PosClient({
           {view === 'floor' && arrange && (
             <FloorArrange floor={floor} occupied={stateByTable} />
           )}
-          {/* Bố cục B: Việc cần xử lý là cột phải cố định (từ xl); dải đỏ nợ phiên hết hạn vẫn giữ riêng trên lưới
-              để thu ngân thấy ngay (POS là lối thu DUY NHẤT của phiên hết hạn). Không có thì không vẽ. */}
-          {clockNow !== null && view === 'floor' && !arrange && (
-            <ExpiredDebtBar sessions={sessions} onOpen={() => openWork()} />
-          )}
           {clockNow !== null && view === 'floor' && !arrange && (
             // Dưới xl bảng Ghép bàn trống là sheet đáy không chặn (cao tối đa 45dvh): chừa đáy để cuộn tới hàng ô cuối.
             <div className={cn('min-h-0 flex-1 overflow-auto px-4 py-3 md:px-5', panel === 'freeMerge' && 'pb-[45dvh] xl:pb-3')}>
@@ -1646,7 +1653,7 @@ export default function PosClient({
           </h2>
           <IconButton icon={<X />} label="Đóng" onClick={() => setWorkOpen(false)} className="xl:hidden" />
         </header>
-        <ExpiredSessions sessions={sessions} selectedSessionId={selectedSessionId} onOpen={(id) => selectSession(id, false)} />
+        <ExpiredSessions sessions={sessions} selectedSessionId={selectedSessionId} open={debtOpen} onToggle={() => setDebtOpen((v) => !v)} onOpen={(id) => selectSession(id, false)} />
         <WorkQueue
           items={workItems}
           filter={workFilter}
@@ -1659,7 +1666,7 @@ export default function PosClient({
           customerCallsById={customerCallsById}
           trayColors={trayColors}
           reminderIds={reminderIds}
-          preorderReservationIds={new Set(preorders.filter((p) => p.orderStatus !== 'cancelled').map((p) => p.reservationId))}
+          preorderCounts={new Map(preorders.filter((p) => p.orderStatus !== 'cancelled').map((p) => [p.reservationId, p.currentSnapshot.items.length]))}
           busy={busy || reminderBusy || customerCallBusy}
           requestBusyId={serviceRequests.busyId}
           requestError={serviceRequests.error}

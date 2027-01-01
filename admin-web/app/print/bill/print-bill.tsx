@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import type { SessionsBill } from '@/lib/actions/table-session'
 import { parseBillTemplate, type BillTemplate } from '@/lib/bill-template'
 import { useAutoPrint } from '@/lib/print/use-auto-print'
 import type { BillQr } from '@/lib/bill-qr'
-import { BillBlockView, blockHasContent, type BillBlockContext } from './bill-blocks'
+import { BillBlockView, blockHasContent, PaidStamp, type BillBlockContext } from './bill-blocks'
 
 export { QR_PRINT_MM } from './bill-blocks'
 
@@ -81,6 +81,8 @@ export default function PrintBill({
   const ctx: BillBlockContext = { bill, template: mau, qr, testMode, data: { sessions: phien, nhieuMam, soMon, giamGia, tienHang, nhanGiam } }
   // Lọc khối rỗng TRƯỚC khi vẽ: vạch ngang phụ thuộc khối nào thật sự đứng đầu tờ.
   const khoi = mau.blocks.filter((b) => blockHasContent(b, ctx))
+  // Dấu đã thu nằm ngay dưới chữ HOÁ ĐƠN; quán tắt tiêu đề thì nằm trên cụm món.
+  const coTieuDe = khoi.some((b) => b.id === 'title')
 
   return (
     <>
@@ -126,7 +128,13 @@ export default function PrintBill({
       )}
 
       <div className="bill">
-        {khoi.map((b, i) => <BillBlockView key={b.id} block={b} first={i === 0} ctx={ctx} />)}
+        {khoi.map((b, i) => (
+          <Fragment key={b.id}>
+            {!coTieuDe && b.id === 'core' && <PaidStamp bill={bill} testMode={testMode} />}
+            <BillBlockView block={b} first={i === 0} ctx={ctx} />
+            {b.id === 'title' && <PaidStamp bill={bill} testMode={testMode} />}
+          </Fragment>
+        ))}
 
         <hr />
         {/* Quảng bá MEVO, luôn ở cuối, không thuộc mẫu: dòng giới thiệu + website (không in logo — anh Tú bỏ 2026-10-12). */}

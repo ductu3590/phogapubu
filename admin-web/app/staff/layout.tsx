@@ -5,6 +5,7 @@ import StaffNav from './staff-nav'
 import BellStyleSync from '@/components/bell-style-sync'
 import RealNamePrompt from '@/components/real-name-prompt'
 import RevisitRefresh from '@/components/revisit-refresh'
+import StaffPreordersProvider from './preorders-provider'
 import ServiceCallBar from './service-call-bar'
 import { listOpenServiceRequests } from '@/lib/actions/service-requests'
 
@@ -15,14 +16,16 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const supabase = await createClient()
   // Email lấy lại từ lần kiểm phiên ở trên (cùng request) — không gọi getUser thêm một chặng mạng (2026-11-16).
   const user = { email: await signedInEmail() }
-  const [{ data: store }, requests] = await Promise.all([
+  const [{ data: store }, requests, { data: workflow }] = await Promise.all([
     supabase.from('stores').select('name, bell_style').eq('id', operator.storeId).single(),
     listOpenServiceRequests(),
+    supabase.rpc('get_public_store_workflow', { p_store_id: operator.storeId }),
   ])
 
   return (
     // App-shell: cao đúng viewport (dvh chuẩn cho mobile), chỉ vùng nội dung cuộn — không để
     // trang tự dài ra gây scroll thừa/khoảng trống.
+    <StaffPreordersProvider storeId={operator.storeId} enabled={(workflow as { reservations_enabled?: boolean } | null)?.reservations_enabled === true}>
     <div className="flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden bg-background">
       <BellStyleSync style={store?.bell_style as string | undefined} />
       <RevisitRefresh />
@@ -49,5 +52,6 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       />
       <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
     </div>
+    </StaffPreordersProvider>
   )
 }

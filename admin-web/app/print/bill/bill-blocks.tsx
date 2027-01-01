@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import type { SessionsBill } from '@/lib/actions/table-session'
 import type { BillQr } from '@/lib/bill-qr'
 import { DEFAULT_BILL_FOOTER, type BillBlock, type BillSize, type BillTemplate } from '@/lib/bill-template'
-import { paymentRows } from '@/lib/collect-payment'
+import { paidStamp, paymentRows } from '@/lib/collect-payment'
 import VietQrCode from '@/components/vietqr-code'
 
 // Từng khối của hoá đơn 80mm. Thứ tự, vạch ngang và số tiền do print-bill.tsx quyết; ở đây chỉ vẽ.
@@ -33,6 +33,14 @@ const gio = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit',
   })
+
+/** Khung "ĐÃ THANH TOÁN" / "GHI NỢ …": khách và thu ngân phân biệt được với tờ tạm tính. Không thuộc mẫu, quán không tắt được. */
+export function PaidStamp({ bill, testMode }: { bill: SessionsBill; testMode: boolean }) {
+  const text = testMode ? null : paidStamp(bill.payments)
+  return text && (
+    <div style={{ margin: '6px 0', border: '2px solid #000', padding: '3px 6px', textAlign: 'center', fontSize: 15, fontWeight: 700 }}>{text}</div>
+  )
+}
 
 const kieu = (b: BillBlock): CSSProperties => ({
   textAlign: b.align === 'spread' ? undefined : b.align,

@@ -14,12 +14,16 @@ describe('PrintBill (PA-5)', () => {
     const bill = { ...buildTestBill(store, now), payments: [{ instrument: 'cash' as const, amount: 400_000 }, { instrument: 'bank' as const, amount: 600_000 }], cash_given: 500_000, change_amount: 100_000 }
     const html = renderToStaticMarkup(<PrintBill bill={bill} />)
     for (const t of ['Tiền mặt', 'Chuyển khoản', 'Khách đưa', 'Tiền thối', '600.000']) expect(html).toContain(t)
+    expect(html.indexOf('ĐÃ THANH TOÁN')).toBeGreaterThan(html.indexOf('HOÁ ĐƠN'))
+    expect(html.indexOf('ĐÃ THANH TOÁN')).toBeLessThan(html.indexOf('Món mẫu 1'))
+    expect(renderToStaticMarkup(<PrintBill bill={bill} testMode />)).not.toContain('ĐÃ THANH TOÁN')
   })
 
   it('mig 112a — bill chưa thu: không có dòng khoản', () => {
     const html = renderToStaticMarkup(<PrintBill bill={buildTestBill(store, now)} />)
     expect(html).not.toContain('Khách đưa')
     expect(html).not.toContain('Tiền thối')
+    expect(html).not.toContain('ĐÃ THANH TOÁN')
   })
 
   it('hoá đơn thường: tiêu đề HOÁ ĐƠN, có lời cảm ơn, in địa chỉ', () => {
@@ -239,7 +243,8 @@ describe('hoá đơn in — công nợ (mig 123)', () => {
   it('bill có nợ: dòng "Ghi nợ — Cty Hoà Bình" kèm số tiền', () => {
     const bill = { ...buildTestBill(store, now), payments: [{ instrument: 'cash' as const, amount: 100_000 }, { instrument: 'debt' as const, amount: 200_000 }], debt_customer_name: 'Cty Hoà Bình' }
     const html = renderToStaticMarkup(<PrintBill bill={bill} />)
-    for (const t of ['Ghi nợ — Cty Hoà Bình', '200.000']) expect(html).toContain(t)
+    for (const t of ['Ghi nợ — Cty Hoà Bình', '200.000', 'GHI NỢ 200.000đ']) expect(html).toContain(t)
+    expect(html).not.toContain('ĐÃ THANH TOÁN')
   })
 })
 
@@ -276,6 +281,7 @@ describe('hoá đơn vẽ theo mẫu', () => {
     }
     daThu.sessions[0].discount = 20_000
     const thu = ve(template, { bill: daThu })
+    expect(thu).toContain('ĐÃ THANH TOÁN')
     const dongTien: [string, string][] = [
       ['Tổng tiền hàng', '200.000'], ['Giảm giá', '-20.000'], ['Khách cần trả', '180.000đ'],
       ['Tiền mặt', '130.000'], ['Chuyển khoản', '50.000'], ['Khách đưa', '150.000'], ['Tiền thối', '20.000'],

@@ -99,16 +99,16 @@ describe('PaymentView', () => {
     expect(html).toContain('Kết hợp')
     expect(html).toContain('Ghi nợ')
     expect(html).not.toContain('id="debt-search"') // chưa chọn Ghi nợ thì chưa có ô chọn khách
-    expect(html).toContain('Xác nhận đã nhận 155.000đ')
+    expect(html).toContain('Đã nhận 155.000đ &amp; in hoá đơn')
   })
 
-  it('fix round 1: nút thu bill 0đ giữ chữ thường (không "Xác nhận ghi nợ")', () => {
-    expect(view({ goods: 0, total: 0 })).toContain('Xác nhận đã nhận 0đ')
+  it('fix round 1: nút thu bill 0đ giữ chữ thường (không "Ghi nợ")', () => {
+    expect(view({ goods: 0, total: 0 })).toContain('Đã nhận 0đ')
   })
   it('bill 0đ (tặng hết món): nút thu vẫn bấm được', () => {
     const html = view({ goods: 0, total: 0 })
     // Lớp tailwind có chữ "disabled:" nên dò thuộc tính disabled="" chứ không dò chữ "disabled"
-    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>(?:(?!<\/button>).)*Xác nhận đã nhận 0đ/)
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>(?:(?!<\/button>).)*Đã nhận 0đ/)
   })
 
   it('bình thường → có nút Thêm giảm giá, không có ghi chú', () => {

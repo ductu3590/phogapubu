@@ -166,7 +166,7 @@ describe('PaymentView gộp món', () => {
     const html = pay([one, two])
     expect(html).toContain('Còn 2 món đang xin huỷ')
     // Chuyển khoản / tiền mặt đủ: nút thu giống hệt lúc không có yêu cầu chờ.
-    const payButton = (text: string) => text.match(/<button[^>]*>(?:(?!<\/button>)[^])*Xác nhận(?:(?!<\/button>)[^])*<\/button>/)?.[0]
+    const payButton = (text: string) => text.match(/<button[^>]*>(?:(?!<\/button>)[^])*Đã nhận(?:(?!<\/button>)[^])*<\/button>/)?.[0]
     expect(payButton(html)).toBeDefined()
     expect(payButton(html)).not.toContain('disabled=""')
   })

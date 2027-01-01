@@ -189,7 +189,17 @@ export function debtRestBoxes(input: {
 }
 
 
-/** Chữ nút thu ở màn Thanh toán: Ghi nợ cả bill (có tiền) → "Xác nhận ghi nợ"; bill 0đ / phương thức khác → chữ thường. */
-export function payButtonLabel(method: PayMethod, total: number): string {
-  return method === 'debt' && total > 0 ? `Xác nhận ghi nợ ${formatVND(total)}` : `Xác nhận đã nhận ${formatVND(total)}`
+/** Chữ nút thu ở màn Thanh toán: Ghi nợ cả bill (có tiền) → "Ghi nợ"; bill 0đ / phương thức khác → "Đã nhận". Nói rõ có in hay không. */
+export function payButtonLabel(method: PayMethod, total: number, print: boolean): string {
+  return `${method === 'debt' && total > 0 ? 'Ghi nợ' : 'Đã nhận'} ${formatVND(total)}${print ? ' & in hoá đơn' : ', không in'}`
+}
+
+/**
+ * Dấu đóng trên hoá đơn của bill đã thu. Có phần ghi nợ thì ghi số nợ, không bao giờ ghi "đã thanh toán".
+ * Chưa thu, hoặc thu trước mig 112a (server không có khoản nào) → null, không đóng dấu.
+ */
+export function paidStamp(payments: PaymentLine[] | undefined): string | null {
+  if (!payments || payments.length === 0) return null
+  const debt = payments.filter((p) => p.instrument === 'debt').reduce((n, p) => n + p.amount, 0)
+  return debt > 0 ? `GHI NỢ ${formatVND(debt)}` : 'ĐÃ THANH TOÁN'
 }

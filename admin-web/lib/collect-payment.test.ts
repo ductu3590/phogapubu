@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankPartOf, buildCollectPayload, debtRestBoxes, payButtonLabel, buildPaymentLines, cashGivenError, cashPartOf, debtPartOf, fillOtherSide, INSTRUMENT_LABELS, parsePaymentLines, paymentDraft, paymentRows } from './collect-payment'
+import { bankPartOf, buildCollectPayload, debtRestBoxes, paidStamp, payButtonLabel, buildPaymentLines, cashGivenError, cashPartOf, debtPartOf, fillOtherSide, INSTRUMENT_LABELS, parsePaymentLines, paymentDraft, paymentRows } from './collect-payment'
 
 describe('fillOtherSide', () => {
   it('gõ một ô, ô kia là phần còn lại, không âm', () => {
@@ -180,8 +180,15 @@ describe('debtRestBoxes — bật / tắt "Ghi nợ phần còn lại" (fix roun
   })
 })
 
-it('payButtonLabel: Ghi nợ có tiền → "Xác nhận ghi nợ"; bill 0đ hoặc phương thức khác → chữ thường', () => {
-  expect(payButtonLabel('debt', 350_000)).toBe('Xác nhận ghi nợ 350.000đ')
-  expect(payButtonLabel('debt', 0)).toBe('Xác nhận đã nhận 0đ')
-  expect(payButtonLabel('mixed', 1_000)).toBe('Xác nhận đã nhận 1.000đ')
+it('payButtonLabel: Ghi nợ có tiền → "Ghi nợ"; bill 0đ hoặc phương thức khác → "Đã nhận"; nói rõ có in hay không', () => {
+  expect(payButtonLabel('debt', 350_000, true)).toBe('Ghi nợ 350.000đ & in hoá đơn')
+  expect(payButtonLabel('debt', 0, true)).toBe('Đã nhận 0đ & in hoá đơn')
+  expect(payButtonLabel('mixed', 1_000, false)).toBe('Đã nhận 1.000đ, không in')
+})
+
+it('paidStamp: chưa thu → không dấu; có ghi nợ → số nợ, không bao giờ "đã thanh toán"', () => {
+  expect(paidStamp(undefined)).toBeNull()
+  expect(paidStamp([])).toBeNull()
+  expect(paidStamp([{ instrument: 'cash', amount: 400_000 }, { instrument: 'bank', amount: 600_000 }])).toBe('ĐÃ THANH TOÁN')
+  expect(paidStamp([{ instrument: 'cash', amount: 100_000 }, { instrument: 'debt', amount: 200_000 }])).toBe('GHI NỢ 200.000đ')
 })
