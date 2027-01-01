@@ -29,12 +29,15 @@ BEGIN
     UPDATE reservations SET status='cancelled_by_store' WHERE store_id=q AND customer_name=r.ten AND status='confirmed';
     INSERT INTO reservations(id,store_id,status,customer_name,customer_phone,party_size,arrival_at,note,client_request_id,customer_token_hash,minimum_advance_minutes,booking_horizon_days,slot_interval_minutes,default_table_capacity,planning_hold_minutes,reservation_preorder_edit_cutoff_minutes)
     VALUES (rid,q,'confirmed',r.ten,'0900000000',r.khach,date_trunc('minute',now())+r.phut*interval '1 minute',r.ghi_chu,gen_random_uuid(),repeat('0',64),30,7,30,6,180,30);
-    INSERT INTO reservation_tables(reservation_id,table_id,store_id) SELECT rid,id,q FROM tables WHERE store_id=q AND table_number=ANY(r.ban);
+    INSERT INTO reservation_tables(reservation_id,table_id,store_id,hold_starts_at,hold_ends_at) SELECT rid,id,q,now()+(r.phut-60)*interval '1 minute',now()+(r.phut+180)*interval '1 minute' FROM tables WHERE store_id=q AND table_number=ANY(r.ban);
     PERFORM set_config('session_replication_role','origin',true);
     IF r.mon IS NOT NULL THEN
       rs := pos_save_reservation_preorder(rid,(SELECT jsonb_agg(jsonb_build_object('menu_item_id',mi.id,'quantity',(m->>1)::int,'note',m->2,'variant_id',NULL,'topping_ids','[]'::jsonb))
              FROM jsonb_array_elements(r.mon) m JOIN menu_items mi ON mi.store_id=q AND mi.name=m->>0),NULL,0,gen_random_uuid());
-      IF r.da_in THEN PERFORM request_reservation_preorder_print((rs->>'order_id')::uuid,'original'); END IF;
+      IF r.da_in THEN
+        PERFORM release_reservation_preorder((rs->>'order_id')::uuid,1,gen_random_uuid());
+        PERFORM request_reservation_preorder_print((rs->>'order_id')::uuid,1,'original',gen_random_uuid(),NULL);
+      END IF;
     END IF;
   END LOOP;
 

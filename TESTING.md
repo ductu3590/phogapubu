@@ -6,6 +6,7 @@
 
 ## Chờ test
 
+- ⏳ [Thu tiền tự in hoá đơn, báo đỏ gọn lại, nhân viên xem món đặt trước (trong Docker)](docs/testing/in-bill-bao-do/TEST.md) — chờ anh Tú test 1–7; mig 174 chưa áp prod, web chưa lên mevo.vn
 - ✅ [Phiếu món đặt trước: tên khách, bàn, giờ đến](docs/testing/dat-ban/PHIEU-DAT-TRUOC.md) — PASS hết 1–4 ngày 2026-12-30, mig 173 đã áp prod
 - ✅ [Lớp đọc mới Đợt 1 — POS và màn nhân viên (trong Docker)](docs/testing/lop-doc-moi/DOT-1.md) — PASS 2026-12-30; mig 170–171 đã áp prod 2026-12-30; link xem trước anh Tú PASS và duyệt lên mevo.vn 2026-12-30; các bước [lên production](docs/testing/lop-doc-moi/LEN-PRODUCTION.md)
 - ✅ [Yên Garden chỉnh sửa Đợt 4 — bàn đã bỏ, mẫu hoá đơn](docs/testing/yg-chinh-sua/DOT-4.md) — agent ✓ test web, test SQL, so ảnh hoá đơn, bài trình duyệt Bảo Lương; mig 168–169 đã áp prod 2026-12-29; anh Tú PASS Test 1–3 2026-12-30; PASS mẫu trong hộp Cài đặt 2026-12-30; PASS Test 5–6 (Cài đặt chung kiểu danh mục) 2026-12-30; đã lên mevo.vn 2026-12-30; PASS Test 4 (giấy) 2026-12-30
