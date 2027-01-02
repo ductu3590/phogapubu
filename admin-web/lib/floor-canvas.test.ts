@@ -59,10 +59,17 @@ describe('canvasFromAreas', () => {
 })
 
 describe('placeOnCanvas', () => {
-  it('khác khu vẫn chung một lưới: bàn trùng ô, chưa có chỗ, ngoài lưới vào ô trống đầu tiên', () => {
+  it('khác khu vẫn chung một lưới: bàn trùng ô, chưa có chỗ, ngoài lưới vào ô trống gần khu của nó', () => {
     const out = placeOnCanvas([t('A1', 'a', 0, 0), t('B1', 'b', 0, 0), t('C1', 'b', null, null), t('D1', 'a', 3, 200), t('E1', 'a', 11, 199)])
-    expect(at(out)).toEqual({ A1: [0, 0], B1: [1, 0], C1: [2, 0], D1: [3, 0], E1: [11, 199] })
+    expect(at(out)).toEqual({ A1: [0, 0], B1: [1, 0], C1: [2, 0], D1: [0, 1], E1: [11, 199] })
     expect(out.find(p => p.id === 'B1')!.area_id).toBe('b')
+  })
+  it('Yên Garden xếp theo cột: bàn mới đứng ngay dưới bàn cuối của cột đó', () => {
+    const out = at(placeOnCanvas([...YG, t('S35', 'S', null, null), t('S36', 'S', null, null), t('S16', 'S', null, null), t('N12', 'N', null, null), t('V4', 'V', null, null), t('T9', 'T', null, null)]))
+    expect([out.S35, out.S36, out.S16, out.N12, out.V4, out.T9]).toEqual([[5, 4], [5, 5], [3, 5], [2, 5], [0, 3], [7, 4]])
+  })
+  it('khu mới toanh: hàng mới dưới cùng, không lẫn vào khu khác', () => {
+    expect(at(placeOnCanvas([...YG, t('MV1', 'M', null, null), t('MV2', 'M', null, null)]))).toMatchObject({ MV1: [0, 6], MV2: [1, 6] })
   })
 })
 

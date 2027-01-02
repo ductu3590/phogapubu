@@ -52,9 +52,9 @@ export function parseFloorSnapshot(data: unknown): FloorSnapshot {
 
 // ─── Chỗ của bàn ────────────────────────────────────────────────────────────
 
-/** Mọi bàn chung một lưới. Bàn trùng ô, chưa có chỗ hoặc ngoài lưới vào ô trống đầu tiên; không bao giờ mất bàn. */
+/** Mọi bàn chung một lưới. Bàn trùng ô, chưa có chỗ hoặc ngoài lưới nối tiếp dãy trong khu của nó; không bao giờ mất bàn. */
 export function placeOnCanvas(tables: AreaTable[]): AreaPlacedTable[] {
-  return layoutTables(tables.map(t => (t.pos_y !== null && t.pos_y >= CANVAS_ROWS ? { ...t, pos_x: null, pos_y: null } : t)))
+  return layoutTables(tables.map(t => (t.pos_y !== null && t.pos_y >= CANVAS_ROWS ? { ...t, pos_x: null, pos_y: null } : t)), { rows: CANVAS_ROWS, newAreaBelow: true })
 }
 
 /** Kéo bàn sang ô (x, y); ô đã có bàn (kể cả khác khu) thì đổi chỗ. Khu của bàn không đổi. */
