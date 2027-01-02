@@ -17,9 +17,11 @@ BEGIN
   INSERT INTO mevo_operators(user_id,store_id,role,is_active,display_name) VALUES
     (chu,q,'store_owner',true,'Chủ quán mẫu'), ('20000000-0000-0000-0000-000000000010',q,'store_cashier',true,'Thu ngân mẫu')
   ON CONFLICT (user_id) DO NOTHING;
-  INSERT INTO store_workflow_settings(store_id,kitchen_release_policy,staff_order_release_policy,reservations_enabled,reservation_preorder_enabled,table_session_idle_timeout_minutes)
-    VALUES (q,'pos_confirmation','pos_confirmation',true,true,360)
-  ON CONFLICT (store_id) DO UPDATE SET reservations_enabled=true, reservation_preorder_enabled=true;
+  INSERT INTO store_workflow_settings(store_id,kitchen_release_policy,staff_order_release_policy,reservations_enabled,reservation_preorder_enabled,takeaway_enabled,shipping_enabled,table_session_idle_timeout_minutes)
+    VALUES (q,'pos_confirmation','pos_confirmation',true,true,false,false,360)
+  -- Dòng này có sẵn từ lúc tạo quán với mặc định khác, nên phải ghi đè cho khớp cài đặt thật của Yên Garden (không màn Bếp, không mang về / ship).
+  ON CONFLICT (store_id) DO UPDATE SET kitchen_release_policy='pos_confirmation', staff_order_release_policy='pos_confirmation',
+    reservations_enabled=true, reservation_preorder_enabled=true, takeaway_enabled=false, shipping_enabled=false;
 
   IF NOT EXISTS (SELECT 1 FROM table_areas WHERE store_id=q) THEN
     INSERT INTO table_areas(store_id,name,sort_order) VALUES (q,'VIP',0),(q,'Trong nhà',1),(q,'Sân trung tâm',2),(q,'Vườn thông',3);

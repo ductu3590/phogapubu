@@ -1,6 +1,6 @@
 # Thao tác bàn có hình, đổi bàn hai khách đặt, bàn mới đúng dãy — bài test Đợt 1 (trong Docker)
 
-**Trạng thái: chờ anh Tú test.** Chưa lên máy chủ thật. Migration 175 chưa áp lên máy chủ thật.
+**Trạng thái: anh Tú PASS 2027-01-02.** Chưa lên máy chủ thật. Migration 175 chưa áp lên máy chủ thật.
 Bản thử dùng quán giả "Quán mẫu kiểu Yên Garden", xếp bàn giống Yên Garden, bấm thoải mái.
 
 - Mở http://localhost:3055/admin/pos, đăng nhập `nguoi9@thu.test` (chủ quán) hoặc `nguoi10@thu.test` (thu ngân)
