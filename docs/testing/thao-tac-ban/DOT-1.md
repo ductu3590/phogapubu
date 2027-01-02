@@ -46,7 +46,6 @@ Muốn làm mới dữ liệu (bàn đang ngồi, khách đặt quanh giờ hi�
 1. Mở một khách đặt, mục **Đổi chỗ**, bấm **Chuyển bàn**, chọn bàn trống, xác nhận.
 
 Đạt: khách đặt sang bàn mới, giờ hẹn giữ nguyên.
-Ghi chú: khách hẹn còn xa hơn một tiếng thì bấm ô bàn là mở gọi món như trước nay; muốn mở khách đặt đó thì bấm tên khách ở **Timeline** hoặc **Hàng đợi việc cần xử lý**.
 
 ## Test 7 — Bàn mới đứng đúng dãy
 1. Đăng nhập chủ quán, thêm bàn **S37** khu Sân trung tâm, **T9** khu Vườn thông.
@@ -54,7 +53,17 @@ Ghi chú: khách hẹn còn xa hơn một tiếng thì bấm ô bàn là mở g�
 
 Đạt: bàn mới đứng ngay dưới bàn cuối của dãy đó (S37 dưới S36, T9 dưới T8), không nhảy sang khu khác; các bàn cũ không xê dịch.
 
-## Test 8 — Màn nhỏ
+## Test 8 — Bấm bàn đã đặt, khách còn lâu mới đến
+Làm mới dữ liệu trước (lệnh ở đầu trang) để S21, S22 còn hơn một tiếng mới tới giờ.
+1. Bấm **S22** (Anh Ba).
+2. Bấm **Chọn món**, chọn một món, bấm nút lưu.
+3. Bấm lại **S22**, bấm **Mở S22 cho khách khác**, chọn một món, bấm **Thêm, không in**.
+4. Bấm **S32** (bàn trống màu trắng).
+
+Đạt: bước 1 ra khung khách đặt của Anh Ba, không ra bảng gọi món. Bước 2 món nằm ở phần Món đặt trước, bàn vẫn màu cam. Bước 3 bảng gọi món có nhắc giờ Anh Ba đến, thêm xong S22 mới thành Đang phục vụ; Anh Ba vẫn còn đặt S21. Bước 4 ra bảng gọi món ngay như cũ.
+Ghi chú: còn dưới một tiếng thì nút Mở bàn cho khách khác không hiện nữa, vì bàn đã giữ cho khách đặt.
+
+## Test 9 — Màn nhỏ
 1. Thu hẹp cửa sổ trình duyệt (hoặc dùng máy tính bảng), làm lại Test 1.
 
 Đạt: bảng xem lại nằm dưới đáy, bàn vẫn thấy và bấm được ở phía trên.

@@ -35,6 +35,8 @@ export default function ReservationDetail({
   onPickFood,
   tableActionBlocked,
   onTableAction,
+  walkInTables = [],
+  onWalkIn,
 }: {
   reservation: ReservationRow
   bar: TimelineBar | undefined
@@ -56,6 +58,9 @@ export default function ReservationDetail({
   tableActionBlocked: Record<ReservationActionKind, string | null>
   /** Bắt đầu chuyển bàn / đổi bàn với khách khác. Không truyền = khách không thuộc diện đổi trên sơ đồ (vd hẹn ngày khác). */
   onTableAction?: (kind: ReservationActionKind, reservationId: string) => void
+  /** Bàn của khách này còn nhận được khách lẻ trước giờ hẹn (walkInTableIds). */
+  walkInTables?: { id: string; number: string }[]
+  onWalkIn?: (tableId: string) => void
 }) {
   const r = reservation
   const [cancelling, setCancelling] = useState(false)
@@ -146,6 +151,20 @@ export default function ReservationDetail({
         )}
 
         {onTableAction && <ReservationTableActions blocked={tableActionBlocked} busy={busy} onStart={(kind) => onTableAction(kind, r.reservationId)} />}
+
+        {onWalkIn && walkInTables.length > 0 && (
+          <section aria-label="Mở bàn cho khách khác">
+            <p className="font-semibold text-foreground">Mở bàn cho khách khác</p>
+            <p className="mt-1 text-[13px] text-muted">
+              {r.customerName} đến lúc {clock(new Date(r.arrivalAt).getTime())}. Khách lẻ ngồi trước được, nhớ báo khách trả bàn trước giờ đó.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {walkInTables.map((t) => (
+                <Button key={t.id} disabled={busy} onClick={() => onWalkIn(t.id)} className="min-h-11">Mở {t.number} cho khách khác</Button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {r.status === 'confirmed' && canSnooze && (
           <section aria-label="Khách đến trễ">

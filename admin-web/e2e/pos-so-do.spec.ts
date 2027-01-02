@@ -604,10 +604,10 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await expect(reservationPanel(page).getByRole('button', { name: 'Khách đã đến · mở mâm' })).toBeVisible()
   })
 
-  // Đặt bàn còn xa (chưa tới khung giữ bàn) → ô đã đổi màu, có giờ + tên khách (2026-12-28), nhưng vẫn gọi món được: bấm vào thì hộp gọi món có dòng vàng nhắc giờ khách đặt.
+  // Đặt bàn còn xa (chưa tới khung giữ bàn) → ô đã đổi màu, có giờ + tên khách (2026-12-28), bấm vào ra khung khách đặt (2027-01-02); nút "Mở … cho khách khác" mới ra hộp gọi món, có dòng vàng nhắc giờ khách đặt.
   // Chạy sau ~21:00 giờ VN bài này ĐỎ GIẢ: now+3h sang ngày mai, mà nhắc chỉ tính đặt bàn trong ngày. Anh Tú chốt
   // để nguyên, bỏ qua bài này khi chạy muộn (D-009, 2026-11-17).
-  test('bàn có đặt xa (now+3h): bấm ô → hộp gọi món có dòng nhắc "Bàn này có khách đặt lúc HH:mm"', async ({ page }, info) => {
+  test('bàn có đặt xa (now+3h): bấm ô → khung khách đặt → mở cho khách khác, hộp gọi món có dòng nhắc "Bàn này có khách đặt lúc HH:mm"', async ({ page }, info) => {
     requireReservations()
     await gotoPos(page)
     await openFloor(page)
@@ -628,6 +628,7 @@ test.describe('C + D. Ô bàn + bấm ô', () => {
     await expect(tile).toHaveAttribute('aria-label', `${table.name}: Đặt ${arrival.hhmm}, ${customer} · 2 khách`)
     await page.screenshot({ path: info.outputPath('ban-da-dat.png') })
     await tile.click()
+    await reservationPanel(page).getByRole('button', { name: `Mở ${table.name} cho khách khác` }).click()
     const sheet = openDialog(page, `${table.name} · Gọi món`)
     await expect(sheet).toBeVisible()
     await expect(sheet.getByRole('note')).toHaveText(`Bàn này có khách đặt lúc ${arrival.hhmm}. Vẫn mở bàn được, nhớ báo khách.`)

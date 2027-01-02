@@ -3,7 +3,7 @@ import type { OpenTableSession } from './actions/table-session'
 import type { ReservationRow } from './actions/reservations'
 import type { GridContext } from './pos-floor-grid'
 import type { TrayAssignment } from './tray-colors'
-import { gridTileAction, gridTileView } from './pos-grid-tile'
+import { gridTileAction, gridTileView, walkInTableIds } from './pos-grid-tile'
 
 const NOW = new Date('2026-11-17T12:30:00Z').getTime() // 19:30 giờ VN
 const sess = (o: Record<string, unknown> = {}) => ({
@@ -22,11 +22,22 @@ describe('gridTileView', () => {
     const v = gridTileView('t1', { ...empty, ...base })
     expect(v).toEqual({ visual: 'free', money: null, seated: null, trayIndex: null, pending: 0, heldAt: null, guest: null, note: null, calling: false })
   })
-  it('bàn đã đặt cho tối nay, chưa tới khung giữ: đã đổi màu, có giờ + tên khách; bấm vẫn gọi món được', () => {
+  it('bàn đã đặt cho tối nay, chưa tới khung giữ: đã đổi màu, có giờ + tên khách; bấm ra khung khách đặt, không mở gọi món', () => {
     const later = { ...empty, bookedByTable: new Map([['t1', held('r1', '2026-11-17T15:00:00Z')]]) }
     expect(gridTileView('t1', { ...later, ...base })).toMatchObject({ visual: 'booked', heldAt: '22:00', guest: { name: 'Anh Nam', count: 6 } })
     expect(gridTileAction('t1', { ctx: later, mode: 'normal', mergeMode: false, freeMerge: false, modifier: false, reservationBlocked: false }))
-      .toEqual({ kind: 'order-free', tableId: 't1' })
+      .toEqual({ kind: 'reservation', reservationId: 'r1' })
+  })
+  it('bàn nhận được khách lẻ trước giờ hẹn: bỏ bàn đang ngồi, đã vào khung giữ, hoặc có khách khác đến sớm hơn', () => {
+    const r = { ...held('r1', '2026-11-17T15:00:00Z'), tableIds: ['t1', 't2', 't3', 't4'] } as ReservationRow
+    const earlier = held('r0', '2026-11-17T14:00:00Z')
+    const ctx: GridContext = {
+      sessionByTable: new Map([['t2', sess()]]),
+      heldByTable: new Map([['t3', earlier]]),
+      bookedByTable: new Map([['t1', r], ['t2', r], ['t3', earlier], ['t4', earlier]]),
+    }
+    expect(walkInTableIds(r, ctx)).toEqual(['t1'])
+    expect(walkInTableIds(r, { ...empty, heldByTable: new Map([['t1', r]]), bookedByTable: new Map([['t1', r]]) })).toEqual([])
   })
   it('bàn đang giữ: visual booked, heldAt "19:30"', () => {
     const v = gridTileView('t1', { ...empty, ...base, bookedByTable: new Map([['t1', held('r1', '2026-11-17T12:30:00Z')]]) })

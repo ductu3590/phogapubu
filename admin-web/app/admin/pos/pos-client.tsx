@@ -105,7 +105,7 @@ import {
 } from '@/lib/pos-floor-grid'
 import { usesLanes } from '@/lib/floor-lanes'
 import { byTableName } from '@/lib/table-layout'
-import { gridTileAction, gridTileView } from '@/lib/pos-grid-tile'
+import { gridTileAction, walkInTableIds, gridTileView } from '@/lib/pos-grid-tile'
 import { POS_VIEW_LABEL, type PinnableView, type PosView } from '@/lib/pos-view-pref'
 import { clampZoom, readFloorZoom, writeFloorZoom } from '@/lib/floor-zoom'
 import { usePosView } from './use-pos-view'
@@ -1813,6 +1813,8 @@ export default function PosClient({
           }}
           // Khách đang xin điều chỉnh vẫn hiện mục Đổi chỗ (khoá, kèm lý do); khách hẹn ngày khác thì không.
           onTableAction={reservationCanMove({ ...selectedReservation, status: selectedReservation.status === 'change_requested' ? 'confirmed' : selectedReservation.status }, now) ? beginTableAction : undefined}
+          walkInTables={walkInTableIds(selectedReservation, gridCtx).flatMap((id) => freeTables.filter((t) => t.id === id).map((t) => ({ id, number: t.table_number })))}
+          onWalkIn={orderFreeTable}
         />
       )}
       {panel === 'freeMerge' && (

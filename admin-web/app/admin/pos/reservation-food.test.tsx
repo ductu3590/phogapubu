@@ -49,6 +49,18 @@ describe('Khung đặt bàn', () => {
     expect(html).not.toContain('Chọn món')
   })
 
+  it('khách còn lâu mới đến: có nút mở từng bàn cho khách khác kèm giờ hẹn; không còn bàn nào thì ẩn', () => {
+    const r = reservation('confirmed')
+    const html = (walkInTables: { id: string; number: string }[]) => renderToStaticMarkup(
+      <ReservationDetail reservation={r} bar={undefined} preorder={undefined} busy={false} canSnooze={false}
+        onClose={vi.fn()} onConfirm={vi.fn()} onArrive={vi.fn()} onSnooze={vi.fn()} onNoShow={vi.fn()} onCancel={vi.fn()}
+        tableActionBlocked={{ resMove: null, resSwap: null }} walkInTables={walkInTables} onWalkIn={vi.fn()} />,
+    )
+    const two = html([{ id: 't1', number: 'S21' }, { id: 't2', number: 'S22' }])
+    for (const text of ['Mở S21 cho khách khác', 'Mở S22 cho khách khác', 'đến lúc 17:10']) expect(two).toContain(text)
+    expect(html([])).not.toContain('cho khách khác')
+  })
+
   it('sửa sau khi đã in → phiếu điều chỉnh', () => {
     expect(detail('confirmed', preorder({ revision: 2, releasedRevision: 1 }))).toContain('in phiếu điều chỉnh')
   })

@@ -69,9 +69,17 @@ export function gridTileAction(
   if (session) return { kind: 'session', sessionId: session.session_id, additive: input.modifier || input.mergeMode }
   // Đang gộp bill: mâm chỉ gộp phiên đang mở, bấm bàn trống (kể cả bàn đang giữ) không làm gì.
   if (input.mergeMode) return { kind: 'none' }
-  const held = input.ctx.heldByTable.get(tableId)
-  if (held) return { kind: 'reservation', reservationId: held.reservationId }
+  // Ô tô màu "Đã đặt" thì luôn ra khung khách đặt, dù còn bao lâu: hai ô cùng màu không được bấm ra hai thứ khác nhau.
+  // Muốn nhận khách lẻ trước giờ hẹn thì bấm "Mở bàn cho khách khác" trong khung đó (walkInTableIds).
+  const booked = input.ctx.heldByTable.get(tableId) ?? input.ctx.bookedByTable.get(tableId)
+  if (booked) return { kind: 'reservation', reservationId: booked.reservationId }
   // Bàn trống: bấm thường = mở hộp gọi món; Ctrl/Cmd+bấm = vào chế độ Ghép bàn trống với bàn này.
   if (input.modifier) return { kind: 'pick-free', tableId, enterFreeMerge: true }
   return { kind: 'order-free', tableId }
+}
+
+/** Bàn của khách đặt này còn nhận được khách lẻ: chưa ai ngồi, chưa vào khung giữ 60 phút, không có khách đặt nào đến sớm hơn. */
+export function walkInTableIds(reservation: { reservationId: string; tableIds: string[] }, ctx: GridContext): string[] {
+  return reservation.tableIds.filter((id) =>
+    !ctx.sessionByTable.has(id) && !ctx.heldByTable.has(id) && ctx.bookedByTable.get(id)?.reservationId === reservation.reservationId)
 }

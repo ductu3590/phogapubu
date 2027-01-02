@@ -36,7 +36,8 @@ export function heldReservationByTable(reservations: ReservationRow[], now: numb
 
 /**
  * Bàn đã có khách đặt cho HÔM NAY (ngày giờ VN) — chỉ để tô màu, ghi giờ và tên khách trên ô, hiện ngay khi đặt xong
- * (anh Tú 2026-12-28). KHÔNG phải luật giữ bàn: trước giờ đến 60' vẫn mở bàn cho khách khác được (heldReservationByTable).
+ * (anh Tú 2026-12-28). KHÔNG phải luật giữ bàn: trước giờ đến 60' vẫn mở bàn cho khách khác được,
+ * từ nút trong khung khách đặt (heldReservationByTable, walkInTableIds).
  * Đặt cho ngày mai thì không tô, kẻo tối nay tưởng bàn đã có người giữ.
  */
 export function bookedReservationByTable(reservations: ReservationRow[], now: number): Map<string, ReservationRow> {
