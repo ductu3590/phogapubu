@@ -1,5 +1,5 @@
 -- Quán mẫu có sơ đồ xếp theo CỘT như Yên Garden (V / N / S / T), để thử chuyển, thêm, nhập, đổi bàn và bàn mới đúng dãy.
--- Mọi tên người đều là giả. Chủ quán nguoi9@thu.test, thu ngân nguoi10@thu.test, mật khẩu như dòng MK trong web.sh.
+-- Mọi tên người đều là giả. Chủ quán nguoi9@thu.test, thu ngân nguoi10@thu.test, nhân viên nguoi11@thu.test, mật khẩu như dòng MK trong web.sh.
 -- Chạy lại bất cứ lúc nào: dọn bàn đang ngồi + khách đặt của quán mẫu này rồi tạo mới quanh giờ hiện tại:
 --   docker exec -i -e PGPASSWORD=thu-tai-noi-bo mevo-tai-e-db psql -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q < scripts/thu-tai/du-lieu-thao-tac-ban.sql
 DO $$
@@ -12,10 +12,11 @@ DECLARE
 BEGIN
   INSERT INTO auth.users(instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,recovery_token,email_change,email_change_token_new)
     SELECT '00000000-0000-0000-0000-000000000000',('20000000-0000-0000-0000-0000000000'||lpad(g::text,2,'0'))::uuid,'authenticated','authenticated','nguoi'||g||'@thu.test',
-           extensions.crypt('thu-tai-1234',extensions.gen_salt('bf')),now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','' FROM generate_series(9,10) g
+           extensions.crypt('thu-tai-1234',extensions.gen_salt('bf')),now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','' FROM generate_series(9,11) g
   ON CONFLICT (id) DO NOTHING;
   INSERT INTO mevo_operators(user_id,store_id,role,is_active,display_name) VALUES
-    (chu,q,'store_owner',true,'Chủ quán mẫu'), ('20000000-0000-0000-0000-000000000010',q,'store_cashier',true,'Thu ngân mẫu')
+    (chu,q,'store_owner',true,'Chủ quán mẫu'), ('20000000-0000-0000-0000-000000000010',q,'store_cashier',true,'Thu ngân mẫu'),
+    ('20000000-0000-0000-0000-000000000011',q,'store_staff',true,'Nhân viên mẫu')
   ON CONFLICT (user_id) DO NOTHING;
   INSERT INTO store_workflow_settings(store_id,kitchen_release_policy,staff_order_release_policy,reservations_enabled,reservation_preorder_enabled,takeaway_enabled,shipping_enabled,table_session_idle_timeout_minutes)
     VALUES (q,'pos_confirmation','pos_confirmation',true,true,false,false,360)
