@@ -38,7 +38,7 @@ BEGIN
   PERFORM set_config('session_replication_role','replica',true);
   UPDATE orders SET status='cancelled' WHERE store_id=q AND status IN ('pending','confirmed');
   UPDATE session_tables SET is_open=false WHERE session_id IN (SELECT id FROM table_sessions WHERE store_id=q);
-  UPDATE table_sessions SET status='closed', closed_at=now(), close_reason='reset' WHERE store_id=q AND status='open';
+  UPDATE table_sessions SET status='closed', closed_at=now(), close_reason='staff_reset' WHERE store_id=q AND status='open';
   UPDATE reservation_tables SET released_at=now() WHERE store_id=q AND released_at IS NULL;
   UPDATE reservations SET status='cancelled_by_store' WHERE store_id=q AND status IN ('confirmed','pending','change_requested');
   PERFORM set_config('session_replication_role','origin',true);

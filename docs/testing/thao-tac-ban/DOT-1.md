@@ -1,0 +1,60 @@
+# Thao tác bàn có hình, đổi bàn hai khách đặt, bàn mới đúng dãy — bài test Đợt 1 (trong Docker)
+
+**Trạng thái: chờ anh Tú test.** Chưa lên máy chủ thật. Migration 175 chưa áp lên máy chủ thật.
+Bản thử dùng quán giả "Quán mẫu kiểu Yên Garden", xếp bàn giống Yên Garden, bấm thoải mái.
+
+- Mở http://localhost:3055/admin/pos, đăng nhập `nguoi9@thu.test` (chủ quán) hoặc `nguoi10@thu.test` (thu ngân)
+- Mật khẩu ghi ở dòng `MK=` trong `scripts/thu-tai/web.sh`
+- Bấm tab **Sơ đồ** trước khi bắt đầu
+
+Muốn làm mới dữ liệu (bàn đang ngồi, khách đặt quanh giờ hiện tại), chạy trong PowerShell rồi tải lại trang:
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" D:/Code/mevo/.claude/worktrees/in-bill-bao-do/scripts/thu-tai/lam-moi-ban.sh
+```
+
+## Test 1 — Chuyển bàn
+1. Bấm **S31** (Chú Vinh). Kéo cột phải xuống mục **Thao tác S31**.
+2. Bấm **Chuyển bàn**. Nhìn sơ đồ: bàn chọn được viền cam nét đứt, bàn không chọn được mờ đi.
+3. Bấm **S32**, xem hình ở cột phải, rồi bấm **Chuyển S31 sang S32**.
+
+Đạt: Chú Vinh ngồi S32, đủ món và tiền; S31 thành bàn trống; bill của S32 vẫn mở.
+
+## Test 2 — Huỷ giữa chừng
+1. Bấm **Chuyển bàn** ở một bàn, chọn một bàn trống, rồi bấm **Huỷ, quay lại** (làm lại lần nữa với phím Esc).
+
+Đạt: về đúng bill cũ, không bàn nào thay đổi.
+
+## Test 3 — Thêm bàn, rồi đổi riêng một bàn của mâm
+1. Ở bill Chú Vinh bấm **Thêm bàn**, chọn một bàn trống, xác nhận.
+2. Bấm **Chuyển bàn**: cột phải hỏi **Chuyển bàn nào?** Chọn "Chỉ …", bấm một bàn trống, xác nhận.
+
+Đạt: sau bước 1 khách ngồi hai bàn, một hoá đơn. Sau bước 2 chỉ bàn được chọn đổi, hoá đơn không đổi.
+
+## Test 4 — Nhập bàn
+1. Bấm **V1** (Anh Phúc, đang giảm 10%), bấm **Nhập bàn**, rồi bấm **T1** hoặc **T2**.
+2. Đọc dòng cảnh báo vàng, rồi xác nhận.
+
+Đạt: trước khi xác nhận có báo giảm giá của V1 sẽ bị bỏ; xong thì V1, T1, T2 chung một hoá đơn và màn mở đúng hoá đơn đó.
+
+## Test 5 — Hai khách đặt đổi bàn cho nhau
+1. Bấm **S34** (Chị Hoa). Ở mục **Đổi chỗ** bấm **Đổi với khách khác**.
+2. Bấm **S25** (Anh Nam), xem hai dòng đổi, rồi bấm **Đổi bàn cho nhau**.
+
+Đạt: Chị Hoa sang S25, Anh Nam sang S34; giờ hẹn và món đặt trước của Chị Hoa còn nguyên. Trước khi đổi có nhắc phiếu bếp của Chị Hoa đã in, cần in lại.
+
+## Test 6 — Chuyển khách đặt sang bàn trống
+1. Mở một khách đặt, mục **Đổi chỗ**, bấm **Chuyển bàn**, chọn bàn trống, xác nhận.
+
+Đạt: khách đặt sang bàn mới, giờ hẹn giữ nguyên.
+Ghi chú: khách hẹn còn xa hơn một tiếng thì bấm ô bàn là mở gọi món như trước nay; muốn mở khách đặt đó thì bấm tên khách ở **Timeline** hoặc **Hàng đợi việc cần xử lý**.
+
+## Test 7 — Bàn mới đứng đúng dãy
+1. Đăng nhập chủ quán, thêm bàn **S37** khu Sân trung tâm, **T9** khu Vườn thông.
+2. Về Sơ đồ.
+
+Đạt: bàn mới đứng ngay dưới bàn cuối của dãy đó (S37 dưới S36, T9 dưới T8), không nhảy sang khu khác; các bàn cũ không xê dịch.
+
+## Test 8 — Màn nhỏ
+1. Thu hẹp cửa sổ trình duyệt (hoặc dùng máy tính bảng), làm lại Test 1.
+
+Đạt: bảng xem lại nằm dưới đáy, bàn vẫn thấy và bấm được ở phía trên.
