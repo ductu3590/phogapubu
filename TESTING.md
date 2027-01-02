@@ -6,7 +6,7 @@
 
 ## Chờ test
 
-- ✅ [Yên Garden — Thao tác bàn có hình, đổi bàn hai khách đặt, bàn mới đúng dãy (Đợt 1)](docs/testing/thao-tac-ban/DOT-1.md) — PASS 2027-01-02 trong Docker; chưa lên mevo.vn, mig 175 chưa áp lên máy chủ thật
+- ✅ [Yên Garden — Thao tác bàn có hình, đổi bàn hai khách đặt, bàn mới đúng dãy (Đợt 1)](docs/testing/thao-tac-ban/DOT-1.md) — PASS 2027-01-02, anh Tú duyệt đưa lên mevo.vn; mig 175 đã áp lên máy chủ thật
 - ⏳ [Thu tiền tự in hoá đơn, báo đỏ gọn lại, nhân viên xem món đặt trước (trong Docker)](docs/testing/in-bill-bao-do/TEST.md) — Playwright đạt trong Docker; anh Tú duyệt đưa thẳng lên 2027-01-01, mig 174 đã áp prod; còn in thử giấy ở quán
 - ✅ [Phiếu món đặt trước: tên khách, bàn, giờ đến](docs/testing/dat-ban/PHIEU-DAT-TRUOC.md) — PASS hết 1–4 ngày 2026-12-30, mig 173 đã áp prod
 - ✅ [Lớp đọc mới Đợt 1 — POS và màn nhân viên (trong Docker)](docs/testing/lop-doc-moi/DOT-1.md) — PASS 2026-12-30; mig 170–171 đã áp prod 2026-12-30; link xem trước anh Tú PASS và duyệt lên mevo.vn 2026-12-30; các bước [lên production](docs/testing/lop-doc-moi/LEN-PRODUCTION.md)
