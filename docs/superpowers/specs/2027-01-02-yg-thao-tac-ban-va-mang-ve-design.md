@@ -1,7 +1,6 @@
 # Yên Garden: thao tác bàn, đổi bàn khách đặt, bàn mới đúng hàng, đơn mang về
 
-Ngày: 2027-01-02. Trạng thái: **chờ anh Tú duyệt qua ảnh** ở `docs/design/yen-garden/thao-tac-ban/`.
-Chưa viết code tính năng khi chưa duyệt.
+Ngày: 2027-01-02. Trạng thái: **anh Tú đã duyệt 2027-01-02** qua ảnh ở `docs/design/yen-garden/thao-tac-ban/`, giữ ô Chuyển bàn cho khách đặt.
 
 ## 1. Vì sao làm
 
@@ -66,9 +65,9 @@ Thay `OtherActions` và `MoveTableControl` trong `bill-panel.tsx`. Ảnh 1–5.
 
 Ảnh 6. Trong `reservation-detail.tsx` thêm mục **Đổi chỗ** với hai ô:
 - **Đổi với khách khác**: đúng yêu cầu của quán.
-- **Chuyển bàn** sang bàn trống: *đề xuất thêm của em*, dùng `reschedule_reservation` giữ nguyên giờ và số khách, lý do tự ghi "Thu ngân đổi bàn tại POS". Anh Tú bỏ thì bỏ ô này, không ảnh hưởng phần còn lại.
+- **Chuyển bàn** sang bàn trống: *đề xuất thêm của em, anh Tú đồng ý giữ*, dùng `reschedule_reservation` giữ nguyên giờ và số khách, lý do tự ghi "Thu ngân đổi bàn tại POS".
 
-Điều kiện: đặt bàn `confirmed`, chưa có phiên. Khách đang có yêu cầu điều chỉnh chưa xử lý (`change_requested` trên UI) thì khoá cả hai ô, ghi "Xử lý yêu cầu điều chỉnh trước", vì `reschedule_reservation` sẽ xoá yêu cầu đó.
+Điều kiện: đặt bàn `confirmed`, chưa có phiên, hẹn **trong hôm nay** (sơ đồ chỉ hiện khách đặt hôm nay; ngày khác vẫn đổi ở trang Đặt bàn). Một bàn có nhiều khách đặt trong ngày thì cột phải cho chọn đổi với ai. Khách đang có yêu cầu điều chỉnh chưa xử lý (`change_requested` trên UI) thì khoá cả hai ô, ghi "Xử lý yêu cầu điều chỉnh trước", vì `reschedule_reservation` sẽ xoá yêu cầu đó.
 
 **RPC `swap_reservation_tables(p_reservation_a uuid, p_reservation_b uuid)`**, file riêng `175_swap_reservation_tables.sql`:
 1. Từ chối hai id trùng nhau. Khoá hai đặt bàn theo thứ tự id tăng dần.
@@ -87,12 +86,15 @@ Server action trả `{ ok, error }`, sau đó làm mới POS. Máy nhân viên �
 
 Ảnh 7. Nguyên nhân: `addTable` / `addTablesBulk` không lưu toạ độ và `layoutTables` nhét bàn chưa có chỗ vào ô trống **đầu tiên từ góc trên trái**, trên mặt sàn chung là lẫn sang khu khác. Nguyên nhân này suy từ code, chưa đối chiếu sơ đồ thật của quán.
 
-Sửa vòng 2 của `layoutTables`; thứ tự ưu tiên cho một bàn chưa có chỗ:
-1. Tìm bàn cùng khu, cùng tiền tố chữ, số lớn nhất nhưng nhỏ hơn nó (S34 → S33). Lấy ô trống đầu tiên bên phải trên cùng hàng, không nhảy qua bàn của khu khác.
-2. Hàng đó hết chỗ: ô trống gần khu nhất (khoảng cách nhỏ nhất tới một bàn cùng khu; bằng nhau thì hàng dưới trước, rồi bên trái).
-3. Khu chưa có bàn nào đã xếp: trên mặt sàn chung bắt đầu hàng mới dưới bàn thấp nhất; lưới theo khu thì giữ cách cũ.
+Sơ đồ Yên Garden xếp theo **cột dọc** (S11–S15 đi xuống, rồi S21–S25…, xem `YG` trong `floor-canvas.test.ts`), nên "đúng hàng" là nối tiếp theo **chiều của dãy**, không phải luôn sang phải.
 
-Bàn mới xếp lần lượt theo tên nên thêm S34–S36 một lượt sẽ đứng liền nhau. Bàn **đã có toạ độ không bị dời**; bàn đã lưu sai chỗ thì quán kéo lại một lần ở Xếp bàn. Không được vượt `CANVAS_ROWS`; hết chỗ thì về ô trống đầu tiên, không bao giờ mất bàn.
+Sửa vòng 2 của `layoutTables`; thứ tự ưu tiên cho một bàn chưa có chỗ:
+1. Chiều của dãy = chiều gặp nhiều hơn giữa các bàn số liền nhau, cùng khu, cùng tiền tố chữ (S11→S12 đi xuống: dọc; sang phải: ngang). Chưa đoán được thì ngang.
+2. Từ bàn cùng khu, cùng tiền tố, số lớn nhất nhưng nhỏ hơn nó (S35 → S34), đi theo chiều dãy tới ô trống đầu tiên. Gặp bàn khu khác hoặc hết lưới thì dừng.
+3. Không được thì ô trống gần khu nhất; bằng nhau thì ưu tiên ô nối tiếp theo chiều dãy, rồi chiều kia, rồi trên và trái trước.
+4. Khu chưa có bàn nào đã xếp: trên mặt sàn chung bắt đầu hàng mới dưới bàn thấp nhất; lưới theo khu thì giữ cách cũ.
+
+Bàn mới xếp lần lượt theo tên nên thêm S35–S36 một lượt sẽ đứng liền nhau. Bàn **đã có toạ độ không bị dời**; bàn đã lưu sai chỗ thì quán kéo lại một lần ở Xếp bàn. Không được vượt `CANVAS_ROWS`; hết chỗ thì về ô trống đầu tiên, không bao giờ mất bàn.
 
 ## 6. Đơn mang về (Đợt 2, thiết kế chi tiết lại khi bắt đầu)
 
