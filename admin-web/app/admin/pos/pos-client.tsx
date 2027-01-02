@@ -820,7 +820,8 @@ export default function PosClient({
     setMergeMode(false)
     setPickedTableIds(new Set())
     setWorkOpen(false)
-    // Đang lọc trạng thái / tìm bàn thì bàn đích có thể bị giấu.
+    // Đang lọc khu / trạng thái / tìm bàn thì bàn đích có thể bị giấu (màn nhỏ còn ẩn luôn hàng lọc).
+    setGridArea(ALL_AREAS)
     setGridStatus('all')
     setGridQuery('')
     setTableActionError(null)
@@ -1453,7 +1454,7 @@ export default function PosClient({
         />
 
         {actionView && (
-          <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/30 bg-primary-light px-4 py-2 md:px-5">
+          <div role="status" className="max-xl:hidden flex flex-wrap items-center justify-between gap-2 border-b border-primary/30 bg-primary-light px-4 py-2 md:px-5">
             <p className="text-sm font-medium text-primary">{actionView.sourceGone ? actionView.title : actionView.hint}</p>
             <Button disabled={busy} onClick={endTableAction} className="min-h-9 md:min-h-9">Huỷ</Button>
           </div>
@@ -1533,7 +1534,8 @@ export default function PosClient({
         )}
 
         {/* Đổi cách xem + lọc khu vực + chú giải — bản Stitch P01. Chưa hydrate (view null) → khung chờ, không nháy Timeline. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2 md:px-5">
+        {/* Màn nhỏ đang thao tác bàn: ẩn hàng này để nhường chỗ cho các bàn (bảng dưới đáy đã chiếm gần nửa màn). */}
+        <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2 md:px-5', tableAction && 'max-xl:hidden')}>
           {view === null ? (
             <Skeleton className="h-11 w-72" />
           ) : (

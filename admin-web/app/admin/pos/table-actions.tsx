@@ -18,7 +18,7 @@ export function TableBox({ kind, label, className }: { kind: TableBoxKind; label
     <span
       className={cn(
         'inline-grid shrink-0 place-items-center border-2 font-bold',
-        label === undefined ? 'h-7 w-8 rounded-md' : 'min-h-14 min-w-20 max-w-full rounded-xl px-2 py-1 text-center text-lg leading-6 break-words',
+        label === undefined ? 'h-6 w-7 rounded-md' : 'min-h-14 min-w-20 max-w-full rounded-xl px-2 py-1 text-center text-lg leading-6 break-words',
         kind === 'busy' && 'border-emerald-600 bg-emerald-50 text-emerald-700',
         kind === 'booked' && 'border-orange-500 bg-orange-50 text-orange-700',
         kind === 'free' && 'border-dashed border-slate-400 bg-white text-slate-600',
@@ -34,7 +34,7 @@ const sign = 'size-4 shrink-0 text-orange-600'
 const PICTURE: Record<TableActionKind, ReactNode> = {
   move: <><TableBox kind="free" /><ArrowRight className={sign} strokeWidth={2.5} /><TableBox kind="busy" /></>,
   add: <><TableBox kind="busy" /><Plus className={sign} strokeWidth={2.5} /><TableBox kind="free" /></>,
-  join: <><TableBox kind="busy" /><ArrowRight className={sign} strokeWidth={2.5} /><span className="flex -space-x-3"><TableBox kind="busy" /><TableBox kind="busy" /></span></>,
+  join: <><TableBox kind="busy" /><ArrowRight className={sign} strokeWidth={2.5} /><span className="flex -space-x-2.5"><TableBox kind="busy" /><TableBox kind="busy" /></span></>,
   resMove: <><TableBox kind="free" /><ArrowRight className={sign} strokeWidth={2.5} /><TableBox kind="booked" /></>,
   resSwap: <><TableBox kind="booked" /><ArrowLeftRight className={sign} strokeWidth={2.5} /><TableBox kind="booked" /></>,
 }

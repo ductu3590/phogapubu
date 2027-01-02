@@ -27,10 +27,10 @@ const BAND = 'absolute inset-x-0 top-0 flex h-[22px] items-center border-b borde
 export type TilePick = { state: 'ok' | 'off' | 'from' | 'chosen'; label?: string }
 
 const PICK_CLASS: Record<TilePick['state'], string> = {
-  ok: 'cursor-pointer outline-2 outline-offset-1 outline-orange-500 outline-dashed hover:brightness-95',
+  ok: 'cursor-pointer outline-2 -outline-offset-2 outline-orange-500 outline-dashed hover:brightness-95',
   off: 'cursor-not-allowed opacity-35',
-  from: 'cursor-default outline-[3px] outline-slate-900',
-  chosen: 'cursor-pointer outline-[3px] outline-orange-600',
+  from: 'cursor-default outline-[3px] -outline-offset-1 outline-slate-900',
+  chosen: 'cursor-pointer outline-[3px] -outline-offset-1 outline-orange-600',
 }
 // Nhãn chữ chỉ hiện khi ô đủ rộng cho cả tên bàn; hẹp hơn thì còn viền (bàn đã chọn thêm dấu tích).
 const PICK_TEXT = '@max-[184px]:hidden'
@@ -113,9 +113,9 @@ export default function GridTile({
       disabled={pick ? pick.state === 'off' || pick.state === 'from' : disabledReason !== null}
       aria-pressed={pick ? (pick.state === 'ok' || pick.state === 'chosen' ? pick.state === 'chosen' : undefined) : selectMode && disabledReason === null ? picked : undefined}
       aria-label={
-        disabledReason
+        disabledReason && !pick
           ? `${name}: ${disabledReason}`
-          : `${name}: ${statusText}${guestText ? `, ${guestText}` : ''}${view.calling ? ', đang gọi nhân viên' : ''}${note ? `, ghi chú: ${note}` : ''}`
+          : `${name}: ${statusText}${guestText ? `, ${guestText}` : ''}${view.calling ? ', đang gọi nhân viên' : ''}${note ? `, ghi chú: ${note}` : ''}${pick?.label ? `, ${pick.label.toLowerCase()}` : ''}`
       }
       title={disabledReason ?? (guestText || note ? [name, statusText, guestText, note && `Ghi chú: ${note}`].filter(Boolean).join(' · ') : name)}
       onClick={onClick}
@@ -126,7 +126,7 @@ export default function GridTile({
         '@container relative flex h-[120px] w-full flex-col justify-between overflow-hidden rounded-xl border px-2 pt-[26px] pb-1.5 text-left transition-colors',
         nen,
         tray?.color.bar,
-        pick ? PICK_CLASS[pick.state] : [vien, disabledReason ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:brightness-95'],
+        pick ? cn('transition-none', PICK_CLASS[pick.state]) : [vien, disabledReason ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:brightness-95'],
       )}
     >
       {/* aria-hidden vì aria-label của nút đã đủ. Tên dài thì cắt; biểu tượng ghi chú luôn ở góc phải dải. */}
