@@ -10,13 +10,15 @@ import type { ReservationRow } from '@/lib/actions/reservations'
 import type { ReservationPreorderRow } from '@/lib/actions/reservation-preorders'
 import { snapshotLineTotal } from '@/lib/reservation-preorder-draft'
 import { clock, type TimelineBar } from '@/lib/pos-timeline'
+import type { ReservationActionKind } from '@/lib/table-action'
+import { ReservationTableActions } from './table-actions'
 import { phoneHref } from '../reservations/reservation-ui'
 
 const dong = (n: number) => n.toLocaleString('vi-VN') + 'đ'
 
 // "Tiếp nhận khách" (bản Stitch P02): bấm thanh đặt bàn trên Timeline → panel này ở cột phải.
 // Chỉ gọi lại các hàm đặt bàn đang chạy (xác nhận & chọn bàn, khách đã đến, hoãn nhắc, báo vắng, huỷ).
-// Đổi giờ / đổi bàn của đặt bàn đã xác nhận vẫn ở trang Đặt bàn (cần lý do + chọn lại bàn).
+// Đổi bàn của khách hẹn hôm nay làm ngay trên Sơ đồ (mục Đổi chỗ); đổi giờ hoặc khách ngày khác vẫn ở trang Đặt bàn.
 export default function ReservationDetail({
   reservation,
   bar,
@@ -31,6 +33,8 @@ export default function ReservationDetail({
   onCancel,
   onPrintPreorder,
   onPickFood,
+  tableActionBlocked,
+  onTableAction,
 }: {
   reservation: ReservationRow
   bar: TimelineBar | undefined
@@ -48,6 +52,10 @@ export default function ReservationDetail({
   onPrintPreorder?: (row: ReservationPreorderRow, reason?: string) => Promise<{ ok: boolean }>
   /** Mở hộp chọn món đặt trước (chỉ quán trả sau mới truyền). */
   onPickFood?: (reservationId: string) => void
+  /** Vì sao chưa đổi chỗ được (null = được). */
+  tableActionBlocked: Record<ReservationActionKind, string | null>
+  /** Bắt đầu chuyển bàn / đổi bàn với khách khác. Không truyền = khách không thuộc diện đổi trên sơ đồ (vd hẹn ngày khác). */
+  onTableAction?: (kind: ReservationActionKind, reservationId: string) => void
 }) {
   const r = reservation
   const [cancelling, setCancelling] = useState(false)
@@ -103,7 +111,7 @@ export default function ReservationDetail({
 
         {bar?.conflict && (
           <p className="rounded-lg border border-critical-border bg-critical-bg px-3 py-2 text-critical">
-            Bàn giữ cho khách này vẫn còn khách khác ngồi. Mời khách cũ thanh toán, hoặc đổi bàn ở trang Đặt bàn.
+            Bàn giữ cho khách này vẫn còn khách khác ngồi. Mời khách cũ thanh toán, hoặc chuyển khách này sang bàn khác.
           </p>
         )}
 
@@ -136,6 +144,8 @@ export default function ReservationDetail({
             )}
           </section>
         )}
+
+        {onTableAction && <ReservationTableActions blocked={tableActionBlocked} busy={busy} onStart={(kind) => onTableAction(kind, r.reservationId)} />}
 
         {r.status === 'confirmed' && canSnooze && (
           <section aria-label="Khách đến trễ">

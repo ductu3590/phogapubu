@@ -16,7 +16,7 @@ import type { TrayAssignment } from '@/lib/tray-colors'
 import { cn } from '@/lib/utils'
 import FloorCanvas from './floor-canvas'
 import FloorLanes from './floor-lanes'
-import GridTile from './grid-tile'
+import GridTile, { type TilePick } from './grid-tile'
 
 const STATUS_ORDER: GridStatus[] = ['all', 'busy', 'free', 'pending', 'booked']
 
@@ -109,6 +109,7 @@ export default function FloorGrid({
   reservationTableIds,
   selectMode = false,
   disabledReason,
+  pickOf,
   onTile,
 }: {
   groups: GridGroup[]
@@ -128,6 +129,8 @@ export default function FloorGrid({
   /** Chế độ Ghép bàn trống: ô chọn được là nút bật/tắt (aria-pressed). */
   selectMode?: boolean
   disabledReason: (tableId: string) => string | null
+  /** Đang thao tác bàn (chuyển / thêm / nhập / đổi): vai của từng ô. Không truyền = bình thường. */
+  pickOf?: (tableId: string) => TilePick
   onTile: (tableId: string, modifier: boolean) => void
 }) {
   const isPhone = useIsPhone()
@@ -153,6 +156,7 @@ export default function FloorGrid({
         reservationSelected={reservationMode && reservationTableIds.has(table.id)}
         disabledReason={disabledReason(table.id)}
         selectMode={selectMode}
+        pick={pickOf?.(table.id) ?? null}
         onClick={e => onTile(table.id, e.ctrlKey || e.metaKey)}
       />
     )

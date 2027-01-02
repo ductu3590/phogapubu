@@ -59,10 +59,10 @@ function renderQueue(createdAt: string): string {
 // Render tĩnh luôn ở tab 'bill' mặc định: nhãn hiện trong hộp "Có N lượt món đang chờ duyệt!".
 function renderBill(createdAt: string): string {
   return renderToStaticMarkup(
-    <PosBillPanel loadDebtCustomers={async () => ({ ok: true, customers: [] })} selected={sessionAt(createdAt)} picked={[]} freeTables={[]} moveTargets={[]} moveAreas={[]} onMoveTable={vi.fn()} onMoveTray={vi.fn()} otherSessions={[]} trayColors={new Map()} busy={false}
+    <PosBillPanel loadDebtCustomers={async () => ({ ok: true, customers: [] })} selected={sessionAt(createdAt)} picked={[]} tableActionBlocked={{ move: null, add: null, join: null }} onTableAction={vi.fn()} trayColors={new Map()} busy={false}
       now={now}
-      onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()} onAddTable={vi.fn()}
-      onMergeInto={vi.fn()} onReleaseHost={vi.fn()} onConfirmOrder={vi.fn()} onRejectOrder={vi.fn()}
+      onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()}
+      onReleaseHost={vi.fn()} onConfirmOrder={vi.fn()} onRejectOrder={vi.fn()}
       onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()} onSetItemQuantity={async () => ({ ok: true })} onRestoreOrderItem={vi.fn()} onSetDiscount={async () => ({ ok: true })} onClearPick={vi.fn()} onEditInfo={vi.fn()}
       onDismiss={vi.fn()} preorders={[]} onPrintPreorder={async () => ({ ok: true })} />,
   )

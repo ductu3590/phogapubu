@@ -32,7 +32,7 @@ const preorder = (over: Partial<ReservationPreorderRow> = {}): ReservationPreord
 const detail = (status: ReservationStatus, row?: ReservationPreorderRow) => renderToStaticMarkup(
   <ReservationDetail reservation={reservation(status)} bar={undefined} preorder={row} busy={false} canSnooze={false}
     onClose={vi.fn()} onConfirm={vi.fn()} onArrive={vi.fn()} onSnooze={vi.fn()} onNoShow={vi.fn()} onCancel={vi.fn()}
-    onPrintPreorder={async () => ({ ok: true })} onPickFood={vi.fn()} />,
+    onPrintPreorder={async () => ({ ok: true })} onPickFood={vi.fn()} tableActionBlocked={{ resMove: null, resSwap: null }} />,
 )
 
 describe('Khung đặt bàn', () => {

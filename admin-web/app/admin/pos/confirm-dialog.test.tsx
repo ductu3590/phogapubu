@@ -1,41 +1,7 @@
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { OpenTableSession } from '@/lib/actions/table-session'
-import PosBillPanel from './bill-panel'
 import ConfirmDialog from './confirm-dialog'
-
-const base: OpenTableSession = {
-  session_id: 's1',
-  table_id: 't6',
-  table_number: 'Bàn 6, Bàn 7',
-  tables: [{ id: 't6', table_number: 'Bàn 6' }, { id: 't7', table_number: 'Bàn 7' }],
-  is_open_ordering: true,
-  status: 'open',
-  close_reason: null,
-  opened_at: new Date().toISOString(),
-  opened_by: 'staff',
-  last_activity_at: new Date().toISOString(),
-  has_host: false,
-  needs_review: false,
-  order_count: 0,
-  total: 0,
-  unpaid_total: 0,
-  cooking_count: 0,
-  idle_timeout_minutes: 360,
-  orders: [],
-}
-
-function panel(session: OpenTableSession) {
-  return renderToStaticMarkup(
-    <PosBillPanel now={Date.now()} loadDebtCustomers={async () => ({ ok: true, customers: [] })} selected={session} picked={[]} freeTables={[]} moveTargets={[{ id: 't9', table_number: 'Bàn 9', area_id: null, laterReservationAt: null }]} moveAreas={[]}
-      onMoveTable={vi.fn()} onMoveTray={vi.fn()} otherSessions={[]} trayColors={new Map()} busy={false}
-      onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()} onAddTable={vi.fn()}
-      onMergeInto={vi.fn()} onReleaseHost={vi.fn()} onConfirmOrder={vi.fn()} onRejectOrder={vi.fn()}
-      onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()} onSetItemQuantity={async () => ({ ok: true })} onRestoreOrderItem={vi.fn()} onSetDiscount={async () => ({ ok: true })} onClearPick={vi.fn()} onEditInfo={vi.fn()}
-      onDismiss={vi.fn()} preorders={[]} onPrintPreorder={async () => ({ ok: true })} />,
-  )
-}
 
 describe('ConfirmDialog', () => {
   it('hiện tiêu đề, mô tả, nút Huỷ và nút xác nhận', () => {
@@ -103,19 +69,5 @@ describe('ConfirmDialog khi đang xử lý', () => {
     confirmBtn.props.onClick()
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onConfirm).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('MoveTableControl theo số bàn của phiên', () => {
-  it('mâm nhiều bàn có hai lựa chọn Đổi một bàn / Chuyển cả mâm sang một bàn', () => {
-    const html = panel(base)
-    expect(html).toContain('Đổi một bàn')
-    expect(html).toContain('Chuyển cả mâm sang một bàn')
-  })
-
-  it('phiên một bàn giữ nguyên, không hiện lựa chọn mới', () => {
-    const html = panel({ ...base, table_number: 'Bàn 6', tables: [base.tables[0]] })
-    expect(html).not.toContain('Chuyển cả mâm sang một bàn')
-    expect(html).toContain('Chuyển sang bàn trống')
   })
 })

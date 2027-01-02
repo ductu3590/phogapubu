@@ -22,19 +22,19 @@ import { tableVisualState } from '@/lib/table-status'
 import type { TrayAssignment } from '@/lib/tray-colors'
 import { Button, IconButton } from '@/components/ui/button'
 import { Banner, EmptyState } from '@/components/ui/feedback'
-import { Input, Select } from '@/components/ui/field'
+import { Input } from '@/components/ui/field'
 import { Dialog } from '@/components/ui/dialog'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import { cn } from '@/lib/utils'
 import { filterBillLines, groupBillLines, lineAmount, type BillLot } from '@/lib/bill-lines'
 import { pendingVoidCount } from '@/lib/void-request'
 import { billHistory, rejectReasonLabel, tableCalls, type BillEditResult, type CallDecision } from '@/lib/pos-bill-history'
-import type { MoveTarget } from '@/lib/table-move'
-import { groupTablesByArea, type StaffArea } from '@/lib/staff-area-groups'
+import type { SessionActionKind } from '@/lib/table-action'
 import DiscountDialog from './discount-dialog'
 import VoidReasonDialog from './void-reason-dialog'
 import { useBillEdit } from './use-bill-edit'
 import BillLines, { BillSearch } from './bill-lines'
+import { SessionTableActions } from './table-actions'
 import { buildBillQr, paymentQrAmount } from '@/lib/bill-qr'
 import type { BankAccountFields } from '@/lib/vietqr'
 import PaymentMethodFields from './payment-method-fields'
@@ -77,21 +77,15 @@ export type PosBillPanelProps = {
   loadDebtCustomers: LoadDebtCustomers
   selected: OpenTableSession | null
   picked: OpenTableSession[]
-  freeTables: { id: string; table_number: string }[]
-  otherSessions: OpenTableSession[]
   trayColors: Map<string, TrayAssignment>
   busy: boolean
   onPay: (list: OpenTableSession[], payment: PosPayment) => void
   onPrint: (list: OpenTableSession[]) => void
   onReset: (s: OpenTableSession) => void
-  onAddTable: (sessionId: string, tableId: string) => void
-  /** Bàn trống chuyển được tới (đã loại bàn trong khung giữ đặt trước) + khu để nhóm danh sách. */
-  moveTargets: MoveTarget[]
-  moveAreas: StaffArea[]
-  onMoveTable: (sessionId: string, fromTableId: string, toTableId: string) => void
-  /** Chuyển CẢ mâm (mọi bàn của phiên) sang một bàn trống (mig 106). */
-  onMoveTray: (sessionId: string, toTableId: string) => void
-  onMergeInto: (sessionId: string, targetSessionId: string) => void
+  /** Vì sao chưa bấm được Chuyển / Thêm / Nhập bàn (null = bấm được). */
+  tableActionBlocked: Record<SessionActionKind, string | null>
+  /** Bắt đầu một thao tác bàn; chọn bàn đích làm trên Sơ đồ. */
+  onTableAction: (kind: SessionActionKind, sessionId: string) => void
   onReleaseHost: (sessionId: string) => void
   /** Mở hộp sửa tên khách + ghi chú (mig 159). Hộp do trang giữ để bill đóng giữa chừng không mất chữ đang gõ. */
   onEditInfo: (s: OpenTableSession) => void
@@ -681,115 +675,20 @@ export function QtyDialogButtons({ cut, ready, sending, busy, onSubmit }: {
 
 const QTY_REASONS = ['Khách gọi nhầm', 'Nhân viên bấm nhầm', 'Khách gọi thêm', 'Bếp báo hết bớt phần']
 
-function OtherActions({ list, freeTables, otherSessions, busy, onReset, onAddTable, onMergeInto, onReleaseHost, onClearPick, picked, moveTargets, moveAreas, onMoveTable, onMoveTray }: PosBillPanelProps & { list: OpenTableSession[] }) {
+function OtherActions({ list, busy, onReset, onReleaseHost, onClearPick, picked, tableActionBlocked, onTableAction }: PosBillPanelProps & { list: OpenTableSession[] }) {
   if (list.length > 1) {
     return picked.length > 0 ? <Button variant="ghost" onClick={onClearPick} className="mt-3 w-full">Bỏ chọn {picked.length} mâm</Button> : null
   }
   const s = list[0]
   return (
-    <details className="mt-4 rounded-xl border border-slate-200 p-3">
-      <summary className="cursor-pointer text-sm font-semibold text-slate-700">Thao tác khác</summary>
-      <MoveTableControl session={s} targets={moveTargets} areas={moveAreas} busy={busy} onMove={onMoveTable} onMoveTray={onMoveTray} />
-      <label className="mt-3 block text-[13px] text-slate-500" htmlFor="pos-bill-add-table">Thêm bàn trống vào mâm này</label>
-      <div className="mt-1">
-        <Select id="pos-bill-add-table" disabled={busy || freeTables.length === 0} defaultValue=""
-          onChange={(e) => { const v = e.target.value; e.target.value = ''; if (v) onAddTable(s.session_id, v) }}>
-          <option value="">— chọn bàn trống —</option>
-          {freeTables.map((t) => <option key={t.id} value={t.id}>{t.table_number}</option>)}
-        </Select>
-      </div>
-      <label className="mt-3 block text-[13px] text-slate-500" htmlFor="pos-bill-merge-into">Nhập bàn này vào một mâm khác (gộp cả đơn)</label>
-      <div className="mt-1">
-        <Select id="pos-bill-merge-into" disabled={busy || otherSessions.length === 0} defaultValue=""
-          onChange={(e) => { const v = e.target.value; e.target.value = ''; if (v) onMergeInto(s.session_id, v) }}>
-          <option value="">— chọn mâm đích —</option>
-          {otherSessions.map((o) => <option key={o.session_id} value={o.session_id}>{o.table_number}</option>)}
-        </Select>
-      </div>
-      <Button onClick={() => onReleaseHost(s.session_id)} disabled={busy} className="mt-3 w-full">Nhả quyền gọi món (khách hết pin / đổi máy)</Button>
-      <Button variant="danger" onClick={() => onReset(s)} disabled={busy} className="mt-2 w-full" title="Huỷ đơn chưa nấu và chưa thu tiền, đóng phiên">
-        Bỏ bàn (không thu tiền)
-      </Button>
-    </details>
-  )
-}
-
-/** Chuyển bàn. Phiên 1 bàn: chọn bàn đích. Mâm nhiều bàn: chọn "Đổi một bàn" (chọn bàn cần đổi rồi bàn đích,
- *  đổi từng bàn một) hoặc "Chuyển cả mâm sang một bàn" (mọi bàn của mâm dồn vào MỘT bàn trống). */
-function MoveTableControl({ session, targets, areas, busy, onMove, onMoveTray }: {
-  session: OpenTableSession
-  targets: MoveTarget[]
-  areas: StaffArea[]
-  busy: boolean
-  onMove: (sessionId: string, fromTableId: string, toTableId: string) => void
-  onMoveTray: (sessionId: string, toTableId: string) => void
-}) {
-  const [fromId, setFromId] = useState('')
-  const [mode, setMode] = useState<'one' | 'tray'>('one')
-  const multi = session.tables.length > 1
-  const tray = multi && mode === 'tray'
-  // Sau khi chuyển, bàn vừa đổi không còn trong mâm → bỏ lựa chọn cũ, không để lại id lạc.
-  const from = multi ? (session.tables.some((t) => t.id === fromId) ? fromId : '') : session.tables[0]?.id ?? session.table_id
-  const groups = groupTablesByArea(targets, areas)
-  const needFrom = multi && !tray && !from
-  return (
-    <div>
-      {multi && (
-        <div role="radiogroup" aria-label="Cách chuyển bàn" className="mt-3 grid grid-cols-2 gap-1.5">
-          {([['one', 'Đổi một bàn'], ['tray', 'Chuyển cả mâm sang một bàn']] as const).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              disabled={busy}
-              onClick={() => setMode(value)}
-              className={cn(
-                'min-h-10 cursor-pointer rounded-lg border px-2 py-1.5 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-60',
-                mode === value ? 'border-orange-600 bg-orange-50 text-orange-700' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {multi && !tray && (
-        <>
-          <label className="mt-3 block text-[13px] text-slate-500" htmlFor="pos-bill-move-from">Bàn cần đổi</label>
-          <div className="mt-1">
-            <Select id="pos-bill-move-from" disabled={busy} value={from} onChange={(e) => setFromId(e.target.value)}>
-              <option value="">— chọn bàn trong mâm —</option>
-              {session.tables.map((t) => <option key={t.id} value={t.id}>{t.table_number}</option>)}
-            </Select>
-          </div>
-        </>
-      )}
-      <label className="mt-3 block text-[13px] text-slate-500" htmlFor="pos-bill-move-to">
-        {tray ? `Chuyển cả mâm (${session.table_number}) sang bàn trống` : 'Chuyển sang bàn trống'}
-      </label>
-      <div className="mt-1">
-        <Select id="pos-bill-move-to" disabled={busy || needFrom || targets.length === 0} defaultValue=""
-          onChange={(e) => {
-            const v = e.target.value
-            e.target.value = ''
-            if (!v) return
-            if (tray) onMoveTray(session.session_id, v)
-            else if (from) onMove(session.session_id, from, v)
-          }}>
-          <option value="">{needFrom ? '— chọn bàn cần đổi trước —' : targets.length === 0 ? '— không còn bàn trống —' : '— chọn bàn đích —'}</option>
-          {groups.map((g) => (
-            <optgroup key={g.area?.id ?? 'none'} label={g.area?.name ?? (areas.length > 0 ? 'Chưa phân khu' : 'Bàn trống')}>
-              {g.tables.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.table_number}{t.laterReservationAt ? ` · có khách đặt lúc ${gio(t.laterReservationAt)}` : ''}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </Select>
-      </div>
-    </div>
+    <SessionTableActions
+      session={s}
+      blocked={tableActionBlocked}
+      busy={busy}
+      onStart={(kind) => onTableAction(kind, s.session_id)}
+      onReleaseHost={() => onReleaseHost(s.session_id)}
+      onReset={() => onReset(s)}
+    />
   )
 }
 
@@ -1108,7 +1007,7 @@ export function FreeMergePanel({ tables, busy, onCreate, onExit }: {
  * Khung cột phải, đầu nền tối như bản Stitch. Từ xl: cột 400px cạnh Timeline (X đưa về Việc cần xử lý).
  * Dưới xl: sheet đáy có nền mờ. Tổng + nút thu ở footer đứng yên, phần món cuộn.
  */
-function Khung({ icon, tieuDe, badge, moTa, lead, right, headerExtra, top, footer, onDismiss, closeLabel = 'Đóng bill', ariaLabel = 'Bill', nonModal = false, children }: {
+export function Khung({ icon, tieuDe, badge, moTa, lead, right, headerExtra, top, footer, onDismiss, closeLabel = 'Đóng bill', ariaLabel = 'Bill', nonModal = false, children }: {
   icon?: ReactNode
   tieuDe: string
   badge?: ReactNode
@@ -1122,7 +1021,7 @@ function Khung({ icon, tieuDe, badge, moTa, lead, right, headerExtra, top, foote
   onDismiss: () => void
   closeLabel?: string
   ariaLabel?: string
-  /** Dưới xl: không nền mờ chặn màn, sheet thấp gọn — lưới phía trên vẫn bấm được (chỉ bảng Ghép bàn trống). */
+  /** Dưới xl: không nền mờ chặn màn, sheet thấp gọn — lưới phía trên vẫn bấm được (bảng Ghép bàn trống, thao tác bàn). */
   nonModal?: boolean
   children: ReactNode
 }) {

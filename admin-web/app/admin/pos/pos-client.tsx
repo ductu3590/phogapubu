@@ -47,7 +47,8 @@ import BellVolumeControl from '@/components/bell-volume-control'
 import { PosLockButton } from '@/components/pos-lock'
 import type { FloorSnapshot } from '@/lib/area-layout'
 import { assignTrayColors, type TrayAssignment } from '@/lib/tray-colors'
-import { laterReservationDialog, moveTargets as buildMoveTargets } from '@/lib/table-move'
+import { moveTargets as buildMoveTargets } from '@/lib/table-move'
+import { actionBlocked, pickTable, reservationCanMove, tableActionView, type TableAction, type TableActionKind } from '@/lib/table-action'
 import type { ServiceRequestRow } from '@/lib/actions/service-requests'
 import { serviceRequestSession } from '@/lib/service-request-queue'
 import { bellIds, buildWorkQueue, type WorkFilter } from '@/lib/pos-work-queue'
@@ -63,7 +64,9 @@ import {
   confirmReservation,
   createManualReservation,
   markReservationNoShow,
+  rescheduleReservation,
   snoozeReservationReminders,
+  swapReservationTables,
   type ReservationRow,
 } from '@/lib/actions/reservations'
 import { RESERVATION_RELOAD_MS, watchReservationQueue } from '@/lib/reservation-queue-watcher'
@@ -134,6 +137,7 @@ import { dismissPrintJobs, markPrintedInBrowser, retryPrintJob } from '@/lib/act
 import { useServiceRequests } from './use-service-requests'
 import WorkQueue from './work-queue'
 import PosBillPanel, { FreeMergePanel, type PosPayment } from './bill-panel'
+import TableActionPanel from './table-action-panel'
 import SessionInfoDialog from './session-info-dialog'
 import ConfirmDialog from './confirm-dialog'
 import { useCashShift } from './use-cash-shift'
@@ -300,6 +304,12 @@ export default function PosClient({
   // và expected_revision phải là bản người dùng đã nhìn thấy (máy khác sửa xen thì server từ chối).
   const [foodPick, setFoodPick] = useState<null | { reservation: ReservationRow; preorder: ReservationPreorderRow | undefined }>(null)
   const [reservationPick, setReservationPick] = useState<ReservationTablePick | null>(null)
+  // Đang chuyển / thêm / nhập / đổi bàn: bấm bàn đích trên Sơ đồ rồi xác nhận ở cột phải (lib/table-action.ts).
+  const [tableAction, setTableAction] = useState<TableAction | null>(null)
+  const [tableActionError, setTableActionError] = useState<string | null>(null)
+  const sendingTableActionRef = useRef(false)
+  // Đang bấm chọn bàn trên Sơ đồ cho một việc khác: mọi lối vào bill, gộp, ghép, xếp bàn đều khoá.
+  const pickingTable = reservationPick !== null || tableAction !== null
   const [reminderBusy, setReminderBusy] = useState(false)
   const [reminderAudioUnlocked, setReminderAudioUnlocked] = useState(false)
   const [customerCalls, setCustomerCalls] = useState(initialCustomerCalls)
@@ -465,7 +475,12 @@ export default function PosClient({
   // (bảng bàn trống, ghép mâm, viền ô) dùng tập này — pickedTableIds thô có thể còn bàn vừa có khách qua QR.
   const effectivePicked = useMemo(() => effectivePickedTables(pickedTableIds, freeTableIds, heldByTable), [pickedTableIds, freeTableIds, heldByTable])
 
-  // Bàn đích của "Chuyển sang bàn trống": bàn trống, trừ bàn đang trong khung giữ cho khách đặt trước.
+  const tableActionData = useMemo(() => ({
+    sessions, reservations, tables: placed, now,
+    printedReservationIds: new Set(preorders.filter((p) => p.orderStatus !== 'cancelled' && p.releasedRevision > 0 && !p.needsPrint).map((p) => p.reservationId)),
+  }), [sessions, reservations, placed, now, preorders])
+  const actionView = useMemo(() => tableAction && tableActionView(tableAction, tableActionData), [tableAction, tableActionData])
+  // Bàn trống ngoài khung giữ cho khách đặt, kèm giờ khách đặt muộn hơn trong ngày (nhắc trong hộp gọi món).
   const moveTargets = useMemo(() => buildMoveTargets(freeTables, reservations, now), [freeTables, reservations, now])
 
   const timeWindow = useMemo(() => timelineWindow(servingHours, now), [servingHours, now])
@@ -578,39 +593,6 @@ export default function PosClient({
     if (slipError) reportActionError(paidBillFailure(slipError))
     else if (!out.message) toast({ tone: 'success', title: printBill ? 'Đã chốt bill, đang in hoá đơn' : 'Đã chốt bill' })
   }
-
-  // Chuyển bàn: panel bill GIỮ NGUYÊN phiên (không dùng sauKhiXong vì nó bỏ chọn phiên).
-  // Chạy xong (thành công hay lỗi) thì hộp xác nhận tự đóng; huỷ hộp thì không làm gì.
-  const runMove = async (action: () => ReturnType<typeof moveSessionTable>) => {
-    setBusy(true)
-    const res = await action()
-    setBusy(false)
-    setPendingConfirm(null) // đóng hộp ngay khi có kết quả, không đợi reload
-    if (!res.ok) {
-      reportActionError(res.error)
-      return
-    }
-    // Kết quả thành công = toast ngắn tự tắt (không dùng banner lỗi: banner đứng đó và che lỗi tải sau).
-    toast({ tone: 'success', title: `Đã chuyển ${res.from || 'bàn cũ'} → ${res.to || 'bàn mới'}` })
-    await reload()
-  }
-
-  // Bàn đích có khách đặt muộn hơn thì hỏi lại trong app; không thì chạy luôn.
-  const askMove = (toTableId: string, action: () => ReturnType<typeof moveSessionTable>) => {
-    const target = moveTargets.find((t) => t.id === toTableId)
-    if (target?.laterReservationAt) {
-      const { title, description } = laterReservationDialog(target.table_number, target.laterReservationAt)
-      setPendingConfirm({ title, description, confirmLabel: 'Vẫn chuyển', run: () => runMove(action) })
-      return
-    }
-    void runMove(action)
-  }
-
-  const onMoveTable = (sessionId: string, fromTableId: string, toTableId: string) =>
-    askMove(toTableId, () => moveSessionTable(sessionId, fromTableId, toTableId))
-
-  const onMoveTray = (sessionId: string, toTableId: string) =>
-    askMove(toTableId, () => moveSessionToTable(sessionId, toTableId))
 
   const doReset = async (s: OpenTableSession) => {
     setBusy(true)
@@ -799,22 +781,6 @@ export default function PosClient({
     }
   }
 
-  // Nhập bàn vào mâm khác: server xoá giảm giá của phiên nguồn (mig 108) → báo trước, đặt lại ở mâm đích.
-  const onMergeInto = (sessionId: string, targetSessionId: string) => {
-    const merge = () => chay(() => mergeSessionIntoTray(sessionId, targetSessionId))
-    const source = sessions.find((s) => s.session_id === sessionId)
-    if (source?.bill_discount_type) {
-      setPendingConfirm({
-        title: `Nhập ${source.table_number} vào mâm khác?`,
-        description: 'Giảm giá của bàn này sẽ bị bỏ — đặt lại ở mâm đích.',
-        confirmLabel: 'Vẫn nhập',
-        run: merge,
-      })
-      return
-    }
-    void merge()
-  }
-
   const onRestoreOrderItem = async (orderItemId: string) => {
     setBusy(true)
     try {
@@ -846,6 +812,83 @@ export default function PosClient({
     const back = restore()
     if (back !== null && back !== 'floor') setPickedTableIds(new Set())
   }
+
+  // ─── Thao tác bàn: chuyển / thêm / nhập / đổi bàn khách đặt ───────────────
+  const beginTableAction = (kind: TableActionKind, sourceId: string) => {
+    if (arrange || pickingTable || busy) return
+    setFreeMerge(false)
+    setMergeMode(false)
+    setPickedTableIds(new Set())
+    setWorkOpen(false)
+    // Đang lọc trạng thái / tìm bàn thì bàn đích có thể bị giấu.
+    setGridStatus('all')
+    setGridQuery('')
+    setTableActionError(null)
+    setTableAction({ kind, sourceId, fromTableId: null, target: null })
+    force('floor')
+  }
+
+  const endTableAction = () => {
+    if (!tableAction) return
+    setTableAction(null)
+    setTableActionError(null)
+    restoreView()
+  }
+
+  // Xong thì bill / khung đặt bàn vẫn mở để thấy bàn mới; nhập bàn thì mở mâm nhận. Lỗi thì ở lại, hiện trong cột phải.
+  const confirmTableAction = async () => {
+    const review = actionView?.review
+    if (!tableAction || !review || !actionView.target || sendingTableActionRef.current) return
+    const { kind, sourceId, fromTableId } = tableAction
+    const target = actionView.target
+    const send = (): Promise<{ ok: boolean; error?: string }> => {
+      switch (kind) {
+        case 'move': {
+          const session = sessionsById.get(sourceId)!
+          const from = fromTableId ?? (session.tables.length === 1 ? session.tables[0].id : null)
+          return from ? moveSessionTable(sourceId, from, target) : moveSessionToTable(sourceId, target)
+        }
+        case 'add': return addTableToSession(sourceId, target)
+        case 'join': return mergeSessionIntoTray(sourceId, target)
+        case 'resSwap': return swapReservationTables(sourceId, target)
+        case 'resMove': {
+          const r = reservationsById.get(sourceId)!
+          return rescheduleReservation(sourceId, r.arrivalAt, r.partySize, review.tableIds, 'Thu ngân đổi bàn tại POS')
+        }
+      }
+    }
+    sendingTableActionRef.current = true
+    setBusy(true)
+    setTableActionError(null)
+    try {
+      const res = await send().catch(() => ({ ok: false, error: 'Lỗi kết nối. Xem lại sơ đồ trước khi thử lại.' }))
+      if (res.ok) {
+        toast({ tone: 'success', title: review.done })
+        endTableAction()
+        if (kind === 'join') setSelectedSessionId(target)
+      } else {
+        setTableActionError(res.error ?? 'Lỗi')
+      }
+      await Promise.all([reload(), ...(reservationsEnabled ? [reloadReservations(), reloadPreorders()] : [])])
+    } finally {
+      sendingTableActionRef.current = false
+      setBusy(false)
+    }
+  }
+
+  // Esc thoát thao tác bàn, trừ khi đang gửi hoặc có hộp thoại đang mở (Esc là của hộp đó).
+  const cancelTableActionRef = useRef(endTableAction)
+  useEffect(() => { cancelTableActionRef.current = endTableAction })
+  const actionActive = tableAction !== null
+  useEffect(() => {
+    if (!actionActive) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || sendingTableActionRef.current || document.querySelector('[role="dialog"]')) return
+      cancelTableActionRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [actionActive])
 
   const onReleasePreorder = async (row: ReservationPreorderRow) => {
     setBusy(true)
@@ -1044,7 +1087,7 @@ export default function PosClient({
   }
 
   const selectSession = (id: string, additive: boolean) => {
-    if (arrange || reservationPick) return
+    if (arrange || pickingTable) return
     setFreeMerge(false)
     setSelectedReservationId(null)
     setWorkOpen(false)
@@ -1067,7 +1110,7 @@ export default function PosClient({
   }
 
   const selectReservation = (id: string) => {
-    if (arrange || reservationPick) return
+    if (arrange || pickingTable) return
     setFreeMerge(false)
     setSelectedSessionId(null)
     setPickedSessionIds(new Set())
@@ -1078,7 +1121,7 @@ export default function PosClient({
 
   // Từ thẻ Việc cần xử lý cũng mở luôn khung đặt bàn, để lưu xong thấy ngay món như một bill.
   const openReservationFood = (id: string) => {
-    if (arrange || reservationPick) return
+    if (arrange || pickingTable) return
     const reservation = reservationsById.get(id)
     if (reservation?.status !== 'confirmed') return
     selectReservation(id)
@@ -1121,6 +1164,12 @@ export default function PosClient({
   // Bấm ô bàn trên lưới Sơ đồ — quyết định ở hàm thuần gridTileAction (lib/pos-grid-tile.ts).
   const onGridTile = (tableId: string, modifier: boolean) => {
     if (arrange) return
+    if (tableAction && actionView) {
+      if (busy) return
+      setTableActionError(null)
+      setTableAction(pickTable(tableAction, actionView, tableId))
+      return
+    }
     const action = gridTileAction(tableId, {
       ctx: gridCtx,
       mode: reservationPick ? 'reservation' : 'normal',
@@ -1145,7 +1194,7 @@ export default function PosClient({
     // Bấm lại tab đang đứng không làm gì — nhất là lúc chọn bàn cho đặt bàn: choose() sẽ xoá tab cần trả về.
     if (value === view) return
     if (arrange && value !== 'floor') return
-    if (reservationPick && value !== 'floor') return
+    if (pickingTable && value !== 'floor') return
     if (value !== 'floor') { setPickedTableIds(new Set()); setFreeMerge(false) }
     choose(value)
   }
@@ -1192,11 +1241,11 @@ export default function PosClient({
     setPickedTableIds(new Set())
   }
 
-  const freeMergeButton = view === 'floor' && freeTables.filter((t) => !heldByTable.has(t.id)).length >= 2 && !arrange && !reservationPick && !mergeMode && !freeMerge ? (
+  const freeMergeButton = view === 'floor' && freeTables.filter((t) => !heldByTable.has(t.id)).length >= 2 && !arrange && !pickingTable && !mergeMode && !freeMerge ? (
     <Button icon={<Layers />} onClick={beginFreeMerge} className="min-h-9 md:min-h-9">Ghép bàn</Button>
   ) : null
 
-  const mergeButton = openSessions.length > 1 && !arrange && !reservationPick && !mergeMode ? (
+  const mergeButton = openSessions.length > 1 && !arrange && !pickingTable && !mergeMode ? (
     <Button icon={<Layers />} onClick={beginMerge} className="min-h-9 border-slate-900 bg-slate-900 text-white hover:bg-slate-800 hover:text-white md:min-h-9">Gộp bill</Button>
   ) : null
 
@@ -1207,7 +1256,7 @@ export default function PosClient({
       variant={arrange ? 'primary' : 'outline'}
       icon={arrange ? <Check /> : <ArrowLeftRight />}
       isLoading={floor.saving}
-      disabled={!floor.ready || reservationPick !== null}
+      disabled={!floor.ready || pickingTable}
       onClick={() => {
         if (arrange) {
           // Lưu hỏng thì vẫn ở màn xếp bàn, lỗi hiện trong đó; ở đây chỉ báo khi đã về màn bán hàng.
@@ -1225,6 +1274,8 @@ export default function PosClient({
   )
 
   const openWork = (filter: WorkFilter = 'all') => {
+    if (sendingTableActionRef.current) return
+    endTableAction()
     dongBill()
     setSelectedReservationId(null)
     setWorkFilter(filter)
@@ -1237,7 +1288,7 @@ export default function PosClient({
   }
 
   const openQueueSession = (sessionId: string) => {
-    if (arrange || reservationPick) { reportActionError('Hoàn tất chọn bàn đặt trước hoặc sắp xếp bàn trước khi mở bill.'); return }
+    if (arrange || pickingTable) { reportActionError('Hoàn tất chọn bàn hoặc sắp xếp bàn trước khi mở bill.'); return }
     selectSession(sessionId, false)
   }
 
@@ -1253,11 +1304,12 @@ export default function PosClient({
   const customerCallsById = new Map(customerCalls.map((t) => [t.taskId, t]))
   const reminderIds = new Set(dueReminders.reservationIds)
 
-  // Cột phải: chọn bàn cho đặt bàn > chi tiết đặt bàn > bảng Ghép bàn trống > bill > việc cần xử lý.
+  // Cột phải: thao tác bàn > chọn bàn cho đặt bàn > chi tiết đặt bàn > bảng Ghép bàn trống > bill > việc cần xử lý.
   const selectedReservation = selectedReservationId ? reservationsById.get(selectedReservationId) ?? null : null
   const hasBill = selected !== null || pickedSessions.length > 0
-  const panel: 'pick' | 'reservation' | 'freeMerge' | 'bill' | 'work' =
-    reservationPick && pickReservation ? 'pick'
+  const panel: 'tableAction' | 'pick' | 'reservation' | 'freeMerge' | 'bill' | 'work' =
+    tableAction ? 'tableAction'
+      : reservationPick && pickReservation ? 'pick'
       : selectedReservation ? 'reservation'
         : freeMerge && view === 'floor' ? 'freeMerge'
           : hasBill ? 'bill'
@@ -1359,7 +1411,7 @@ export default function PosClient({
               storeId={storeId}
               request={shiftRequest}
             />
-            {reservationsEnabled && !arrange && !reservationPick && !freeMerge && (
+            {reservationsEnabled && !arrange && !pickingTable && !freeMerge && (
               <Button variant="primary" icon={<CalendarPlus />} onClick={() => {
                 setBookingError(null)
                 setNewBooking({ table: null, arrivalAt: roundedArrival() })
@@ -1367,7 +1419,7 @@ export default function PosClient({
                 Đặt bàn
               </Button>
             )}
-            {!arrange && !reservationPick && !mergeMode && !freeMerge && (
+            {!arrange && !pickingTable && !mergeMode && !freeMerge && (
               <Button icon={<UserPlus />} onClick={() => setWalkIn({ step: 'pick' })} disabled={busy} className="border-orange-600 font-semibold text-orange-700 hover:bg-orange-50">
                 Khách lẻ
               </Button>
@@ -1399,6 +1451,13 @@ export default function PosClient({
           onCloseOld={() => setShiftRequest({ kind: 'close', n: Date.now() })}
           onContinue={() => void onContinueShift()}
         />
+
+        {actionView && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/30 bg-primary-light px-4 py-2 md:px-5">
+            <p className="text-sm font-medium text-primary">{actionView.sourceGone ? actionView.title : actionView.hint}</p>
+            <Button disabled={busy} onClick={endTableAction} className="min-h-9 md:min-h-9">Huỷ</Button>
+          </div>
+        )}
 
         {freeMerge && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/30 bg-primary-light px-4 py-2 md:px-5">
@@ -1562,7 +1621,7 @@ export default function PosClient({
               onSelectReservation={selectReservation}
               toolbarExtra={mergeButton}
               openableTableIds={freeTableIds}
-              onOpenTable={!mergeMode && !arrange && !reservationPick && !busy ? (tableId) => {
+              onOpenTable={!mergeMode && !arrange && !pickingTable && !busy ? (tableId) => {
                 // "+ Mở bàn" = Khách lẻ đã chọn sẵn bàn: vào thẳng bước chọn món (bàn chỉ mở khi gửi món, mig 099).
                 const table = freeTables.find((t) => t.id === tableId)
                 if (!table) return
@@ -1589,8 +1648,8 @@ export default function PosClient({
             <FloorArrange floor={floor} occupied={stateByTable} />
           )}
           {clockNow !== null && view === 'floor' && !arrange && (
-            // Dưới xl bảng Ghép bàn trống là sheet đáy không chặn (cao tối đa 45dvh): chừa đáy để cuộn tới hàng ô cuối.
-            <div className={cn('min-h-0 flex-1 overflow-auto px-4 py-3 md:px-5', panel === 'freeMerge' && 'pb-[45dvh] xl:pb-3')}>
+            // Dưới xl bảng Ghép bàn trống / thao tác bàn là sheet đáy không chặn (cao tối đa 45dvh): chừa đáy để cuộn tới hàng ô cuối.
+            <div className={cn('min-h-0 flex-1 overflow-auto px-4 py-3 md:px-5', (panel === 'freeMerge' || panel === 'tableAction') && 'pb-[45dvh] xl:pb-3')}>
               <div data-floor-zoom={floorZoom} style={{ zoom: floorZoom / 100 }} className="transition-[zoom] duration-200 ease-out motion-reduce:transition-none">
               <FloorGrid
                 groups={gridGroups}
@@ -1612,6 +1671,11 @@ export default function PosClient({
                     ? 'Bàn đang có khách'
                     : reservationBlockedTableIds.has(tableId) ? 'Đã giữ cho booking khác' : null
                   : freeMerge && (stateByTable.has(tableId) || heldByTable.has(tableId)) ? 'Không ghép được: bàn có khách / đang giữ' : null}
+                pickOf={actionView ? (tableId) => {
+                  if (actionView.targetTableIds.has(tableId)) return { state: 'chosen', label: actionView.tag }
+                  if (actionView.sourceTableIds.has(tableId)) return { state: 'from', label: 'Đang chọn' }
+                  return { state: actionView.options.has(tableId) ? 'ok' : 'off' }
+                } : undefined}
                 onTile={onGridTile}
               />
               </div>
@@ -1699,6 +1763,17 @@ export default function PosClient({
         />
       </aside>
 
+      {panel === 'tableAction' && tableAction && actionView && (
+        <TableActionPanel
+          action={tableAction}
+          view={actionView}
+          busy={busy}
+          error={tableActionError}
+          onChange={(next) => { setTableActionError(null); setTableAction(next) }}
+          onConfirm={() => void confirmTableAction()}
+          onCancel={() => { if (!sendingTableActionRef.current) endTableAction() }}
+        />
+      )}
       {panel === 'pick' && pickReservation && reservationPick && (
         <ReservationPickPanel
           reservation={pickReservation}
@@ -1724,6 +1799,12 @@ export default function PosClient({
           onNoShow={noShowReservation}
           onCancel={(r, reason) => void reservationAction(() => cancelStoreReservation(r.reservationId, reason))}
           onPrintPreorder={(row, reason) => onPrintPreorder(row, 'original', reason)}
+          tableActionBlocked={{
+            resMove: actionBlocked('resMove', selectedReservation.reservationId, tableActionData),
+            resSwap: actionBlocked('resSwap', selectedReservation.reservationId, tableActionData),
+          }}
+          // Khách đang xin điều chỉnh vẫn hiện mục Đổi chỗ (khoá, kèm lý do); khách hẹn ngày khác thì không.
+          onTableAction={reservationCanMove({ ...selectedReservation, status: selectedReservation.status === 'change_requested' ? 'confirmed' : selectedReservation.status }, now) ? beginTableAction : undefined}
         />
       )}
       {panel === 'freeMerge' && (
@@ -1754,8 +1835,6 @@ export default function PosClient({
           onPrintPreorder={(row, reason) => onPrintPreorder(row, 'original', reason)}
           selected={selected}
           picked={pickedSessions}
-          freeTables={freeTables}
-          otherSessions={openSessions.filter((s) => s.session_id !== selectedSessionId)}
           busy={busy}
           onPay={(list, payment) => void onPay(list, payment)}
           onPrint={onPrint}
@@ -1767,12 +1846,12 @@ export default function PosClient({
           onSetItemQuantity={onSetItemQuantity}
           onRestoreOrderItem={(itemId) => void onRestoreOrderItem(itemId)}
           onReset={onReset}
-          onAddTable={(sid, tid) => void chay(() => addTableToSession(sid, tid))}
-          moveTargets={moveTargets}
-          moveAreas={floor.draft.areas.map((a) => ({ id: a.id, name: a.name, color: a.color ?? null }))}
-          onMoveTable={onMoveTable}
-          onMoveTray={onMoveTray}
-          onMergeInto={onMergeInto}
+          tableActionBlocked={{
+            move: selected && actionBlocked('move', selected.session_id, tableActionData),
+            add: selected && actionBlocked('add', selected.session_id, tableActionData),
+            join: selected && actionBlocked('join', selected.session_id, tableActionData),
+          }}
+          onTableAction={beginTableAction}
           onSetDiscount={onSetDiscount}
           onReleaseHost={(sid) => void chay(() => releaseTableSessionHost(sid))}
           onEditInfo={setInfoSession}

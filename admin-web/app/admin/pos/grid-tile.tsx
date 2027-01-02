@@ -1,6 +1,6 @@
 // Một ô bàn trên tab "Sơ đồ" của POS. Thuần trình bày: nội dung do gridTileView tính, hành động bấm do cha quyết.
 
-import { BellRing, Clock, StickyNote } from 'lucide-react'
+import { BellRing, Check, Clock, StickyNote } from 'lucide-react'
 import { STATUS_TONE_CLASSES, TABLE_STATE, type TableVisualState } from '@/components/ui/status'
 import type { GridTileView } from '@/lib/pos-grid-tile'
 import { guestLabel } from '@/lib/session-guest'
@@ -23,6 +23,18 @@ const CALL_TEXT = '@max-[144px]:hidden'
 // Dải 22px nằm tuyệt đối ở đỉnh ô, gạch mảnh xám bên dưới.
 const BAND = 'absolute inset-x-0 top-0 flex h-[22px] items-center border-b border-b-slate-100 px-2'
 
+/** Vai của ô khi đang chuyển / thêm / nhập / đổi bàn: bấm được, không bấm được, bàn đang thao tác, bàn đã chọn. */
+export type TilePick = { state: 'ok' | 'off' | 'from' | 'chosen'; label?: string }
+
+const PICK_CLASS: Record<TilePick['state'], string> = {
+  ok: 'cursor-pointer outline-2 outline-offset-1 outline-orange-500 outline-dashed hover:brightness-95',
+  off: 'cursor-not-allowed opacity-35',
+  from: 'cursor-default outline-[3px] outline-slate-900',
+  chosen: 'cursor-pointer outline-[3px] outline-orange-600',
+}
+// Nhãn chữ chỉ hiện khi ô đủ rộng cho cả tên bàn; hẹp hơn thì còn viền (bàn đã chọn thêm dấu tích).
+const PICK_TEXT = '@max-[184px]:hidden'
+
 // title riêng: ở dải tên khu, rê vào biểu tượng phải thấy ghi chú chứ không phải tên khu.
 function NoteIcon({ note }: { note: string }) {
   return <span title={note} className="ml-auto shrink-0"><StickyNote className="size-3.5 text-slate-700" /></span>
@@ -41,6 +53,7 @@ export default function GridTile({
   reservationSelected,
   disabledReason,
   selectMode,
+  pick = null,
   onClick,
 }: {
   tableId: string
@@ -56,6 +69,8 @@ export default function GridTile({
   reservationSelected: boolean
   disabledReason: string | null
   selectMode: boolean
+  /** Có giá trị = đang thao tác bàn: thay cho viền chọn / khoá ô bình thường. */
+  pick?: TilePick | null
   onClick: (e: React.MouseEvent) => void
 }) {
   const { label, tone } = TABLE_STATE[view.visual]
@@ -95,8 +110,8 @@ export default function GridTile({
       type="button"
       data-table-id={tableId}
       data-visual-state={view.visual}
-      disabled={disabledReason !== null}
-      aria-pressed={selectMode && disabledReason === null ? picked : undefined}
+      disabled={pick ? pick.state === 'off' || pick.state === 'from' : disabledReason !== null}
+      aria-pressed={pick ? (pick.state === 'ok' || pick.state === 'chosen' ? pick.state === 'chosen' : undefined) : selectMode && disabledReason === null ? picked : undefined}
       aria-label={
         disabledReason
           ? `${name}: ${disabledReason}`
@@ -111,8 +126,7 @@ export default function GridTile({
         '@container relative flex h-[120px] w-full flex-col justify-between overflow-hidden rounded-xl border px-2 pt-[26px] pb-1.5 text-left transition-colors',
         nen,
         tray?.color.bar,
-        vien,
-        disabledReason ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:brightness-95',
+        pick ? PICK_CLASS[pick.state] : [vien, disabledReason ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:brightness-95'],
       )}
     >
       {/* aria-hidden vì aria-label của nút đã đủ. Tên dài thì cắt; biểu tượng ghi chú luôn ở góc phải dải. */}
@@ -147,6 +161,15 @@ export default function GridTile({
       <span className="min-w-0">
         <span className={cn('flex min-w-0 items-center gap-1', view.pending > 0 && 'pr-3', callingIconOnly && '@max-[122px]:gap-0 @max-[122px]:pr-0')}>
           <span className={cn('min-w-0 flex-1 truncate text-[18px] leading-[22px] font-bold', hasSession ? 'text-slate-900' : 'text-slate-600')}>{name}</span>
+          {pick?.label && (
+            <span className={cn(
+              'inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-[12px] leading-5 font-bold text-white',
+              pick.state === 'chosen' ? 'bg-orange-600 @max-[184px]:size-5 @max-[184px]:justify-center @max-[184px]:px-0' : cn('bg-slate-900', PICK_TEXT),
+            )}>
+              {pick.state === 'chosen' && <Check className="size-3" strokeWidth={3} aria-hidden />}
+              <span className={PICK_TEXT}>{pick.label}</span>
+            </span>
+          )}
           {callingIconOnly && (
             <span
               role="img"

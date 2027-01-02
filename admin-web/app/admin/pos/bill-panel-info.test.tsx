@@ -20,9 +20,9 @@ const second = session({ session_id: 's2', table_id: 't2', table_number: 'Bàn 2
 
 const render = (selected: OpenTableSession | null, picked: OpenTableSession[] = [], trayColors: Map<string, TrayAssignment> = new Map()) =>
   renderToStaticMarkup(
-    <PosBillPanel now={Date.now()} loadDebtCustomers={async () => ({ ok: true, customers: [] })} selected={selected} picked={picked} freeTables={[]} moveTargets={[]} moveAreas={[]}
-      onMoveTable={vi.fn()} onMoveTray={vi.fn()} otherSessions={[]} trayColors={trayColors} busy={false}
-      onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()} onAddTable={vi.fn()} onMergeInto={vi.fn()} onReleaseHost={vi.fn()}
+    <PosBillPanel now={Date.now()} loadDebtCustomers={async () => ({ ok: true, customers: [] })} selected={selected} picked={picked} tableActionBlocked={{ move: null, add: null, join: null }} onTableAction={vi.fn()}
+      trayColors={trayColors} busy={false}
+      onPay={vi.fn()} onPrint={vi.fn()} onReset={vi.fn()} onReleaseHost={vi.fn()}
       onConfirmOrder={vi.fn()} onRejectOrder={vi.fn()} onPrintOrder={vi.fn()} onOpenManualOrder={vi.fn()} onVoidOrderItem={vi.fn()}
       onSetItemQuantity={vi.fn()} onRestoreOrderItem={vi.fn()} onSetDiscount={vi.fn()} onClearPick={vi.fn()} onEditInfo={vi.fn()}
       onDismiss={vi.fn()} preorders={[]} onPrintPreorder={async () => ({ ok: true })} />,

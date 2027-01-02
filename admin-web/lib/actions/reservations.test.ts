@@ -28,6 +28,7 @@ const {
   markReservationNoShow,
   rejectReservation,
   rescheduleReservation,
+  swapReservationTables,
   resolveReservationChange,
   snoozeReservationReminders,
 } = await import('./reservations')
@@ -208,6 +209,16 @@ describe('reservation actions', () => {
       p_reservation_id: 'reservation-1',
       p_reason: 'Quán đóng đột xuất',
     })
+  })
+})
+
+describe('đổi bàn hai khách đặt (mig 175)', () => {
+  it('gửi đúng hai lượt đặt; lỗi của server trả nguyên văn, không ném', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: null })
+    await expect(swapReservationTables('r1', 'r2')).resolves.toEqual({ ok: true })
+    expect(mocks.rpc).toHaveBeenLastCalledWith('swap_reservation_tables', { p_reservation_a: 'r1', p_reservation_b: 'r2' })
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Bàn đang có khách, hãy chọn bàn khác' } })
+    await expect(swapReservationTables('r1', 'r2')).resolves.toEqual({ ok: false, error: 'Bàn đang có khách, hãy chọn bàn khác' })
   })
 })
 

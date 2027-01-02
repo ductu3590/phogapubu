@@ -261,6 +261,21 @@ export async function rescheduleReservation(
   return rpcResult(data)
 }
 
+/** Hai khách đặt chưa đến đổi trọn bộ bàn cho nhau (mig 175), trong một giao dịch: đổi cả hai hoặc không đổi gì. */
+export async function swapReservationTables(
+  reservationA: string,
+  reservationB: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { supabase, error } = await ownerClient()
+  if (!supabase) return { ok: false, error: error ?? 'Không có quyền xử lý đặt bàn' }
+
+  const { error: rpcError } = await supabase.rpc('swap_reservation_tables', {
+    p_reservation_a: reservationA,
+    p_reservation_b: reservationB,
+  })
+  return rpcError ? { ok: false, error: rpcError.message } : { ok: true }
+}
+
 export async function snoozeReservationReminders(
   reservationIds: string[],
   minutes: number,
