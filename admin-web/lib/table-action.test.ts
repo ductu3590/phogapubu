@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReservationRow } from '@/lib/actions/reservations'
 import type { OpenTableSession } from '@/lib/actions/table-session'
-import { actionBlocked, pickTable, tableActionView, type TableAction, type TableActionData, type TableActionKind } from './table-action'
+import { LOST_TARGET, actionBlocked, pickTable, tableActionView, type TableAction, type TableActionData, type TableActionKind } from './table-action'
 
 // 17:00 giờ VN ngày 02/01/2027
 const NOW = Date.UTC(2027, 0, 2, 10, 0, 0)
@@ -114,15 +114,32 @@ describe('khách đặt chưa đến', () => {
     expect(v.choices).toEqual([{ id: 'a', label: '18:00 · Anh Ba' }, { id: 'b', label: '23:00 · Bà Tư' }])
     expect(v.review?.rows[1].who).toBe('Bà Tư')
   })
-  it('không đổi được với: khách ngày khác, chưa duyệt, đã đến, đang xin điều chỉnh, bàn đang có người ngồi, vướng khách thứ ba', () => {
+  it('không đổi được với: khách ngày khác, chưa duyệt, đã đến, đang xin điều chỉnh, vướng khách thứ ba', () => {
     const blocked = (o: ReservationRow, over: Partial<TableActionData> = {}) => tableActionView(act('resSwap', 'hoa'), data({ reservations: [hoa, o], ...over })).options.size
     expect(blocked(nam)).toBe(1)
     expect(blocked({ ...nam, arrivalAt: vn(19, 0, 3) })).toBe(0)
     expect(blocked({ ...nam, status: 'pending' })).toBe(0)
     expect(blocked({ ...nam, sessionId: 's9' })).toBe(0)
     expect(blocked({ ...nam, status: 'change_requested' })).toBe(0)
-    expect(blocked(nam, { sessions: [session('s1', ['H14'], 1)] })).toBe(0)
     expect(blocked(nam, { reservations: [hoa, nam, booking('z', 'Ông Sáu', vn(20, 45), ['S34'])] })).toBe(0)
+  })
+  it('bàn đang có người ngồi (mig 109): còn hơn 60 phút thì đổi được kèm nhắc, vào 60 phút thì không', () => {
+    const lunch = [session('s1', ['H14'], 1)]
+    const far = tableActionView(act('resSwap', 'hoa', 'nam'), data({ reservations: [hoa, nam], sessions: lunch }))
+    expect(far.review?.warnings).toEqual(['H14 đang có khách ngồi. Chị Hoa đến lúc 18:30, nhớ xếp bàn trước giờ đó.'])
+    const near = data({ reservations: [hoa, nam], sessions: lunch, now: NOW + 30 * 60_000 })
+    expect(tableActionView(act('resSwap', 'hoa'), near).options.size).toBe(0)
+    expect(keys(tableActionView(act('resMove', 'hoa'), near).options)).not.toContain('H14')
+    expect(keys(tableActionView(act('resMove', 'nam'), data({ reservations: [nam], sessions: [session('s1', ['S31'], 1)] })).options)).toContain('S31')
+  })
+  it('hai khách khác giờ chung một bàn: bàn chung vẫn là lựa chọn', () => {
+    const lunch = booking('trua', 'Anh Ba', vn(12), ['S31', 'S32'], { planningHoldMinutes: 360 })
+    const late = booking('toi', 'Bà Tư', vn(20), ['S31'])
+    expect(keys(tableActionView(act('resSwap', 'trua'), data({ reservations: [lunch, late] })).options)).toEqual(['S31'])
+  })
+  it('bàn đã mất không tự được chọn lại khi trống trở lại', () => {
+    expect(tableActionView(act('resMove', 'hoa', LOST_TARGET), data({ reservations: [hoa] }))).toMatchObject({ target: null, review: null })
+    expect(tableActionView(act('resMove', 'hoa', LOST_TARGET), data({ reservations: [hoa] })).problem).toContain('chọn bàn khác')
   })
   it('chuyển sang bàn trống: gửi đúng bộ bàn mới, bàn vướng giờ khách khác thì không bấm được', () => {
     const two = booking('two', 'Anh Ba', vn(19), ['S31', 'S32'])

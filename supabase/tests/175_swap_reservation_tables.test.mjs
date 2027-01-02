@@ -178,6 +178,7 @@ before(async () => {
     '058_reservation_queue_hold_window.sql',
     '068_reservation_queue_session_id.sql',
     '078a_bl4_restore_prearrival_hold.sql',
+    '109_reservation_hold_future_occupied_table.sql',
     '175_swap_reservation_tables.sql',
   ]) {
     await db.exec(await readFile(new URL(`../migrations/${migration}`, import.meta.url), 'utf8'))
@@ -188,12 +189,20 @@ beforeEach(async () => { await db.exec('BEGIN') })
 afterEach(async () => { await db.exec('ROLLBACK'); await db.exec('RESET ROLE') })
 after(async () => { await db.close() })
 
-const swap = (a, b) => db.query('SELECT swap_reservation_tables($1, $2)', [a, b])
+// Mặc định người bấm nhìn thấy đúng bàn hiện tại; truyền `seen` để giả màn hình đã cũ.
+const heldNow = async (r) => (await db.query('SELECT table_id FROM reservation_tables WHERE reservation_id = $1 AND released_at IS NULL', [r])).rows.map((x) => x.table_id)
+const ids = (list) => `{${list.join(',')}}`
+let seen = new Map()
+beforeEach(() => { seen = new Map() })
+const swap = (a, b) => db.query('SELECT swap_reservation_tables($1, $2, $3::uuid[], $4::uuid[])', [a, b, ids(seen.get(a) ?? []), ids(seen.get(b) ?? [])])
+const look = async (...rs) => { for (const r of rs) seen.set(r, await heldNow(r)) }
+const move = (r, to) => db.query('SELECT move_reservation_tables($1, $2::uuid[], $3::uuid[])', [r, ids(seen.get(r) ?? []), ids(to)])
 const booked = async (n, time, tableIds, days = 1) => {
   const { reservation_id } = await createBooking(id(n), { arrivalAt: await localArrival(days, time) })
   await login(owner)
   await confirm(reservation_id, tableIds)
   await db.exec('RESET ROLE')
+  await look(reservation_id)
   return reservation_id
 }
 
@@ -220,11 +229,15 @@ test('đổi trọn bộ bàn, giữ nguyên giờ và số khách, khung giữ 
   assert.equal(events.length, 2)
 })
 
-test('đổi hai lần là về như cũ', async () => {
+test('bấm lại từ màn hình cũ bị từ chối; nhìn lại rồi đổi lần nữa thì về như cũ', async () => {
   const a = await booked(30, '18:30', [table1])
   const b = await booked(31, '19:00', [table2])
   await login(owner)
   await swap(a, b)
+  await rejected(() => swap(a, b), /vừa thay đổi ở máy khác/) // bấm lại từ màn hình cũ: không đổi ngược
+  await db.exec('RESET ROLE')
+  await look(a, b)
+  await login(owner)
   await swap(b, a)
   await db.exec('RESET ROLE')
   assert.deepEqual([await activeTables(a), await activeTables(b)], [[table1], [table2]])
@@ -239,28 +252,56 @@ test('hai khách khác khung giờ có chung một bàn vẫn đổi được ph
   assert.deepEqual([await activeTables(a), await activeTables(b)], [[table2, table3], [table1, table2]])
 })
 
-test('vướng khách thứ ba hoặc bàn đang có người: báo lỗi, không khách nào mất bàn', async () => {
-  const a = await booked(30, '12:00', [table1])
-  const b = await booked(31, '18:00', [table2])
-  await booked(32, '12:30', [table2], 2)
+test('vướng khách thứ ba: báo lỗi, không khách nào mất bàn', async () => {
+  const b = await booked(31, '18:00', [table1])
   const c = await booked(33, '12:30', [table3])
-  await login(owner)
-  // b (18:00) sang bàn 1, a (12:00) sang bàn 2: cả hai trống → được; rồi gài khách thứ ba vào để chặn.
-  await swap(a, b)
-  await db.exec('RESET ROLE')
   const d = await booked(34, '17:30', [table3])
   await login(owner)
-  // c (12:30) giữ bàn 3; đổi với b (18:00, bàn 1) thì b vào bàn 3, đè khung giữ 17:30 của d.
+  // c (12:30) giữ bàn 3; đổi với b (18:00) thì b vào bàn 3, đè khung giữ 17:30 của d.
   await rejected(() => swap(c, b), /đã được giữ cho đặt bàn khác/)
+  await rejected(() => move(b, [table3]), /đã được giữ cho đặt bàn khác/)
   await db.exec('RESET ROLE')
-  assert.deepEqual([await activeTables(a), await activeTables(b), await activeTables(c), await activeTables(d)], [[table2], [table1], [table3], [table3]])
+  assert.deepEqual([await activeTables(b), await activeTables(c), await activeTables(d)], [[table1], [table3], [table3]])
+})
 
+test('bàn đang có người ngồi: khách hẹn còn xa vẫn đổi được, đã vào 60 phút trước giờ hẹn thì từ chối', async () => {
+  const a = await booked(30, '12:00', [table1])
+  const b = await booked(31, '18:00', [table2])
   const session = (await db.query('INSERT INTO table_sessions(store_id, table_id) VALUES ($1, $2) RETURNING id', [store, table1])).rows[0].id
   await db.query('INSERT INTO session_tables(session_id, table_id) VALUES ($1, $2)', [session, table1])
+  await login(owner)
+  await swap(a, b)
+  await db.exec('RESET ROLE')
+  assert.deepEqual([await activeTables(a), await activeTables(b)], [[table2], [table1]])
+  // Kéo cả hai về sát giờ hẹn (cùng lúc để vẫn cùng ngày), a muốn về lại bàn 1 đang có khách.
+  await db.query('UPDATE reservations SET arrival_at = now() WHERE id IN ($1, $2)', [a, b])
+  await look(a, b)
   await login(owner)
   await rejected(() => swap(a, b), /đang có khách/)
   await db.exec('RESET ROLE')
   assert.deepEqual([await activeTables(a), await activeTables(b)], [[table2], [table1]])
+})
+
+test('chuyển một khách: chỉ đổi bàn, giữ giờ + số khách mới nhất; màn hình cũ hoặc đang xin điều chỉnh thì từ chối', async () => {
+  const a = await booked(30, '12:00', [table1, table2])
+  await db.query("UPDATE reservations SET arrival_at = arrival_at + interval '30 minutes', party_size = 9 WHERE id = $1", [a]) // máy khác vừa sửa
+  const before = (await db.query('SELECT arrival_at, party_size FROM reservations WHERE id = $1', [a])).rows
+  await login(owner)
+  await move(a, [table1, table3])
+  await rejected(() => move(a, [table4]), /vừa thay đổi ở máy khác/)
+  await db.exec('RESET ROLE')
+  assert.deepEqual(await activeTables(a), [table1, table3])
+  assert.deepEqual((await db.query('SELECT arrival_at, party_size FROM reservations WHERE id = $1', [a])).rows, before)
+  assert.equal((await db.query("SELECT 1 FROM reservation_events WHERE reservation_id = $1 AND note = 'Chuyển bàn tại POS'", [a])).rows.length, 1)
+  await look(a)
+  await db.query("UPDATE reservations SET status = 'change_requested', requested_arrival_at = arrival_at WHERE id = $1", [a])
+  await login(owner)
+  await rejected(() => move(a, [table4]), /xin điều chỉnh/)
+  await login(staff)
+  await rejected(() => move(a, [table4]), /quản lý đặt bàn/)
+  await db.exec('RESET ROLE')
+  await db.exec('SET LOCAL ROLE anon')
+  await rejected(() => move(a, [table4]), /permission denied/)
 })
 
 test('từ chối: cùng một khách, khác ngày, chưa duyệt, đã đến, đang xin điều chỉnh, cùng bàn', async () => {

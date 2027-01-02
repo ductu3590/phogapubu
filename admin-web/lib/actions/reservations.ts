@@ -261,17 +261,38 @@ export async function rescheduleReservation(
   return rpcResult(data)
 }
 
-/** Hai khách đặt chưa đến đổi trọn bộ bàn cho nhau (mig 175), trong một giao dịch: đổi cả hai hoặc không đổi gì. */
+/**
+ * Chỉ chuyển bàn của khách đặt chưa đến (mig 175): giờ hẹn và số khách do server giữ nguyên.
+ * `tableIds` là bàn người bấm đang nhìn thấy; khác bàn thật thì server từ chối.
+ */
+export async function moveReservationTables(
+  reservation: { reservationId: string; tableIds: string[] },
+  toTableIds: string[],
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { supabase, error } = await ownerClient()
+  if (!supabase) return { ok: false, error: error ?? 'Không có quyền xử lý đặt bàn' }
+
+  const { error: rpcError } = await supabase.rpc('move_reservation_tables', {
+    p_reservation_id: reservation.reservationId,
+    p_expected: reservation.tableIds,
+    p_table_ids: toTableIds,
+  })
+  return rpcError ? { ok: false, error: rpcError.message } : { ok: true }
+}
+
+/** Hai khách đặt chưa đến đổi trọn bộ bàn cho nhau (mig 175): đổi cả hai hoặc không đổi gì. `tableIds` như trên. */
 export async function swapReservationTables(
-  reservationA: string,
-  reservationB: string,
+  a: { reservationId: string; tableIds: string[] },
+  b: { reservationId: string; tableIds: string[] },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { supabase, error } = await ownerClient()
   if (!supabase) return { ok: false, error: error ?? 'Không có quyền xử lý đặt bàn' }
 
   const { error: rpcError } = await supabase.rpc('swap_reservation_tables', {
-    p_reservation_a: reservationA,
-    p_reservation_b: reservationB,
+    p_reservation_a: a.reservationId,
+    p_reservation_b: b.reservationId,
+    p_expected_a: a.tableIds,
+    p_expected_b: b.tableIds,
   })
   return rpcError ? { ok: false, error: rpcError.message } : { ok: true }
 }

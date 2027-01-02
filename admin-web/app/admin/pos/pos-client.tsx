@@ -48,7 +48,7 @@ import { PosLockButton } from '@/components/pos-lock'
 import type { FloorSnapshot } from '@/lib/area-layout'
 import { assignTrayColors, type TrayAssignment } from '@/lib/tray-colors'
 import { moveTargets as buildMoveTargets } from '@/lib/table-move'
-import { actionBlocked, pickTable, reservationCanMove, tableActionView, type TableAction, type TableActionKind } from '@/lib/table-action'
+import { LOST_TARGET, actionBlocked, pickTable, reservationCanMove, tableActionView, type TableAction, type TableActionKind } from '@/lib/table-action'
 import type { ServiceRequestRow } from '@/lib/actions/service-requests'
 import { serviceRequestSession } from '@/lib/service-request-queue'
 import { bellIds, buildWorkQueue, type WorkFilter } from '@/lib/pos-work-queue'
@@ -64,7 +64,7 @@ import {
   confirmReservation,
   createManualReservation,
   markReservationNoShow,
-  rescheduleReservation,
+  moveReservationTables,
   snoozeReservationReminders,
   swapReservationTables,
   type ReservationRow,
@@ -458,6 +458,8 @@ export default function PosClient({
   const openSessions = sessions.filter((s) => s.status === 'open')
   const selected = sessions.find((s) => s.session_id === selectedSessionId) ?? null
   const pickedSessions = sessions.filter((s) => pickedSessionIds.has(s.session_id))
+  // Bill đang hiện ở cột phải (đang gộp mà mới chọn một mâm thì là mâm đó).
+  const shownSession = pickedSessions.length > 0 ? pickedSessions[0] : selected
   const freeTables = placed.filter((t) => !stateByTable.has(t.id))
   const freeTableIds = useMemo(() => new Set(placed.filter((t) => !stateByTable.has(t.id)).map((t) => t.id)), [placed, stateByTable])
   const pickReservation = reservationPick
@@ -481,6 +483,10 @@ export default function PosClient({
   }), [sessions, reservations, placed, now, preorders])
   const actionView = useMemo(() => tableAction && tableActionView(tableAction, tableActionData), [tableAction, tableActionData])
   // Bàn trống ngoài khung giữ cho khách đặt, kèm giờ khách đặt muộn hơn trong ngày (nhắc trong hộp gọi món).
+  // Bàn đã chọn vừa bị chiếm: ghi hẳn là "đã mất" để bàn đó trống lại cũng không tự được chọn lại.
+  if (tableAction && actionView?.problem && !actionView.sourceGone && !busy && tableAction.target !== LOST_TARGET) {
+    setTableAction({ ...tableAction, target: LOST_TARGET })
+  }
   const moveTargets = useMemo(() => buildMoveTargets(freeTables, reservations, now), [freeTables, reservations, now])
 
   const timeWindow = useMemo(() => timelineWindow(servingHours, now), [servingHours, now])
@@ -851,11 +857,8 @@ export default function PosClient({
         }
         case 'add': return addTableToSession(sourceId, target)
         case 'join': return mergeSessionIntoTray(sourceId, target)
-        case 'resSwap': return swapReservationTables(sourceId, target)
-        case 'resMove': {
-          const r = reservationsById.get(sourceId)!
-          return rescheduleReservation(sourceId, r.arrivalAt, r.partySize, review.tableIds, 'Thu ngân đổi bàn tại POS')
-        }
+        case 'resSwap': return swapReservationTables(reservationsById.get(sourceId)!, reservationsById.get(target)!)
+        case 'resMove': return moveReservationTables(reservationsById.get(sourceId)!, review.tableIds)
       }
     }
     sendingTableActionRef.current = true
@@ -868,6 +871,8 @@ export default function PosClient({
         endTableAction()
         if (kind === 'join') setSelectedSessionId(target)
       } else {
+        // Rớt mạng thì có thể server ĐÃ làm xong: bắt chọn lại trên dữ liệu mới, không để nút cũ sáng chờ bấm lần hai.
+        setTableAction((a) => a && { ...a, target: null })
         setTableActionError(res.error ?? 'Lỗi')
       }
       await Promise.all([reload(), ...(reservationsEnabled ? [reloadReservations(), reloadPreorders()] : [])])
@@ -1675,7 +1680,8 @@ export default function PosClient({
                   : freeMerge && (stateByTable.has(tableId) || heldByTable.has(tableId)) ? 'Không ghép được: bàn có khách / đang giữ' : null}
                 pickOf={actionView ? (tableId) => {
                   if (actionView.targetTableIds.has(tableId)) return { state: 'chosen', label: actionView.tag }
-                  if (actionView.sourceTableIds.has(tableId)) return { state: 'from', label: 'Đang chọn' }
+                  // Hai khách đặt khác giờ có thể chung một bàn: bàn đó vừa là bàn nguồn vừa bấm được.
+                  if (actionView.sourceTableIds.has(tableId)) return { state: actionView.options.has(tableId) ? 'ok' : 'from', label: 'Đang chọn' }
                   return { state: actionView.options.has(tableId) ? 'ok' : 'off' }
                 } : undefined}
                 onTile={onGridTile}
@@ -1849,9 +1855,9 @@ export default function PosClient({
           onRestoreOrderItem={(itemId) => void onRestoreOrderItem(itemId)}
           onReset={onReset}
           tableActionBlocked={{
-            move: selected && actionBlocked('move', selected.session_id, tableActionData),
-            add: selected && actionBlocked('add', selected.session_id, tableActionData),
-            join: selected && actionBlocked('join', selected.session_id, tableActionData),
+            move: shownSession && actionBlocked('move', shownSession.session_id, tableActionData),
+            add: shownSession && actionBlocked('add', shownSession.session_id, tableActionData),
+            join: shownSession && actionBlocked('join', shownSession.session_id, tableActionData),
           }}
           onTableAction={beginTableAction}
           onSetDiscount={onSetDiscount}

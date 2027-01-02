@@ -19,9 +19,12 @@ export type TableAction = {
   sourceId: string
   /** Chuyển bàn khi khách giữ nhiều bàn: bàn cần đổi; null = cả mâm dồn về một bàn. */
   fromTableId: string | null
-  /** Cái đã chọn: bàn (move / add / resMove), phiên (join) hoặc đặt bàn (resSwap). */
+  /** Cái đã chọn: bàn (move / add / resMove), phiên (join) hoặc đặt bàn (resSwap); LOST_TARGET = vừa mất, phải chọn lại. */
   target: string | null
 }
+
+/** Bàn đã chọn vừa bị chiếm. Ghi hẳn vào lựa chọn để bàn đó trống lại cũng không tự được chọn lại dưới tay người bấm. */
+export const LOST_TARGET = 'vua-mat'
 
 export type TableActionData = {
   sessions: OpenTableSession[]
@@ -79,7 +82,7 @@ const TAG: Record<TableActionKind, string> = {
   move: 'Chuyển tới đây', add: 'Thêm bàn này', join: 'Nhập vào đây', resMove: 'Chuyển tới đây', resSwap: 'Đổi với bàn này',
 }
 
-/** Khung giữ bàn của đặt bàn `a` (giờ đến − 60' tới hết giờ giữ) có chạm khung của `b` không. Khớp assign_reservation_tables (mig 078a). */
+/** Khung giữ bàn của đặt bàn `a` (giờ đến − 60' tới hết giờ giữ) có chạm khung của `b` không. Khớp assign_reservation_tables (mig 078a + 109). */
 function holdsOverlap(a: ReservationRow, b: ReservationRow): boolean {
   const start = (r: ReservationRow) => at(r.arrivalAt) - PREARRIVAL_HOLD_MINUTES * MIN
   const end = (r: ReservationRow) => at(r.arrivalAt) + r.planningHoldMinutes * MIN
@@ -88,7 +91,8 @@ function holdsOverlap(a: ReservationRow, b: ReservationRow): boolean {
 
 /** `r` ngồi được vào các bàn này không, bỏ qua những đặt bàn trong `except` (chính nó, và khách đang đổi với nó). */
 function fits(r: ReservationRow, tableIds: string[], data: TableActionData, occupied: ReadonlySet<string>, except: string[]): boolean {
-  if (tableIds.some((id) => occupied.has(id))) return false
+  // Khách đang ngồi chỉ vướng khi đã vào khung giữ (mig 109): khách ăn trưa không chặn khách đặt buổi tối.
+  if (at(r.arrivalAt) - PREARRIVAL_HOLD_MINUTES * MIN <= data.now && tableIds.some((id) => occupied.has(id))) return false
   return !data.reservations.some((o) =>
     !except.includes(o.reservationId) && keepsTable(o) && holdsOverlap(r, o) && o.tableIds.some((id) => tableIds.includes(id)))
 }
@@ -179,6 +183,13 @@ function laterWarning(tableId: string, data: TableActionData): string[] {
   if (!target?.laterReservationAt) return []
   const { title, description } = laterReservationDialog(target.table_number, target.laterReservationAt)
   return [`${title}. ${description}`]
+}
+
+/** Khách đặt sẽ vào bàn đang có người ngồi (còn hơn 60 phút nữa mới tới khung giữ). */
+function occupiedWarning(r: ReservationRow, tableIds: string[], data: TableActionData): string[] {
+  const occupied = occupiedTables(data)
+  const busy = tableIds.filter((id) => occupied.has(id)).map(nameOf(data))
+  return busy.length > 0 ? [`${joinNames(busy)} đang có khách ngồi. ${r.customerName} đến lúc ${clock(at(r.arrivalAt))}, nhớ xếp bàn trước giờ đó.`] : []
 }
 
 const LOST = 'Bàn vừa chọn không còn dùng được. Hãy chọn bàn khác.'
@@ -312,7 +323,7 @@ function reservationView(action: TableAction, data: TableActionData): TableActio
     return {
       ...base,
       title: `Chuyển bàn cho ${r.customerName}`,
-      hint: `Chuyển bàn cho ${r.customerName}: bấm một bàn trống có viền cam`,
+      hint: `Chuyển bàn cho ${r.customerName}: bấm một bàn có viền cam`,
       sourceTableIds: new Set(moving),
       targetTableIds: new Set(target === null ? [] : [target]),
       scopes: r.tableIds.length > 1 ? [{ id: null, label: 'Cả mâm' }, ...r.tableIds.map((id) => ({ id, label: `Chỉ ${name(id)}` }))] : [],
@@ -328,7 +339,7 @@ function reservationView(action: TableAction, data: TableActionData): TableActio
           ...(moving.length > 1 ? [`${names(moving)} dồn về một bàn ${to}`] : []),
           'Giờ hẹn và món đặt trước giữ nguyên',
         ],
-        warnings: printed(r),
+        warnings: [...occupiedWarning(r, [target], data), ...printed(r)],
         confirm: `Chuyển ${r.customerName} sang ${to}`,
         done: `Đã chuyển ${r.customerName} → ${to}`,
         tableIds: [...r.tableIds.filter((id) => !moving.includes(id)), target],
@@ -356,7 +367,7 @@ function reservationView(action: TableAction, data: TableActionData): TableActio
       diagram: null,
       rows: [line(r, other), line(other, r)],
       facts: ['Giờ hẹn và món đặt trước giữ nguyên theo khách'],
-      warnings: [...printed(r), ...printed(other)],
+      warnings: [...occupiedWarning(r, other.tableIds, data), ...occupiedWarning(other, r.tableIds, data), ...printed(r), ...printed(other)],
       confirm: 'Đổi bàn cho nhau',
       done: `Đã đổi: ${r.customerName} → ${names(other.tableIds)} · ${other.customerName} → ${names(r.tableIds)}`,
       tableIds: [],

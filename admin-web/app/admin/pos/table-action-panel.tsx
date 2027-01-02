@@ -86,6 +86,10 @@ export default function TableActionPanel({ action, view, busy, error, onChange, 
         <Choices label="Đổi với khách nào?" items={view.choices} value={view.target} busy={busy} onPick={(id) => onChange({ ...action, target: id })} />
       )}
 
+      {/* Trên cùng: màn nhỏ phải cuộn mới thấy phần dưới, mà nút xác nhận thì luôn hiện. */}
+      {review?.warnings.map((w) => (
+        <p key={w} className="mb-3 flex gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{w}</p>
+      ))}
       {review?.diagram && (
         <div className="flex items-start justify-center gap-2 rounded-xl bg-slate-50 px-2 py-4 text-center">
           {([review.diagram.left, null, review.diagram.right] as const).map((box, i) => box === null ? (
@@ -115,9 +119,6 @@ export default function TableActionPanel({ action, view, busy, error, onChange, 
           {review.facts.map((f) => <li key={f} className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />{f}</li>)}
         </ul>
       )}
-      {review?.warnings.map((w) => (
-        <p key={w} className="mt-3 flex gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{w}</p>
-      ))}
     </Khung>
   )
 }

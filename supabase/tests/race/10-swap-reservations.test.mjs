@@ -1,15 +1,16 @@
 // Kịch bản 10 — Hai khách đặt đổi bàn cho nhau (mig 175) dưới tranh chấp thật.
 // Bất biến: mỗi lúc một bàn chỉ giữ cho một khách trong cùng khung giờ; không khách nào mất bàn; thứ tự khoá
-// ĐẶT BÀN → BÀN (id tăng dần) nên hai lượt đổi ngược chiều, nhận khách và đổi lịch không deadlock nhau.
+// ĐẶT BÀN → BÀN (id tăng dần) nên hai lượt đổi, nhận khách và chuyển bàn không deadlock nhau.
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { ITER, SKIP, assertClean, describe, openHarness, report, rid, tally } from './helpers.mjs'
 
 let h
 
-const SWAP = 'public.swap_reservation_tables($1::uuid, $2::uuid)'
+const SWAP = 'public.swap_reservation_tables($1::uuid, $2::uuid, $3::uuid[], $4::uuid[])'
+const STALE = 'Bàn của khách vừa thay đổi ở máy khác, xem lại rồi chọn lại'
 const ARRIVE = 'public.arrive_reservation($1::uuid)'
-const MOVE = 'public.reschedule_reservation($1::uuid, $2::timestamptz, 4, $3::uuid[], $4::text)'
+const MOVE = 'public.move_reservation_tables($1::uuid, $2::uuid[], $3::uuid[])'
 
 // Khách đã xác nhận, hẹn ngay bây giờ (nhận khách được), đang giữ các bàn đã cho.
 async function booked(fx, tableIds) {
@@ -45,16 +46,20 @@ const assertNoDoubleHold = async (fx, label) => {
 before(async () => { if (!SKIP) h = await openHarness() })
 after(async () => { if (h) await h.close() })
 
-test(`10a. hai máy cùng đổi một cặp, ngược chiều nhau: chạy lần lượt, về đúng chỗ cũ (${ITER} vòng)`, { skip: SKIP }, () => h.withStore({}, async (fx) => {
+test(`10a. hai máy cùng đổi một cặp: đúng một bên đổi được, không đổi ngược về chỗ cũ (${ITER} vòng)`, { skip: SKIP }, () => h.withStore({}, async (fx) => {
   const { cashier1, cashier2 } = await fx.actors('cashier1', 'cashier2')
   for (let i = 0; i < ITER; i += 1) {
     const [t1, t2, t3] = [await fx.newTable(), await fx.newTable(), await fx.newTable()]
     const a = await booked(fx, [t1, t3])
     const b = await booked(fx, [t2])
     const before = [await held(a.id), await held(b.id)]
-    const [x, y] = await h.race([() => cashier1.call(SWAP, [a.id, b.id]), () => cashier2.call(SWAP, [b.id, a.id])])
-    assert.equal(x.ok && y.ok, true, `vòng ${i}: ${x.message ?? ''} ${y.message ?? ''}`)
-    assert.deepEqual([await held(a.id), await held(b.id)], before, `vòng ${i}`)
+    const results = await h.race([
+      () => cashier1.call(SWAP, [a.id, b.id, [t1, t3], [t2]]),
+      () => cashier2.call(SWAP, [b.id, a.id, [t2], [t1, t3]]),
+    ])
+    assert.equal(results.filter((r) => r.ok).length, 1, `vòng ${i}`)
+    assert.equal(results.find((r) => !r.ok).message, STALE, `vòng ${i}`)
+    assert.deepEqual([await held(a.id), await held(b.id)], [before[1], before[0]], `vòng ${i}`)
   }
   await assertNoDoubleHold(fx, '10a')
   await assertClean(assert, fx, '10a')
@@ -67,7 +72,7 @@ test(`10b. đổi bàn ‖ nhận khách: khách ngồi đúng bàn đang giữ,
     const [t1, t2] = [await fx.newTable(), await fx.newTable()]
     const a = await booked(fx, [t1])
     const b = await booked(fx, [t2])
-    const [swapped, arrived] = await h.race([() => cashier1.call(SWAP, [a.id, b.id]), () => cashier2.call(ARRIVE, [a.id])])
+    const [swapped, arrived] = await h.race([() => cashier1.call(SWAP, [a.id, b.id, [t1], [t2]]), () => cashier2.call(ARRIVE, [a.id])])
     results.add(describe(swapped))
     assert.equal(arrived.ok, true, `vòng ${i}: ${arrived.message}`)
     const seat = await h.one(
@@ -80,31 +85,31 @@ test(`10b. đổi bàn ‖ nhận khách: khách ngồi đúng bàn đang giữ,
   await assertClean(assert, fx, '10b')
 }))
 
-test(`10c. đổi bàn ‖ chuyển khách kia sang bàn trống: không khách nào mất bàn, không bàn nào giữ đôi (${ITER} vòng)`, { skip: SKIP }, () => h.withStore({}, async (fx) => {
+test(`10c. đổi bàn ‖ chuyển khách kia sang bàn trống: đúng một bên được, không bàn nào giữ đôi (${ITER} vòng)`, { skip: SKIP }, () => h.withStore({}, async (fx) => {
   const { cashier1, cashier2 } = await fx.actors('cashier1', 'cashier2')
   for (let i = 0; i < ITER; i += 1) {
     const [t1, t2, t3] = [await fx.newTable(), await fx.newTable(), await fx.newTable()]
     const a = await booked(fx, [t1])
     const b = await booked(fx, [t2])
     const [swapped, moved] = await h.race([
-      () => cashier1.call(SWAP, [a.id, b.id]),
-      () => cashier2.call(MOVE, [b.id, b.arrival_at, [t3], 'Thu ngân đổi bàn tại POS']),
+      () => cashier1.call(SWAP, [a.id, b.id, [t1], [t2]]),
+      () => cashier2.call(MOVE, [b.id, [t2], [t3]]),
     ])
-    assert.equal(swapped.ok && moved.ok, true, `vòng ${i}: ${swapped.message ?? ''} ${moved.message ?? ''}`)
-    assert.equal((await held(a.id)).length, 1, `vòng ${i}`)
-    assert.equal((await held(b.id)).length, 1, `vòng ${i}`)
+    assert.equal(Number(swapped.ok) + Number(moved.ok), 1, `vòng ${i}: ${swapped.message ?? ''} ${moved.message ?? ''}`)
+    assert.equal((swapped.ok ? moved : swapped).message, STALE, `vòng ${i}`)
+    assert.deepEqual([await held(a.id), await held(b.id)], swapped.ok ? [[t2], [t1]] : [[t1], [t3]], `vòng ${i}`)
   }
   await assertNoDoubleHold(fx, '10c')
   await assertClean(assert, fx, '10c')
 }))
 
-test(`10d. hai cặp khác nhau dùng chung bàn theo thứ tự ngược: không deadlock (${ITER} vòng)`, { skip: SKIP }, () => h.withStore({}, async (fx) => {
+test(`10d. hai cặp khác nhau đổi cùng lúc: cả hai đều đổi được, không deadlock (${ITER} vòng)`, { skip: SKIP }, () => h.withStore({}, async (fx) => {
   const { cashier1, cashier2 } = await fx.actors('cashier1', 'cashier2')
   for (let i = 0; i < ITER; i += 1) {
     const tables = []
     for (let n = 0; n < 4; n += 1) tables.push(await fx.newTable())
     const [a, b, c, d] = [await booked(fx, [tables[0]]), await booked(fx, [tables[1]]), await booked(fx, [tables[2]]), await booked(fx, [tables[3]])]
-    const [x, y] = await h.race([() => cashier1.call(SWAP, [a.id, c.id]), () => cashier2.call(SWAP, [c.id, b.id])])
+    const [x, y] = await h.race([() => cashier1.call(SWAP, [a.id, c.id, [tables[0]], [tables[2]]]), () => cashier2.call(SWAP, [d.id, b.id, [tables[3]], [tables[1]]])])
     assert.equal(x.ok && y.ok, true, `vòng ${i}: ${x.message ?? ''} ${y.message ?? ''}`)
     const all = (await Promise.all([a, b, c, d].map((r) => held(r.id)))).flat().sort()
     assert.deepEqual(all, [...tables].sort(), `vòng ${i}: thừa hoặc thiếu bàn`)
