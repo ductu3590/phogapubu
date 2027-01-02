@@ -3,6 +3,8 @@
 export type StaffOrder = {
   id: string
   tableNumber: string
+  /** Giờ hẹn của khách đặt chưa đến (món đặt trước, chưa có phiên bàn); null = đơn thường. */
+  arrivalAt: string | null
   status: string
   paymentMethod: string
   paymentReceivedAt: string | null
@@ -16,13 +18,24 @@ export type StaffOrder = {
 
 // Cột cần select cho một đơn (dùng cả ở loader lẫn khi fetch lại 1 đơn trong client).
 export const STAFF_ORDER_SELECT =
-  'id, status, payment_method, payment_received_at, zalopay_trans_id, total_amount, created_at, order_source, session_id, tables(table_number), order_items(id, item_name, quantity)'
+  'id, status, payment_method, payment_received_at, zalopay_trans_id, total_amount, created_at, order_source, session_id, tables(table_number), reservations(arrival_at, reservation_tables(released_at, tables(table_number))), order_items(id, item_name, quantity)'
+
+type BookingRow = { arrival_at: string; reservation_tables: { released_at: string | null; tables: { table_number: string } | null }[] | null }
+
+/** Món khách đặt trước chưa gắn bàn cho tới khi khách đến: lấy các bàn đang giữ cho khách đó. */
+function bookedTables(booking: BookingRow): string {
+  const names = (booking.reservation_tables ?? []).filter((t) => t.released_at === null && t.tables).map((t) => t.tables!.table_number)
+  return names.sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })).join(', ') || 'Chưa xếp bàn'
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mapStaffOrderRow(row: any): StaffOrder {
+  const own = (row.tables as { table_number: string } | null)?.table_number
+  const booking = row.session_id ? null : (row.reservations as BookingRow | null)
   return {
     id: row.id,
-    tableNumber: (row.tables as { table_number: string } | null)?.table_number ?? 'Bàn ?',
+    tableNumber: own ?? (booking ? bookedTables(booking) : 'Không có bàn'),
+    arrivalAt: booking?.arrival_at ?? null,
     status: row.status,
     paymentMethod: row.payment_method,
     paymentReceivedAt: row.payment_received_at ?? null,

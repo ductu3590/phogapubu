@@ -12,6 +12,13 @@ import { mapStaffOrderRow, mergeStaffOrders, STAFF_ORDER_SELECT, ACTIVE_STATUSES
 
 const dong = (n: number) => `${n.toLocaleString('vi-VN')}đ`
 
+/** "19:20"; khách hẹn ngày khác thì kèm ngày, kẻo tưởng phải chuẩn bị ngay hôm nay. */
+const arrivalLabel = (iso: string) => {
+  const at = new Date(iso)
+  const time = at.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  return at.toDateString() === new Date().toDateString() ? time : `${time} ngày ${at.getDate()}/${at.getMonth() + 1}`
+}
+
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Chờ xử lý', confirmed: 'Đã xác nhận', cooking: 'Đang làm', ready: 'Xong',
 }
@@ -47,7 +54,8 @@ export default function StaffOrdersClient({
     const watcher = watchStoreChanges({
       client,
       storeId,
-      topics: ['phien', 'don'],
+      // dat_ban: đổi bàn hoặc đổi giờ khách đặt thì đọc lại hết (ít khi xảy ra). so_do: đổi tên bàn.
+      topics: ['phien', 'don', 'dat_ban', 'so_do'],
       keyed: ['phien', 'don'],
       onConnected: setConnected,
       load: async (keys, stale) => {
@@ -97,6 +105,7 @@ export default function StaffOrdersClient({
                       <span className="font-semibold text-foreground">{o.tableNumber}</span>
                       <span className="font-mono text-[13px] text-muted">{shortOrderCode(o.id)}</span>
                       {o.orderSource === 'staff' && <span className="text-[13px] text-muted">· Đặt hộ</span>}
+                      {o.arrivalAt && <span className="text-[13px] text-muted">· Khách đặt trước, đến {arrivalLabel(o.arrivalAt)}</span>}
                     </div>
                     <span className="shrink-0 font-semibold text-foreground tabular">{dong(o.totalAmount)}</span>
                   </div>

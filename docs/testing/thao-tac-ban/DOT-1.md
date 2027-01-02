@@ -67,3 +67,9 @@ Ghi chú: còn dưới một tiếng thì nút Mở bàn cho khách khác không
 1. Thu hẹp cửa sổ trình duyệt (hoặc dùng máy tính bảng), làm lại Test 1.
 
 Đạt: bảng xem lại nằm dưới đáy, bàn vẫn thấy và bấm được ở phía trên.
+
+## Test 10 — Nhân viên thấy số bàn ở Đang xử lý
+1. Đăng nhập `nguoi11@thu.test`, mở tab **Đang xử lý**.
+2. Ở máy thu ngân, đổi bàn khách đặt đã chọn món (Chị Hoa) với khách khác.
+
+Đạt: món khách đặt trước hiện đúng số bàn đang giữ kèm giờ khách đến, không còn "Bàn ?"; thu ngân đổi bàn thì số bàn tự đổi theo.
